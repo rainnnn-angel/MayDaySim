@@ -450,7 +450,8 @@ const BUILTIN_HOGWARTS_SCRIPT = {
    "type": "select",
    "options": [
     "開啟",
-    "慢熱開啟"
+    "慢熱開啟",
+    "關閉"
    ],
    "placeholder": ""
   },
