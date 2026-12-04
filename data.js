@@ -1533,7 +1533,7 @@ const PATCHES = {
   /* ---------- 對外匯出 ---------- */
   window.AIRP_DATA = {
     __ready: true,
-    __version: 'v3.1.79',
+    __version: 'v3.1.96',
     STORAGE_KEY: STORAGE_KEY,
     MAYDAY_MEMBERS: MAYDAY_MEMBERS,
     LOCKED_PROTAG_IDS: LOCKED_PROTAG_IDS,

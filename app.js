@@ -76,31 +76,43 @@ const esc = (v) => String(v == null ? '' : v)
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const nl2br = (v) => esc(v).replace(/\r?\n/g, '<br>');
 
-/* 多行關鍵字／正文輸入框：隨內容自動長高，不顯示內捲軸 */
+/* 多行輸入框：隨內容自動長高；若設定 data-max-height 則超過後改為框內捲動 */
 function autoGrowTextarea(el) {
   if (!el || !el.style || el.tagName !== 'TEXTAREA') return;
   el.style.height = 'auto';
   const minAttr = el.getAttribute ? Number(el.getAttribute('data-min-height')) : NaN;
-  const min = Number.isFinite(minAttr) && minAttr > 0 ? minAttr : 84;
-  const next = Math.max(min, (el.scrollHeight || 0) + 2);
-  el.style.height = next + 'px';
+  const maxAttr = el.getAttribute ? Number(el.getAttribute('data-max-height')) : NaN;
+  const isWbAuto = el.classList && el.classList.contains('wb-auto');
+  const min = Number.isFinite(minAttr) && minAttr > 0 ? minAttr : (isWbAuto ? 84 : 0);
+  const raw = Math.max(min, (el.scrollHeight || 0) + 2);
+  if (Number.isFinite(maxAttr) && maxAttr > 0 && raw > maxAttr) {
+    el.style.height = maxAttr + 'px';
+    el.style.overflowY = 'auto';
+  } else {
+    el.style.height = raw + 'px';
+    el.style.overflowY = 'hidden';
+  }
 }
 function autoGrowAllTextareas(root) {
   const scope = root || (typeof document !== 'undefined' ? document : null);
   if (!scope || !scope.querySelectorAll) return;
-  const list = scope.querySelectorAll('textarea.wb-auto');
+  const list = scope.querySelectorAll('textarea.wb-auto, textarea.auto-grow');
   Array.prototype.forEach.call(list || [], autoGrowTextarea);
 }
 
 function setPath(obj, path, value) {
-  const parts = path.split('.');
+  const parts = String(path || '').split('.');
+  const isBlocked = (k) => k === '__proto__' || k === 'constructor' || k === 'prototype';
   let cur = obj;
   for (let i = 0; i < parts.length - 1; i++) {
     const k = parts[i];
+    if (!k || isBlocked(k)) return;
     if (cur[k] == null) cur[k] = /^\d+$/.test(parts[i + 1]) ? [] : {};
     cur = cur[k];
   }
-  cur[parts[parts.length - 1]] = value;
+  const last = parts[parts.length - 1];
+  if (!last || isBlocked(last)) return;
+  cur[last] = value;
 }
 
 /* ---------- icons ---------- */
@@ -146,6 +158,7 @@ const ICONS = {
   arrowLeft: '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>',
   fileImport: '<path d="M14 3H6v18h12V7Z"/><path d="M14 3v4h4"/><path d="M12 9v5"/><path d="m9.5 11.5 2.5 2.5 2.5-2.5"/>',
   play: '<polygon points="6 4 20 12 6 20 6 4"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>',
   smartphone: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18h3"/>'
 };
 
@@ -216,14 +229,27 @@ function readLegacyLocal() {
     return raw ? JSON.parse(raw) : null;
   } catch (e) { return null; }
 }
+function clearLegacyLocal() {
+  try { if (window.localStorage) localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+}
 async function loadSaved() {
   try {
     idbConn = await idbOpen();
     const rec = await idbRead(DB_RECORD);
-    if (rec && typeof rec === 'object') return rec;
     const legacy = readLegacyLocal();
-    if (legacy) {
-      try { await idbWrite(DB_RECORD, legacy); } catch (e) { /* 搬不進去就先不搬，之後照樣能存 */ }
+    const hasRec = !!(rec && typeof rec === 'object');
+    const hasLegacy = !!(legacy && typeof legacy === 'object');
+    if (hasRec && hasLegacy) {
+      if ((Number(legacy._savedAt) || 0) > (Number(rec._savedAt) || 0)) {
+        try { await idbWrite(DB_RECORD, legacy); clearLegacyLocal(); } catch (e) { /* 保留備援 */ }
+        return legacy;
+      }
+      clearLegacyLocal();
+      return rec;
+    }
+    if (hasRec) return rec;
+    if (hasLegacy) {
+      try { await idbWrite(DB_RECORD, legacy); clearLegacyLocal(); } catch (e) { /* 搬不進去就先不搬，之後照樣能存 */ }
       return legacy;
     }
     return null;
@@ -323,6 +349,12 @@ function saveInitDraft() {
     if (!window.localStorage || !state || !state.init) return;
     const copy = cleanInitSnapshot(state.init);
     if (!copy) return;
+    if (state.init.adaptConfirmOpen && state.init.adaptDone) {
+      copy.adaptConfirmOpen = true;
+      copy.adaptWbCheck = clone(state.init.adaptWbCheck || {});
+      copy.adaptWbEnabled = clone(state.init.adaptWbEnabled || {});
+      copy.adaptWbCheckOk = state.init.adaptWbCheckOk !== false;
+    }
     localStorage.setItem(INIT_DRAFT_STORAGE_KEY, JSON.stringify(copy));
   } catch (e) { /* 草稿寫不進去不影響正式存檔 */ }
 }
@@ -383,7 +415,16 @@ function loadInitDraft(scriptId, protagIds) {
     if (!raw) return fresh;
     saved = JSON.parse(raw);
   } catch (e) { return fresh; }
-  return buildInitDraftFromSaved(saved, scriptId, protagIds);
+  const merged = buildInitDraftFromSaved(saved, scriptId, protagIds);
+  if (saved && typeof saved === 'object' && (!saved.scriptId || saved.scriptId === merged.scriptId) && saved.adaptConfirmOpen && saved.adaptDone) {
+    merged.stage = 4;
+    merged.adaptConfirmOpen = true;
+    merged.adaptDone = true;
+    merged.adaptWbCheck = (saved.adaptWbCheck && typeof saved.adaptWbCheck === 'object') ? clone(saved.adaptWbCheck) : {};
+    merged.adaptWbEnabled = (saved.adaptWbEnabled && typeof saved.adaptWbEnabled === 'object') ? clone(saved.adaptWbEnabled) : {};
+    merged.adaptWbCheckOk = saved.adaptWbCheckOk !== false;
+  }
+  return merged;
 }
 
 function clearInitDraft() {
@@ -427,6 +468,7 @@ const saved = await loadSaved();
 
 const state = Object.assign({
   simulatorTitle: '五月天｜戀愛模擬器',
+  titleManual: false,
   scripts: clone(DEFAULTS.scripts),
   activeScriptId: (saved && saved.activeScriptId) ? saved.activeScriptId : null,
   activeProtagonistIds: clone(DEFAULTS.activeProtagonistIds),
@@ -451,6 +493,7 @@ const state = Object.assign({
   choices: clone(CHOICES)
 }, saved || {}, {
   view: 'home',
+  allSavesScriptFilter: 'all',
   settingsPage: 'menu',
   wbPage: 1,
   activeWbId: (saved && saved.activeWbId) || DEFAULTS.worldbooks[0].id,
@@ -474,11 +517,13 @@ const state = Object.assign({
   modelPickOpen: false,
   modelQuery: '',
   isFetchingModels: false,
+  apiTest: null, // { profileId, status: 'testing'|'ok'|'err', text }（純畫面狀態，不進存檔）
   searchScope: 'all', // 'all' | 'narrative' | 'chat' | 'pov'
   exitModalOpen: false,
   confirmKind: '',
   confirmScriptId: '',
   confirmReroll: null,
+  confirmPayload: null,
   saveFilter: 'all',
   saveImportConflict: null,
   nowModalOpen: false,
@@ -494,6 +539,7 @@ const state = Object.assign({
   freeText: '',
   sidebarDirty: false,
   isGenerating: false,
+  unreadTurnRound: 0,
   isSummarizing: false,
   showApiKey: false,
   // 「編輯選中來源參數」展開的是哪一個來源（純畫面狀態，不進存檔）；
@@ -1369,6 +1415,8 @@ function stableStringify(v) {
 function mergeBuiltinWorldbook(existing, source, keepExtras) {
   const fresh = clone(source);
   if (existing && typeof existing.enabled === 'boolean') fresh.enabled = existing.enabled;
+  if (existing && typeof existing.globalOnly === 'boolean') fresh.globalOnly = existing.globalOnly;
+  if (existing && existing._defaultOffSynced) fresh._defaultOffSynced = true;
   const prevById = {};
   ((existing && existing.entries) || []).forEach(function (e) { if (e && e.id) prevById[e.id] = e; });
   const srcIds = {};
@@ -1810,7 +1858,7 @@ function worldbookFromJsonData(data, fileName) {
       title: String(item.comment || item.title || item.name || ('匯入條目 #' + (idx + 1))).trim(),
       description: String(item.description || '').trim(),
       enabled: isEnabled,
-      strategy: isConstant ? 'constant' : 'keyword',
+      strategy: item.strategy === 'auto' ? 'auto' : (isConstant ? 'constant' : 'keyword'),
       position: normalizeWorldbookPosition(item.position),
       keys: keys,
       secondaryKeys: secondaryKeys,
@@ -1865,10 +1913,10 @@ function worldbookToJson(book) {
         keysecondary: sec,
         content: String(e.content || ''),
         constant: e.strategy === 'constant',
-        strategy: e.strategy === 'constant' ? 'constant' : 'keyword',
+        strategy: (e.strategy === 'constant' || e.strategy === 'auto') ? e.strategy : 'keyword',
         position: e.position || 'after_char',
         depth: Number(e.depth) || 0,
-        order: Number(e.order) || 100,
+        order: (e.order !== '' && e.order != null && Number.isFinite(Number(e.order))) ? Number(e.order) : 100,
         scanDepth: Number(e.scanDepth) || 4,
         probability: typeof e.probability === 'number' ? e.probability : 100,
         useProbability: true,
@@ -1950,6 +1998,37 @@ let saveErrorTimer = null;
 let isPurging = false;
 let savePending = null;
 let saveChain = Promise.resolve();
+let activeRunSaveOverride = null;
+
+function captureActiveRunSaveOverride() {
+  const sc = getActiveScriptObj();
+  const scNpcs = sc ? clone(ensureScriptCast(sc).npcs || []) : null;
+  return {
+    simulatorTitle: state.simulatorTitle,
+    activeScriptId: state.activeScriptId,
+    activeProtagonistIds: clone(state.activeProtagonistIds || []),
+    showPov: state.showPov,
+    meta: clone(state.meta || { time: '', location: '' }),
+    nowState: clone(state.nowState || {}),
+    nowValues: clone(state.nowValues || {}),
+    storyEngine: state.storyEngine,
+    initSummary: state.initSummary,
+    runInitAnswers: state.runInitAnswers ? clone(state.runInitAnswers) : null,
+    charNow: clone(state.charNow || {}),
+    storySummary: clone(state.storySummary),
+    wbAuto: clone(state.wbAuto || {}),
+    worldbookOverrides: clone((state.worldbookOverrides && typeof state.worldbookOverrides === 'object') ? state.worldbookOverrides : {}),
+    styleEnabledAt: clone((state.styleEnabledAt && typeof state.styleEnabledAt === 'object') ? state.styleEnabledAt : {}),
+    turns: (state.turns || []).map((t) => {
+      const copy = Object.assign({}, t);
+      delete copy.isEditing; delete copy.editBuffer;
+      return clone(copy);
+    }),
+    choices: clone(state.choices || []),
+    scriptId: sc ? sc.id : '',
+    scriptNpcs: scNpcs
+  };
+}
 
 function saveSoon() {
   if (isPurging) return;
@@ -1976,38 +2055,52 @@ function notifySaveFailure(err) {
 }
 
 function collectSaveData() {
+  const ov = activeRunSaveOverride;
+  let scriptsToSave = state.scripts;
+  if (ov && ov.scriptId && Array.isArray(ov.scriptNpcs) && Array.isArray(state.scripts)) {
+    scriptsToSave = state.scripts.map((s) => {
+      if (!s || s.id !== ov.scriptId) return s;
+      const scCopy = clone(s);
+      if (scCopy.cast && typeof scCopy.cast === 'object') {
+        scCopy.cast.npcs = clone(ov.scriptNpcs);
+      }
+      return scCopy;
+    });
+  }
   return {
-      simulatorTitle: state.simulatorTitle,
-      scripts: state.scripts,
-      activeScriptId: state.activeScriptId,
-      activeProtagonistIds: state.activeProtagonistIds,
-      showPov: state.showPov,
+      _savedAt: Date.now(),
+      simulatorTitle: ov ? ov.simulatorTitle : state.simulatorTitle,
+      titleManual: !!state.titleManual,
+      scripts: scriptsToSave,
+      activeScriptId: ov ? ov.activeScriptId : state.activeScriptId,
+      activeProtagonistIds: ov ? ov.activeProtagonistIds : state.activeProtagonistIds,
+      showPov: ov ? ov.showPov : state.showPov,
       apiProfiles: state.apiProfiles,
       activeApiId: state.activeApiId,
       activeWbId: state.activeWbId,
       worldbooks: state.worldbooks,
       styleExcerpts: state.styleExcerpts,
       styleInjectMode: state.styleInjectMode === 'periodic' ? 'periodic' : 'anchor3',
-      styleEnabledAt: (state.styleEnabledAt && typeof state.styleEnabledAt === 'object') ? state.styleEnabledAt : {},
+      styleEnabledAt: ov ? ov.styleEnabledAt : ((state.styleEnabledAt && typeof state.styleEnabledAt === 'object') ? state.styleEnabledAt : {}),
       characters: state.characters,
-      meta: state.meta,
-      nowState: state.nowState,
-      nowValues: state.nowValues,
-      storyEngine: state.storyEngine,
-      initSummary: state.initSummary,
-      runInitAnswers: state.runInitAnswers || null,
-      charNow: state.charNow,
-      storySummary: state.storySummary,
-      wbAuto: state.wbAuto || {},
-      worldbookOverrides: (state.worldbookOverrides && typeof state.worldbookOverrides === 'object') ? state.worldbookOverrides : {},
+      meta: ov ? ov.meta : state.meta,
+      nowState: ov ? ov.nowState : state.nowState,
+      nowValues: ov ? ov.nowValues : state.nowValues,
+      storyEngine: ov ? ov.storyEngine : state.storyEngine,
+      initSummary: ov ? ov.initSummary : state.initSummary,
+      runInitAnswers: ov ? ov.runInitAnswers : (state.runInitAnswers || null),
+      charNow: ov ? ov.charNow : state.charNow,
+      storySummary: ov ? ov.storySummary : state.storySummary,
+      wbAuto: ov ? ov.wbAuto : (state.wbAuto || {}),
+      worldbookOverrides: ov ? ov.worldbookOverrides : ((state.worldbookOverrides && typeof state.worldbookOverrides === 'object') ? state.worldbookOverrides : {}),
       presetSeed: state.presetSeed || 0,
-      turns: state.turns.map((t) => {
+      turns: ov ? ov.turns : state.turns.map((t) => {
         const copy = Object.assign({}, t);
         delete copy.isEditing; delete copy.editBuffer;
         return copy;
       }),
       saves: state.saves,
-      choices: state.choices
+      choices: ov ? ov.choices : state.choices
     };
 }
 
@@ -2026,16 +2119,22 @@ function writeToLocalFallback(data) {
 /* 存檔：丟進 IndexedDB 的寫入佇列，同一時間只跑一筆，避免互相覆蓋 */
 function saveNow() {
   if (isPurging) return true;
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
   let data;
   try { data = collectSaveData(); } catch (e) { return false; }
   if (!idbConn) return writeToLocalFallback(data);
   savePending = data;
   saveChain = saveChain.then(function () {
+    if (isPurging) return null;
     const payload = savePending;
     savePending = null;
     if (!payload) return null;
     return idbWrite(DB_RECORD, payload).then(function () {
       saveErrorShown = false;
+      clearLegacyLocal();
       return null;
     }, function (err) {
       notifySaveFailure(err);
@@ -2045,6 +2144,32 @@ function saveNow() {
     });
   }).catch(function () { return null; });
   return true;
+}
+
+/* 等待 IndexedDB 真正寫入完成並回傳成功與否（供匯入等關鍵操作驗證用） */
+function saveNowAsync() {
+  if (isPurging) return Promise.resolve(true);
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  let data;
+  try { data = collectSaveData(); } catch (e) { return Promise.resolve(false); }
+  if (!idbConn) return Promise.resolve(writeToLocalFallback(data));
+  savePending = null;
+  const p = saveChain.then(function () {
+    if (isPurging) return false;
+    return idbWrite(DB_RECORD, data).then(function () {
+      saveErrorShown = false;
+      clearLegacyLocal();
+      return true;
+    }, function (err) {
+      notifySaveFailure(err);
+      return false;
+    });
+  }).catch(function () { return false; });
+  saveChain = p.then(function () { return null; });
+  return p;
 }
 
 /* 分頁要被關掉／切走前，把還在 debounce 的存檔立刻送出去 */
@@ -2153,6 +2278,7 @@ function normalizeImportedTurn(t) {
 
 function importAllData(file) {
   if (!file) return;
+  if (guardNotGenerating('匯入備份')) return;
   if (file.size > 25 * 1024 * 1024) {
     showToast('備份檔超過 25MB，請先確認檔案內容');
     return;
@@ -2181,8 +2307,13 @@ function importAllData(file) {
       showToast('備份缺少劇本或角色資料，無法匯入');
       return;
     }
-    if (!confirm('匯入將會覆蓋目前所有劇本、世界書、角色與遊玩進度，確定要繼續嗎？')) return;
-
+    openAppConfirm({
+      title: '匯入全部資料',
+      lead: '匯入將會覆蓋目前所有劇本、世界書、角色與遊玩進度，確定要繼續嗎？',
+      iconName: 'upload',
+      confirmLabel: '確定匯入並覆蓋',
+      danger: true,
+      onConfirm: async function () {
     const before = {
       simulatorTitle: state.simulatorTitle,
       scripts: state.scripts,
@@ -2221,11 +2352,19 @@ function importAllData(file) {
     };
 
     try {
-      // 若備份檔內含金鑰則還原，否則保留本機相同 id 的既有金鑰
+      // 若備份檔內含金鑰則還原；否則僅在本機同 id 且網址完全一致時才沿用本機金鑰，避免把金鑰配到陌生網址
+      const normApiUrl = function (raw) {
+        const formatted = formatApiBaseUrl(raw);
+        if (formatted) return formatted.toLowerCase();
+        return String(raw == null ? '' : raw).trim().replace(/\/+$/, '').toLowerCase();
+      };
       const localKeyMap = {};
       (state.apiProfiles || []).forEach(function (p) {
-        if (p && p.id && p.apiKey) localKeyMap[p.id] = p.apiKey;
+        if (p && p.id && p.apiKey) {
+          localKeyMap[p.id] = { apiKey: p.apiKey, baseUrl: normApiUrl(p.baseUrl) };
+        }
       });
+      let skippedKeyMismatch = 0;
       const incomingProfiles = Array.isArray(data.apiProfiles) && data.apiProfiles.length
         ? data.apiProfiles
         : (state.apiProfiles || []);
@@ -2233,9 +2372,19 @@ function importAllData(file) {
         const copy = Object.assign({}, p || {});
         copy.id = copy.id || ('api_imported_' + i);
         copy.name = copy.name || ('匯入來源 #' + (i + 1));
-        copy.apiKey = (typeof copy.apiKey === 'string' && copy.apiKey.trim())
-          ? copy.apiKey.trim()
-          : (localKeyMap[copy.id] || '');
+        if (typeof copy.apiKey === 'string' && copy.apiKey.trim()) {
+          copy.apiKey = copy.apiKey.trim();
+        } else if (localKeyMap[copy.id]) {
+          const incomingUrl = normApiUrl(copy.baseUrl);
+          if (incomingUrl && localKeyMap[copy.id].baseUrl && incomingUrl === localKeyMap[copy.id].baseUrl) {
+            copy.apiKey = localKeyMap[copy.id].apiKey;
+          } else {
+            copy.apiKey = '';
+            skippedKeyMismatch++;
+          }
+        } else {
+          copy.apiKey = '';
+        }
         return copy;
       });
       if (typeof data.activeApiId === 'string' && state.apiProfiles.some(function (p) { return p && p.id === data.activeApiId; })) {
@@ -2288,7 +2437,8 @@ function importAllData(file) {
           entry.scanDepth = Number(entry.scanDepth) || 4;
           entry.depth = Number(entry.depth);
           if (!Number.isFinite(entry.depth) || entry.depth < 0) entry.depth = 4;
-          entry.order = Number(entry.order) || 100;
+          const ord = Number(entry.order);
+          entry.order = (entry.order !== '' && entry.order != null && Number.isFinite(ord)) ? ord : 100;
           entry.probability = Number(entry.probability);
           if (!Number.isFinite(entry.probability)) entry.probability = 100;
           normalizeWorldbookEntry(entry);
@@ -2337,18 +2487,27 @@ function importAllData(file) {
       state.storySummary = (data.storySummary && Array.isArray(data.storySummary.sections))
         ? data.storySummary
         : clone(DEFAULTS.storySummary);
-      state.turns = Array.isArray(data.turns) ? data.turns.map(normalizeImportedTurn) : [];
-      state.choices = Array.isArray(data.choices) ? data.choices : [];
-      state.saves = Array.isArray(data.saves) ? data.saves : [];
+      state.turns = Array.isArray(data.turns)
+        ? data.turns.filter(function (t) { return t && typeof t === 'object'; }).map(normalizeImportedTurn)
+        : [];
+      state.choices = Array.isArray(data.choices)
+        ? data.choices.filter(function (c) { return c && typeof c === 'object' && typeof c.text === 'string'; })
+        : [];
+      state.saves = Array.isArray(data.saves)
+        ? data.saves.filter(function (s) { return s && typeof s === 'object' && s.id && s.snapshot && typeof s.snapshot === 'object'; })
+        : [];
       state.showPov = (typeof data.showPov === 'boolean') ? data.showPov : true;
 
       state.simulatorTitle = typeof data.simulatorTitle === 'string' && data.simulatorTitle.trim()
         ? data.simulatorTitle
         : buildSessionTitle(state.scripts[0].title, state.activeProtagonistIds);
+      state.titleManual = !!data.titleManual;
 
       state.activeApiId = (typeof data.activeApiId === 'string' && state.apiProfiles.some(function (p) { return p.id === data.activeApiId; }))
         ? data.activeApiId
-        : (state.apiProfiles[0] ? state.apiProfiles[0].id : '');
+        : (before.activeApiId && state.apiProfiles.some(function (p) { return p.id === before.activeApiId; })
+            ? before.activeApiId
+            : (state.apiProfiles[0] ? state.apiProfiles[0].id : ''));
       state.activeWbId = (typeof data.activeWbId === 'string' && state.worldbooks.some(function (b) { return b.id === data.activeWbId; }))
         ? data.activeWbId
         : (state.worldbooks[0] ? state.worldbooks[0].id : '');
@@ -2363,11 +2522,13 @@ function importAllData(file) {
       state.isGenerating = false;
       state.view = state.turns.length ? 'game' : 'home';
 
-      const ok = saveNow();
+      const ok = await saveNowAsync();
       if (!ok) throw new Error('SAVE_FAILED');
       clearInitDraft();
       render(true);
-      showToast('已成功匯入全部資料（如為新裝置，請記得補填 API Key）');
+      showToast(skippedKeyMismatch > 0
+        ? '已匯入全部資料（部分 API 網址與本機不同，為安全起見已清空金鑰，請確認後重填）'
+        : '已成功匯入全部資料（如為新裝置，請記得補填 API Key）');
     } catch (err) {
       Object.assign(state, before);
       render(true);
@@ -2375,6 +2536,8 @@ function importAllData(file) {
         ? '匯入失敗：瀏覽器儲存空間不足，已還原原資料'
         : '匯入失敗：' + (err.message || '資料格式錯誤'));
     }
+      }
+    });
   };
   reader.readAsText(file, 'UTF-8');
 }
@@ -2408,6 +2571,7 @@ function captureRunSnapshot() {
   return {
     scriptId: state.activeScriptId,
     simulatorTitle: state.simulatorTitle,
+    titleManual: !!state.titleManual,
     activeProtagonistIds: clone(state.activeProtagonistIds || []),
     showPov: !!state.showPov,
     meta: clone(state.meta || { time: '', location: '' }),
@@ -2437,6 +2601,7 @@ function applyRunSnapshot(snap, targetScriptId) {
   if (!snap) return;
   state.activeScriptId = targetScriptId || snap.scriptId || state.activeScriptId;
   state.simulatorTitle = snap.simulatorTitle || state.simulatorTitle;
+  state.titleManual = !!snap.titleManual;
   state.activeProtagonistIds = clone(snap.activeProtagonistIds || []);
   state.showPov = typeof snap.showPov === 'boolean' ? snap.showPov : true;
   state.meta = clone(snap.meta || DEFAULTS.meta);
@@ -2454,11 +2619,12 @@ function applyRunSnapshot(snap, targetScriptId) {
   state.choices = clone(snap.choices || []);
   state.selectedChoiceKeys = [];
 
-  const targetSc = getScript(state.activeScriptId);
+  const targetSc = (state.scripts || []).find(function (s) { return s && s.id === state.activeScriptId; }) || null;
   if (targetSc) {
     if (snap.scriptCast) {
       targetSc.cast = clone(snap.scriptCast);
       ensureScriptCast(targetSc);
+      syncProtagIdsFromCast(targetSc);
     } else {
       const cast = ensureScriptCast(targetSc);
       if (snap.playerName) cast.player.name = snap.playerName;
@@ -2467,13 +2633,16 @@ function applyRunSnapshot(snap, targetScriptId) {
           cast.npcs.push(Object.assign({ avatar: '', isPlayer: false }, cc));
         }
       });
+      if (!state.activeProtagonistIds.length) {
+        syncProtagIdsFromCast(targetSc);
+      }
     }
-    syncProtagIdsFromCast(targetSc);
   }
 
   state.sidebarOpen = false;
+  state.unreadTurnRound = 0;
   state.view = 'game';
-  gameScrollMemory = 0;
+  gameScrollMemory = -1;
   pendingGameScrollRestore = true;
   saveSoon();
   render(true);
@@ -2493,6 +2662,7 @@ function syncScriptSaveBadge(scriptId) {
    自動存檔／手動存檔／覆蓋存檔三條路徑共用這一份（稽核 DUP-07） */
 function saveRecordFromSnapshot(snap, extra) {
   return Object.assign({
+    title: (snap && snap.simulatorTitle) || '',
     protagonistIds: clone(snap.activeProtagonistIds || []),
     playerName: snap.playerName || '你',
     round: currentRound(),
@@ -2516,6 +2686,7 @@ function upsertAutoSave() {
 }
 
 function createNewSave() {
+  if (guardNotGenerating('儲存進度')) return;
   if (!state.activeScriptId) return;
   const snap = captureRunSnapshot();
   state.saves.unshift(saveRecordFromSnapshot(snap, {
@@ -2530,20 +2701,36 @@ function createNewSave() {
 }
 
 function overwriteSaveById(id) {
+  if (guardNotGenerating('覆蓋存檔')) return;
   const rec = (state.saves || []).find((s) => s.id === id);
   if (!rec) return;
-  if (!confirm('確定要用目前進度（第 ' + currentRound() + ' 回）覆蓋這個存檔嗎？')) return;
-  const snap = captureRunSnapshot();
-  Object.assign(rec, saveRecordFromSnapshot(snap));
-  syncScriptSaveBadge(rec.scriptId);
-  saveNow();
-  render();
-  showToast('已覆蓋保存');
+  openAppConfirm({
+    title: '覆蓋存檔',
+    lead: '確定要用目前進度（第 ' + currentRound() + ' 回）覆蓋這個存檔嗎？',
+    iconName: 'save',
+    confirmLabel: '確定覆蓋',
+    danger: true,
+    onConfirm: function () {
+      if (guardNotGenerating('覆蓋存檔')) return;
+      const target = (state.saves || []).find((s) => s.id === id);
+      if (!target) return;
+      const snap = captureRunSnapshot();
+      Object.assign(target, saveRecordFromSnapshot(snap));
+      syncScriptSaveBadge(target.scriptId);
+      saveNow();
+      render();
+      showToast('已覆蓋保存');
+    }
+  });
 }
 
 function loadSaveById(id) {
+  if (guardNotGenerating('讀取其他存檔')) return;
   const rec = (state.saves || []).find((s) => s.id === id);
   if (!rec || !rec.snapshot) return;
+  if (!(rec.isAuto && rec.scriptId === state.activeScriptId)) {
+    upsertAutoSave();
+  }
   applyRunSnapshot(rec.snapshot, rec.scriptId);
   showToast('已讀取存檔（第 ' + rec.round + ' 回）');
 }
@@ -2551,12 +2738,23 @@ function loadSaveById(id) {
 function deleteSaveById(id) {
   const rec = (state.saves || []).find((s) => s.id === id);
   if (!rec || rec.isAuto) return;
-  if (!confirm('確定要刪除這個存檔嗎？')) return;
-  state.saves = state.saves.filter((s) => s.id !== id);
-  syncScriptSaveBadge(rec.scriptId);
-  saveNow();
-  render();
-  showToast('已刪除存檔');
+  openAppConfirm({
+    title: '刪除存檔',
+    lead: '確定要刪除這個存檔嗎？',
+    detail: '刪除後將無法復原。',
+    iconName: 'trash',
+    confirmLabel: '確定刪除',
+    danger: true,
+    onConfirm: function () {
+      const target = (state.saves || []).find((s) => s.id === id);
+      if (!target || target.isAuto) return;
+      state.saves = state.saves.filter((s) => s.id !== id);
+      syncScriptSaveBadge(target.scriptId);
+      saveNow();
+      render();
+      showToast('已刪除存檔');
+    }
+  });
 }
 
 function exportSaveById(id) {
@@ -2584,6 +2782,70 @@ function exportSaveById(id) {
   showToast('已匯出單局存檔（含劇本設定）');
 }
 
+function exportScriptJson(scriptId) {
+  const sc = (state.scripts || []).find(function (s) { return s && s.id === scriptId; });
+  if (!sc) { showToast('找不到這個劇本'); return; }
+  const payload = {
+    format: 'mayday_sim_script_v1',
+    exportedAt: new Date().toISOString(),
+    script: ensureScriptSchema(clone(sc))
+  };
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '-' + pad(now.getHours()) + pad(now.getMinutes());
+  const safe = String(sc.title || 'script').replace(/[\\/:*?"<>|]/g, '_').slice(0, 40);
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'mayday-script-' + safe + '-' + stamp + '.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('已匯出劇本「' + sc.title + '」');
+}
+
+function importScriptJsonFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onerror = () => showToast('讀取劇本檔失敗');
+  reader.onload = (ev) => {
+    let data;
+    try {
+      data = JSON.parse(String((ev.target && ev.target.result) || '').replace(/^\uFEFF/, ''));
+    } catch (e) { showToast('匯入失敗：JSON 格式錯誤'); return; }
+    if (data && data.format === 'mayday_sim_run_v1') {
+      showToast('這是一份「單局存檔」檔，請到「存檔」頁點「匯入存檔」');
+      return;
+    }
+    const rawScript = (data && data.format === 'mayday_sim_script_v1' && data.script && typeof data.script === 'object')
+      ? data.script
+      : ((data && typeof data === 'object' && !Array.isArray(data) && typeof data.title === 'string' && data.title.trim()) ? data : null);
+    if (!rawScript) {
+      showToast('這不是有效的劇本 JSON 檔');
+      return;
+    }
+    try {
+      const next = ensureScriptSchema(clone(rawScript));
+      next.tag = '自訂劇本';
+      next.status = 'new';
+      next.savedNote = '';
+      const dupId = !next.id || state.scripts.some((s) => s && s.id === next.id) || !!getBuiltinScriptSource(next.id);
+      if (dupId) next.id = 'sim_' + Date.now();
+      const dupTitle = state.scripts.some((s) => s && s.title === next.title);
+      if (dupTitle) next.title = next.title + '（匯入）';
+      state.scripts.push(next);
+      saveSoon();
+      render();
+      showToast('已匯入劇本「' + next.title + '」');
+    } catch (err) {
+      showToast('匯入劇本失敗：格式不正確');
+    }
+  };
+  reader.readAsText(file, 'UTF-8');
+}
+
 function scriptsDiffer(a, b) {
   const norm = (s) => JSON.stringify({
     systemPrompt: (s.systemPrompt || '').trim(),
@@ -2595,32 +2857,50 @@ function scriptsDiffer(a, b) {
 }
 
 function finalizeRunImport(scriptId, snap, targetSaveId) {
-  const round = (snap.turns && snap.turns.length) ? snap.turns[snap.turns.length - 1].round : 1;
-  const fields = {
-    scriptId: scriptId,
-    protagonistIds: clone(snap.activeProtagonistIds || []),
-    playerName: snap.playerName || '你',
-    round: round,
-    location: (snap.meta && snap.meta.location) || '',
-    gameTime: (snap.meta && snap.meta.time) || '',
-    updatedAt: Date.now(),
-    snapshot: snap
-  };
-  const existing = targetSaveId ? (state.saves || []).find((s) => s.id === targetSaveId && !s.isAuto) : null;
-  if (existing) {
-    Object.assign(existing, fields);
-  } else {
-    state.saves.unshift(Object.assign({ id: 'save_' + Date.now(), isAuto: false }, fields));
+  if (guardNotGenerating('匯入存檔')) return;
+  if (!snap || typeof snap !== 'object' || Array.isArray(snap)) {
+    showToast('匯入失敗：存檔內容格式損壞');
+    return;
   }
-  syncScriptSaveBadge(scriptId);
-  applyRunSnapshot(snap, scriptId);
-  upsertAutoSave();
-  saveNow();
-  showToast('已匯入並讀取單局存檔');
+  try {
+    const cleanSnap = clone(snap);
+    cleanSnap.turns = Array.isArray(cleanSnap.turns)
+      ? cleanSnap.turns.filter(function (t) { return t && typeof t === 'object'; }).map(normalizeImportedTurn)
+      : [];
+    cleanSnap.choices = Array.isArray(cleanSnap.choices)
+      ? cleanSnap.choices.filter(function (c) { return c && typeof c === 'object' && typeof c.text === 'string'; })
+      : [];
+    const lastTurn = cleanSnap.turns.length ? cleanSnap.turns[cleanSnap.turns.length - 1] : null;
+    const round = (lastTurn && Number(lastTurn.round)) ? Number(lastTurn.round) : (cleanSnap.turns.length || 1);
+    const fields = {
+      scriptId: scriptId,
+      protagonistIds: clone(cleanSnap.activeProtagonistIds || []),
+      playerName: cleanSnap.playerName || '你',
+      round: round,
+      location: (cleanSnap.meta && cleanSnap.meta.location) || '',
+      gameTime: (cleanSnap.meta && cleanSnap.meta.time) || '',
+      updatedAt: Date.now(),
+      snapshot: cleanSnap
+    };
+    const existing = targetSaveId ? (state.saves || []).find((s) => s.id === targetSaveId && !s.isAuto) : null;
+    if (existing) {
+      Object.assign(existing, fields);
+    } else {
+      state.saves.unshift(Object.assign({ id: 'save_' + Date.now(), isAuto: false }, fields));
+    }
+    syncScriptSaveBadge(scriptId);
+    applyRunSnapshot(cleanSnap, scriptId);
+    upsertAutoSave();
+    saveNow();
+    showToast('已匯入並讀取單局存檔');
+  } catch (err) {
+    showToast('匯入失敗：' + ((err && err.message) || '存檔內容格式損壞'));
+  }
 }
 
 function importRunFile(file, targetSaveId) {
   if (!file) return;
+  if (guardNotGenerating('匯入存檔')) return;
   const reader = new FileReader();
   reader.onerror = () => showToast('讀取存檔失敗');
   reader.onload = (ev) => {
@@ -2628,7 +2908,7 @@ function importRunFile(file, targetSaveId) {
     try {
       data = JSON.parse(String((ev.target && ev.target.result) || '').replace(/^\uFEFF/, ''));
     } catch (e) { showToast('匯入失敗：JSON 格式錯誤'); return; }
-    if (!data || data.format !== 'mayday_sim_run_v1' || !data.snapshot || !data.script) {
+    if (!data || data.format !== 'mayday_sim_run_v1' || !data.snapshot || typeof data.snapshot !== 'object' || Array.isArray(data.snapshot) || !data.script || typeof data.script !== 'object' || Array.isArray(data.script)) {
       showToast('這不是有效的單局存檔檔（若要匯入全部備份，請至設定中心）');
       return;
     }
@@ -2722,10 +3002,86 @@ let toastTimer = null;
 function showToast(msg) {
   const host = document.getElementById('toast-host');
   if (!host) return;
-  host.innerHTML = '<div class="toast">' + icon('info') + '<span>' + esc(msg) + '</span></div>';
+  let el = host.querySelector('.toast');
+  if (!el) {
+    host.innerHTML = '<div class="toast" role="status" aria-live="polite">' + icon('info') + '<span class="toast-msg"></span></div>';
+    el = host.querySelector('.toast');
+    if (el) void el.offsetWidth;
+  }
+  const span = el && el.querySelector('.toast-msg');
+  if (span) span.textContent = String(msg == null ? '' : msg);
+  if (el) el.classList.add('is-open');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { host.innerHTML = ''; }, 2400);
+  toastTimer = setTimeout(() => {
+    if (el) el.classList.remove('is-open');
+  }, 2400);
 }
+
+/* AI 正在背景生成或整理摘要時，擋下會切走存檔或覆蓋目前進度的操作 */
+function guardNotGenerating(actionLabel) {
+  if (state.isGenerating) {
+    showToast('AI 正在背景生成劇情，請等生成完成或回主線取消後再' + (actionLabel || '操作'));
+    return true;
+  }
+  if (state.isSummarizing) {
+    showToast('AI 正在背景整理劇情摘要，請等整理完成後再' + (actionLabel || '操作'));
+    return true;
+  }
+  return false;
+}
+
+/* 只在原本畫面原地更新「新回合」小標籤，不重畫整頁、不打斷操作或捲動位置 */
+function syncTurnReadyIndicator() {
+  const ready = state.unreadTurnRound > 0;
+  const btns = document.querySelectorAll('.top-actions [data-act="view-game"], .home-cta[data-act="view-game"]');
+  btns.forEach(function (btn) {
+    btn.classList.toggle('is-turn-ready', ready);
+    let badge = btn.querySelector('.turn-ready-badge');
+    if (ready && !badge) {
+      badge = document.createElement('span');
+      badge.className = 'turn-ready-badge';
+      badge.textContent = '新回合';
+      btn.appendChild(badge);
+    } else if (!ready && badge) {
+      badge.remove();
+    }
+  });
+  const kicker = document.querySelector('.session-card .session-kicker');
+  if (kicker) {
+    kicker.classList.toggle('is-turn-ready', ready);
+    const label = kicker.querySelector('span:last-child');
+    if (label) {
+      label.textContent = (ready ? '新回合已就緒 · 第 ' : '進行中 · 第 ') + currentRound() + ' 回';
+    }
+  }
+}
+
+/* AI 生成期間防止手機螢幕自動熄滅鎖定；結束或取消後自動解除 */
+let screenWakeLock = null;
+async function acquireScreenWakeLock() {
+  if (screenWakeLock || !navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') return;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    screenWakeLock = lock;
+    if (lock && typeof lock.addEventListener === 'function') {
+      lock.addEventListener('release', function () {
+        if (screenWakeLock === lock) screenWakeLock = null;
+      });
+    }
+  } catch (e) { /* 不支援或權限不足時靜默略過 */ }
+}
+function releaseScreenWakeLock() {
+  const lock = screenWakeLock;
+  screenWakeLock = null;
+  if (lock && typeof lock.release === 'function') {
+    try { lock.release().catch(function () {}); } catch (e) {}
+  }
+}
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible' && state.isGenerating) {
+    acquireScreenWakeLock();
+  }
+});
 
 /* ---------- lookup helpers ---------- */
 function getMember(id) { return MAYDAY_MEMBERS.find((m) => m.id === id) || null; }
@@ -2950,6 +3306,7 @@ function saveSlotCard(rec, opts) {
       '</div>';
   }
 
+  const saveTitle = String(rec.title || (rec.snapshot && rec.snapshot.simulatorTitle) || '').trim();
   return '<div class="save-slot-card">' +
     '<div class="save-slot-head">' +
       '<span class="row" style="gap:6px">' +
@@ -2959,27 +3316,38 @@ function saveSlotCard(rec, opts) {
       '<span class="save-slot-time">' + icon('clock') + '<span>' + esc(formatSaveTime(rec.updatedAt)) + '</span></span>' +
     '</div>' +
     '<div class="save-slot-info">' +
-      '<div class="save-slot-title">' + esc(rec.playerName || '你') + ' <span class="round-txt">· 第 ' + esc(rec.round) + ' 回合</span></div>' +
+      (saveTitle ? '<div class="save-slot-title">' + esc(saveTitle) + '</div>' : '') +
+      '<div class="' + (saveTitle ? 'save-slot-meta' : 'save-slot-title') + '">' + esc(rec.playerName || '你') + ' <span class="round-txt">· 第 ' + esc(rec.round) + ' 回合</span></div>' +
       '<div class="save-slot-loc">' + icon('pin') + '<span>' + esc(locLine) + '</span></div>' +
     '</div>' +
     actionsHTML +
   '</div>';
 }
 
+function saveSlotOrder(rec) {
+  const m = rec && typeof rec.id === 'string' && rec.id.match(/^save_(\d+)/);
+  return m ? Number(m[1]) : (rec && rec.updatedAt) || 0;
+}
+
 function renderScriptSavesModal() {
   const sid = state.saveBrowserScriptId;
   if (!sid) return '';
   const script = state.scripts.find(function (x) { return x.id === sid; });
-  const list = (state.saves || [])
-    .filter(function (s) { return s && s.scriptId === sid; })
-    .sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+  const allForScript = (state.saves || []).filter(function (s) { return s && s.scriptId === sid; });
+  const autoRec = allForScript.find(function (s) { return s.isAuto; });
+  const manualList = allForScript
+    .filter(function (s) { return !s.isAuto; })
+    .sort(function (a, b) { return saveSlotOrder(a) - saveSlotOrder(b); });
+  const list = (autoRec ? [autoRec] : []).concat(manualList);
 
-  const rows = list.map(function (rec, idx) {
-    return saveSlotCard(rec, {
-      variant: 'modal',
-      slotLabel: rec.isAuto ? '自動存檔' : '存檔 ' + (list.length - idx)
-    });
-  }).join('');
+  const rows = (autoRec ? [saveSlotCard(autoRec, { variant: 'modal', slotLabel: '自動存檔' })] : [])
+    .concat(manualList.map(function (rec, idx) {
+      return saveSlotCard(rec, {
+        variant: 'modal',
+        slotLabel: '存檔位 ' + (idx + 1)
+      });
+    }))
+    .join('');
 
   return '<div class="modal-backdrop center" data-act="script-saves-close-backdrop">' +
     '<div class="modal-box" role="dialog" aria-label="劇本存檔">' +
@@ -3009,20 +3377,24 @@ function renderModalHost() {
   if (currentBox && html) {
     const wrap = document.createElement('div');
     wrap.innerHTML = html;
-    const nextBackdrop = wrap.firstElementChild;
-    const nextBox = nextBackdrop ? nextBackdrop.querySelector('.modal-box') : null;
-    const currentBackdrop = currentBox.parentElement;
-    if (nextBox && currentBackdrop && nextBackdrop.getAttribute('data-act') === currentBackdrop.getAttribute('data-act')) {
-      currentBox.innerHTML = nextBox.innerHTML;
-      return;
+    if (wrap.children.length === 1 && host.children.length === 1) {
+      const nextBackdrop = wrap.firstElementChild;
+      const nextBox = nextBackdrop ? nextBackdrop.querySelector('.modal-box') : null;
+      const currentBackdrop = currentBox.parentElement;
+      if (nextBox && currentBackdrop && nextBackdrop.getAttribute('data-act') === currentBackdrop.getAttribute('data-act')) {
+        currentBox.innerHTML = nextBox.innerHTML;
+        autoGrowAllTextareas(currentBox);
+        return;
+      }
     }
   }
 
   host.innerHTML = html;
+  autoGrowAllTextareas(host);
 }
 
 /* ---------- 主線閱讀位置：離開再回來時，停在上次看到的地方 ---------- */
-let gameScrollMemory = 0;
+let gameScrollMemory = -1;
 let pendingGameScrollRestore = false;
 let lastMainScrollTop = 0;
 
@@ -3053,6 +3425,9 @@ function syncFooterPadding() {
   }
   m.style.paddingBottom = '';
 }
+window.addEventListener('resize', function () {
+  if (state.view === 'game') syncFooterPadding();
+});
 
 /* 記住主線捲動位置 */
 window.addEventListener('scroll', function (e) {
@@ -3078,6 +3453,7 @@ function render(resetScroll) {
   let bodyHTML;
   if (state.view === 'home') bodyHTML = renderHome();
   else if (state.view === 'scripts') bodyHTML = renderScriptsView();
+  else if (state.view === 'saves') bodyHTML = renderAllSavesView();
   else if (state.view === 'script-edit') bodyHTML = renderScriptEditView();
   else if (state.view === 'txt-import') bodyHTML = renderTxtImportView();
   else if (state.view === 'init') bodyHTML = renderInitView();
@@ -3101,6 +3477,11 @@ function render(resetScroll) {
     if (m) m.scrollTop = scroll;
     const pageScroller = document.scrollingElement || document.documentElement;
     if (pageScroller && pageScroll) pageScroller.scrollTop = pageScroll;
+  } else {
+    const m = document.getElementById('main');
+    if (m) m.scrollTop = 0;
+    const pageScroller = document.scrollingElement || document.documentElement;
+    if (pageScroller) pageScroller.scrollTop = 0;
   }
   if (state.view === 'game') {
     const sc = getGameScroller();
@@ -3116,7 +3497,7 @@ function render(resetScroll) {
       const sc = getGameScroller();
       if (!sc) return;
       const max = Math.max(0, sc.scrollHeight - sc.clientHeight);
-      const atBottom = gameScrollMemory <= 0 || gameScrollMemory >= max - 80;
+      const atBottom = gameScrollMemory < 0 || gameScrollMemory >= max - 80;
       sc.scrollTop = atBottom ? max : Math.min(gameScrollMemory, max);
       lastMainScrollTop = sc.scrollTop;
     };
@@ -3125,6 +3506,7 @@ function render(resetScroll) {
   }
 
   if (state.view === 'game') {
+    if (state.isGenerating) paintStreamPreview();
     syncFooterPadding();
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(syncFooterPadding);
   }
@@ -3152,7 +3534,12 @@ function renderHeader() {
             ? '<button class="icon-btn" data-act="search-open" aria-label="搜尋劇情紀錄">' + icon('search') + '</button>' +
               '<button class="icon-btn" data-act="open-sidebar" aria-label="開啟側邊欄選單">' + icon('menu') + '</button>'
             : '') +
-          (!inGame && state.activeScriptId ? '<button class="btn" data-act="view-game">' + icon('book') + '<span>主線</span></button>' : '') +
+          (!inGame && state.activeScriptId
+            ? '<button class="btn' + (state.unreadTurnRound ? ' is-turn-ready' : '') + '" data-act="view-game">' +
+                icon('book') + '<span>主線</span>' +
+                (state.unreadTurnRound ? '<span class="turn-ready-badge">新回合</span>' : '') +
+              '</button>'
+            : '') +
         '</div>' +
       '</div>' +
       (inGame ? renderMetaBar() : '') +
@@ -3175,7 +3562,10 @@ function renderMetaBar() {
    Home (五月天模擬器主頁)
    ============================================================ */
 
+let homeIntroPlayed = false;
 function renderHome() {
+  const shouldIntro = !homeIntroPlayed;
+  homeIntroPlayed = true;
  const hasActive = !!(state.activeScriptId && state.scripts.some((s) => s.id === state.activeScriptId));
  const activeScript = hasActive ? getScript(state.activeScriptId) : null;
  const playerChar = activeScript && activeScript.cast && activeScript.cast.player ? activeScript.cast.player : null;
@@ -3205,7 +3595,9 @@ function renderHome() {
 
  const stageActionHTML = hasActive
    ? '<section class="session-card">' +
-       '<div class="session-kicker"><span class="dot"></span><span>進行中 · 第 ' + esc(currentRound()) + ' 回</span></div>' +
+       '<div class="session-kicker' + (state.unreadTurnRound ? ' is-turn-ready' : '') + '"><span class="dot"></span><span>' +
+         (state.unreadTurnRound ? '新回合已就緒 · 第 ' + esc(currentRound()) + ' 回' : '進行中 · 第 ' + esc(currentRound()) + ' 回') +
+       '</span></div>' +
        '<div class="session-title">' + esc(state.simulatorTitle || activeScript.title) + '</div>' +
        '<div class="session-info">' +
          '<span>女主 <strong>' + esc(playerName) + '</strong></span>' +
@@ -3214,7 +3606,10 @@ function renderHome() {
        '</div>' +
        (metaLine ? '<div class="session-meta">' + metaLine + '</div>' : '') +
        '<div class="session-actions">' +
-         '<button class="home-cta" data-act="view-game">' + icon('book') + '<span>繼續主線</span></button>' +
+         '<button class="home-cta' + (state.unreadTurnRound ? ' is-turn-ready' : '') + '" data-act="view-game">' +
+           icon('book') + '<span>繼續主線</span>' +
+           (state.unreadTurnRound ? '<span class="turn-ready-badge">新回合</span>' : '') +
+         '</button>' +
          '<button class="home-ghost-link" data-act="init-start" data-script-id="' + esc(activeScript.id) + '">' + icon('rotate') + '<span>重新開局</span></button>' +
        '</div>' +
      '</section>'
@@ -3223,7 +3618,7 @@ function renderHome() {
        '<span class="home-empty-note">目前尚未開場</span>' +
      '</div>';
 
- return '<main class="main home" id="main">' +
+ return '<main class="main home' + (shouldIntro ? ' is-intro' : '') + '" id="main">' +
    '<div class="home-atmos" aria-hidden="true"></div>' +
    '<div class="home-wrap">' +
      '<div class="home-stage">' +
@@ -3354,34 +3749,20 @@ function renderScriptsView() {
     '<div class="page-head">' +
       backButton('返回主頁', 'view-home') +
       '<h2 class="page-title">劇本</h2>' +
-      '<span class="tag">SCRIPTS</span>' +
+      '<button class="btn btn-saves-nav" data-act="view-saves">' + icon('save') + '<span>存檔</span></button>' +
     '</div>' +
 
-    '<div class="stack">' +
-      '<div class="row between">' +
-        '<div><div class="card-title">選擇模擬器劇本</div><div class="hint">點擊「開啟新局」或「重新開局」進入三階段初始化流程</div></div>' +
-        '<button class="btn" data-act="script-add-toggle">' + icon('plus') + '<span>新增劇本</span></button>' +
-      '</div>' +
-
-      (state.addingScript ? renderAddScriptForm() : '') +
-
-      state.scripts.map((s) => renderScriptCard(s)).join('') +
-    '</div>' +
-
-    '<div class="card">' +
-      '<div class="row between" style="align-items:flex-start">' +
-        '<button class="grow" data-act="txt-import-toggle" style="display:flex;align-items:center;gap:10px;text-align:left;min-width:0">' +
-          '<span class="nav-icon" style="width:34px;height:34px">' + icon('wand') + '</span>' +
-          '<span style="display:flex;flex-direction:column;gap:2px;min-width:0">' +
-            '<span class="card-title" style="font-size:12.5px">導入文件</span>' +
-            '<span class="hint" style="text-align:left">把現成的規則書 TXT 拆成劇本與世界書（點開才會展開）</span>' +
-          '</span>' +
-        '</button>' +
-        '<button class="mini-btn" data-act="txt-import-toggle">' + icon(state.txtImportOpen ? 'chevronUp' : 'chevronDown') + '</button>' +
-      '</div>' +
+    '<div class="import-sim-banner' + (state.txtImportOpen ? ' is-open' : '') + '">' +
+      '<button class="import-sim-trigger" data-act="txt-import-toggle">' +
+        '<span class="import-sim-icon">' + icon('wand') + '</span>' +
+        '<span style="display:flex;flex-direction:column;gap:2px;min-width:0">' +
+          '<span class="import-sim-title">導入模擬器</span>' +
+          '<span class="hint" style="text-align:left">把現成的規則書 TXT 拆成可用劇本</span>' +
+        '</span>' +
+      '</button>' +
 
       (state.txtImportOpen
-        ? '<div class="row" style="justify-content:flex-end;padding-top:9px;margin-top:2px;border-top:1px solid rgba(var(--border-rgb),.75)">' +
+        ? '<div class="row" style="justify-content:flex-end;padding-top:9px;margin-top:2px;border-top:1px solid rgba(var(--cobalt-rgb),.32)">' +
             '<button class="mini-btn" data-act="txt-import-mode-toggle">' + icon(state.txtImportMode === 'file' ? 'fileText' : 'fileUp') + '<span>' + (state.txtImportMode === 'file' ? '貼上' : '導入') + '</span></button>' +
           '</div>' +
           (state.txtImportMode === 'file'
@@ -3407,6 +3788,22 @@ function renderScriptsView() {
           '</div>'
         : '') +
     '</div>' +
+
+    '<div class="stack">' +
+      '<div class="row between" style="gap:8px;flex-wrap:wrap">' +
+        '<div><div class="card-title">選擇模擬器劇本</div><div class="hint">點擊「開啟新局」或「重新開局」進入四階段初始化流程</div></div>' +
+        '<div class="row" style="gap:6px;flex-wrap:wrap">' +
+          '<label class="btn" style="cursor:pointer">' + icon('upload') + '<span>匯入劇本</span>' +
+            '<input type="file" accept=".json,application/json" data-script-json-import style="display:none">' +
+          '</label>' +
+          '<button class="btn" data-act="script-add-toggle">' + icon('plus') + '<span>新增劇本</span></button>' +
+        '</div>' +
+      '</div>' +
+
+      (state.addingScript ? renderAddScriptForm() : '') +
+
+      state.scripts.map((s) => renderScriptCard(s)).join('') +
+    '</div>' +
   '</div></main>';
 }
 
@@ -3424,6 +3821,7 @@ function renderScriptCard(s) {
       '</div>' +
       '<div class="row" style="gap:6px">' +
         '<button class="mini-btn" data-act="script-saves-open" data-id="' + esc(s.id) + '">' + icon('save') + '<span>' + esc(saveLabel) + '</span></button>' +
+        '<button class="trash" data-act="script-export" data-id="' + esc(s.id) + '" aria-label="匯出此劇本">' + icon('download') + '</button>' +
         '<button class="trash" data-act="script-edit-open" data-id="' + esc(s.id) + '" aria-label="編輯此劇本">' + icon('pen') + '</button>' +
         (!getBuiltinScriptSource(s.id)
           ? '<button class="trash" data-act="script-del" data-id="' + esc(s.id) + '" aria-label="刪除此劇本">' + icon('trash') + '</button>'
@@ -3446,6 +3844,128 @@ function renderScriptCard(s) {
   '</div>';
 }
 
+function renderAllSavesView() {
+  const allSaves = (state.saves || []).filter(function (s) { return s && s.snapshot; });
+  const grouped = [];
+  const knownIds = {};
+
+  (state.scripts || []).forEach(function (sc) {
+    if (!sc || !sc.id) return;
+    knownIds[sc.id] = true;
+    const list = allSaves.filter(function (s) { return s.scriptId === sc.id; });
+    const autoRec = list.find(function (s) { return s.isAuto; });
+    const manualList = list.filter(function (s) { return !s.isAuto; }).sort(function (a, b) { return saveSlotOrder(a) - saveSlotOrder(b); });
+    grouped.push({
+      id: sc.id,
+      title: sc.title || '未命名劇本',
+      list: (autoRec ? [autoRec] : []).concat(manualList)
+    });
+  });
+
+  const orphanList = allSaves.filter(function (s) { return !knownIds[s.scriptId]; })
+    .sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+  if (orphanList.length) {
+    grouped.push({ id: '__orphan__', title: '其他／已移除劇本', list: orphanList });
+  }
+
+  let curFilter = state.allSavesScriptFilter || 'all';
+  if (curFilter !== 'all' && !grouped.some(function (g) { return g.id === curFilter; })) {
+    curFilter = 'all';
+  }
+  const visibleGroups = curFilter === 'all'
+    ? grouped
+    : grouped.filter(function (g) { return g.id === curFilter; });
+  const filterOptions = [{ id: 'all', label: '全部劇本（' + allSaves.length + '）' }].concat(
+    grouped.map(function (g) { return { id: g.id, label: g.title + '（' + g.list.length + '）' }; })
+  );
+  const currentFilterOpt = filterOptions.find(function (o) { return o.id === curFilter; }) || filterOptions[0];
+
+  function renderCompactSaveRow(rec, slotLabel) {
+    const protagLabel = formatProtagonistNames(getSaveProtagIds(rec));
+    const saveTitle = String(rec.title || (rec.snapshot && rec.snapshot.simulatorTitle) || '').trim();
+    const metaBits = [
+      rec.playerName || '你',
+      '第 ' + (rec.round || 1) + ' 回',
+      rec.location || '',
+      formatSaveTime(rec.updatedAt)
+    ].filter(Boolean).join(' · ');
+    return '<div class="save-compact-row">' +
+      '<div class="save-compact-main">' +
+        '<div class="save-compact-top">' +
+          '<span class="save-compact-slot">' + esc(slotLabel) + '</span>' +
+          '<span class="mini-tag subtle">' + esc(protagLabel) + '</span>' +
+          (saveTitle ? '<span class="save-compact-title">' + esc(saveTitle) + '</span>' : '') +
+        '</div>' +
+        '<div class="save-compact-sub">' + esc(metaBits) + '</div>' +
+      '</div>' +
+      '<div class="save-compact-actions">' +
+        '<button class="mini-btn on" data-act="script-saves-load" data-id="' + esc(rec.id) + '">' + icon('rotate') + '<span>讀取</span></button>' +
+        '<button class="mini-btn" data-act="script-saves-export" data-id="' + esc(rec.id) + '" aria-label="匯出此存檔">' + icon('download') + '</button>' +
+        (!rec.isAuto
+          ? '<button class="mini-btn save-compact-del" data-act="script-saves-del" data-id="' + esc(rec.id) + '" aria-label="刪除此存檔">' + icon('trash') + '</button>'
+          : '') +
+      '</div>' +
+    '</div>';
+  }
+
+  return '<main class="main settings" id="main"><div class="settings-wrap">' +
+    '<div class="page-head">' +
+      backButton('劇本列表', 'view-scripts') +
+      '<h2 class="page-title">所有存檔</h2>' +
+      '<span class="tag">SAVES</span>' +
+    '</div>' +
+
+    '<div class="row between" style="gap:10px;align-items:flex-end;flex-wrap:wrap">' +
+      '<div>' +
+        '<div class="card-title">管理與篩選存檔</div>' +
+        '<div class="hint">匯入單局存檔（.json）時，若本機尚未有該劇本會一併加入。</div>' +
+      '</div>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap">' +
+        (grouped.length > 0
+          ? '<details class="save-filter-wrap">' +
+              '<summary class="save-filter-btn" aria-label="篩選劇本">' +
+                '<span class="save-filter-label">' + esc(currentFilterOpt.label) + '</span>' +
+                '<span class="save-filter-chevron">' + icon('chevronDown') + '</span>' +
+              '</summary>' +
+              '<div class="save-filter-menu" role="listbox" aria-label="篩選劇本">' +
+                filterOptions.map(function (o) {
+                  const active = curFilter === o.id;
+                  return '<button class="save-filter-option' + (active ? ' on' : '') + '" data-act="all-saves-filter-pick" data-value="' + esc(o.id) + '" role="option" aria-selected="' + (active ? 'true' : 'false') + '">' +
+                    '<span class="save-filter-option-main"><span>' + esc(o.label) + '</span></span>' +
+                    '<span class="save-filter-check">' + (active ? icon('check') : '') + '</span>' +
+                  '</button>';
+                }).join('') +
+              '</div>' +
+            '</details>'
+          : '') +
+        '<label class="btn" style="cursor:pointer">' + icon('upload') + '<span>匯入存檔</span>' +
+          '<input type="file" accept=".json,application/json" data-run-import="" style="display:none">' +
+        '</label>' +
+      '</div>' +
+    '</div>' +
+
+    (visibleGroups.length === 0
+      ? '<div class="empty">目前沒有任何劇本。</div>'
+      : visibleGroups.map(function (g) {
+          let manualIdx = 0;
+          return '<div class="save-group-block">' +
+            '<div class="row between">' +
+              '<span class="card-title">' + esc(g.title) + '</span>' +
+              '<span class="tiny muted">' + (g.list.length ? g.list.length + ' 筆存檔' : '尚無存檔') + '</span>' +
+            '</div>' +
+            '<div class="save-compact-list">' +
+              (g.list.length === 0
+                ? '<div class="save-compact-empty">尚無存檔</div>'
+                : g.list.map(function (rec) {
+                    const slotLabel = rec.isAuto ? '自動存檔' : ('存檔位 ' + (++manualIdx));
+                    return renderCompactSaveRow(rec, slotLabel);
+                  }).join('')) +
+            '</div>' +
+          '</div>';
+        }).join('')) +
+  '</div></main>';
+}
+
 function renderAddScriptForm() {
   const d = state.newScriptDraft;
   return '<div class="card" style="border-color:rgba(var(--bright-rgb),.65)">' +
@@ -3456,7 +3976,7 @@ function renderAddScriptForm() {
     '<div class="field"><label class="label">簡短簡介</label>' +
       '<textarea class="textarea" rows="2" data-bind="newScriptDraft.shortDesc" placeholder="描述這個模擬器的背景與氛圍...">' + esc(d.shortDesc) + '</textarea></div>' +
     '<div class="field"><label class="label">開頭引言（選填）</label>' +
-      '<input class="input" data-bind="newScriptDraft.quote" placeholder="例：「如果那天沒有下雨……」" value="' + esc(d.quote) + '"></div>' +
+      '<textarea class="textarea auto-grow compact-auto" rows="1" data-bind="newScriptDraft.quote" placeholder="例：「如果那天沒有下雨……」">' + esc(d.quote) + '</textarea></div>' +
     '<button class="btn btn-primary" data-act="script-add-save">' + icon('check') + '<span>加入劇本列表</span></button>' +
   '</div>';
 }
@@ -3690,7 +4210,7 @@ filteredItems：{title, category, reason, content}`;
          enabled: true,
          title: String(e.title || '未命名條目').trim(),
          description: String(e.description || '').trim(),
-         strategy: e.strategy === 'constant' ? 'constant' : 'keyword',
+         strategy: (e.strategy === 'constant' || e.strategy === 'auto') ? e.strategy : 'keyword',
          keys: String(e.keys || '').trim(),
          content: String(e.content || '').trim()
        };
@@ -3790,8 +4310,8 @@ function renderTxtImportView() {
 
    renderAccCard('basic', 'book', '1. 劇本基本與開局', r.title || '標題與簡介', open.basic,
      '<div class="field"><label class="label">劇本標題</label><input class="input" data-bind="txtImport.result.title" value="' + esc(r.title) + '"></div>' +
-     '<div class="field"><label class="label">一句話簡介</label><input class="input" data-bind="txtImport.result.shortDesc" value="' + esc(r.shortDesc) + '"></div>' +
-     '<div class="field"><label class="label">開頭引言（選填）</label><input class="input" data-bind="txtImport.result.quote" value="' + esc(r.quote) + '"></div>' +
+     '<div class="field"><label class="label">一句話簡介</label><textarea class="textarea auto-grow compact-auto" rows="1" data-bind="txtImport.result.shortDesc">' + esc(r.shortDesc) + '</textarea></div>' +
+     '<div class="field"><label class="label">開頭引言（選填）</label><textarea class="textarea auto-grow compact-auto" rows="1" data-bind="txtImport.result.quote">' + esc(r.quote) + '</textarea></div>' +
      '<div class="field"><label class="label">開局第一頁世界觀長文（空行分段）</label><textarea class="textarea" rows="5" data-bind="txtImport.result.longDescText">' + esc(r.longDescText) + '</textarea></div>'
    ) +
 
@@ -4161,7 +4681,7 @@ function renderScriptEditView() {
       '<div class="field"><label class="label">劇本標題</label>' +
         '<input class="input" data-bind="' + base + '.title" placeholder="劇本標題" value="' + esc(s.title) + '"></div>' +
       '<div class="field"><label class="label">一句話簡介</label>' +
-        '<input class="input" data-bind="' + base + '.shortDesc" placeholder="一句話描述這個劇本..." value="' + esc(s.shortDesc) + '"></div>' +
+        '<textarea class="textarea auto-grow compact-auto" rows="1" data-bind="' + base + '.shortDesc" placeholder="一句話描述這個劇本...">' + esc(s.shortDesc) + '</textarea></div>' +
     '</div>' +
 
     renderAccCard('system', 'fileText', '系統規則（System Prompt）',
@@ -4177,7 +4697,7 @@ function renderScriptEditView() {
       '<div class="row between"><span class="label">世界觀簡介</span><span class="tiny muted">開局第一頁給玩家看</span></div>' +
       '<textarea class="textarea" rows="7" data-script-longdesc="' + si + '" placeholder="輸入開局第一頁的世界觀與開場文字（以空白行分段）...">' + esc(longText) + '</textarea>' +
       '<div class="field"><label class="label">開頭引言（選填）</label>' +
-        '<input class="input" data-bind="' + base + '.quote" placeholder="例：「有些人，認識很久才開始心動。」" value="' + esc(s.quote || '') + '"></div>'
+        '<textarea class="textarea auto-grow compact-auto" rows="1" data-bind="' + base + '.quote" placeholder="例：「有些人，認識很久才開始心動。」">' + esc(s.quote || '') + '</textarea></div>'
     ) +
 
     renderAccCard('player', 'users', '玩家資料',
@@ -4356,7 +4876,9 @@ function renderInitTransit(script, ini) {
            '<button class="btn btn-primary" data-act="init-transit-retry">' + icon('rotate') + '<span>重新生成</span></button>' +
          '</div>'
        : '<div class="transit-sub">' + esc(copy.sub) + '</div>' +
-         (ini.transitTarget === 'turn1' ? '' : renderStreamThinking())) +
+         (ini.transitTarget === 'turn1'
+           ? (state.isGenerating ? '<button class="gen-cancel-btn" style="margin-top:6px" data-act="gen-cancel">取消生成</button>' : '')
+           : renderStreamThinking())) +
    '</div>' +
  '</div>';
 }
@@ -4371,37 +4893,39 @@ function renderInitView() {
    '</div></main>';
  }
 
- if (ini.adaptConfirmOpen) {
-   return '<main class="main settings" id="main"><div class="settings-wrap">' +
-     renderInitAdaptConfirm(script, ini) +
-   '</div></main>';
- }
-
+ const activeStage = (ini.adaptConfirmOpen || ini.stage === 4) ? 4 : (ini.stage || 1);
+ const canStage2 = !!(ini.stage2Questions && ini.stage2Questions.length);
+ const canStage3 = !!(ini.stage3World && String(ini.stage3World).trim());
+ const canStage4 = !!ini.adaptDone;
  let body = '';
- if (ini.stage === 1) body = renderInitStage1(script, ini);
- else if (ini.stage === 2) body = renderInitStage2(script, ini);
- else body = renderInitStage3(script, ini);
- const busy = !!(ini.stage2Loading || ini.stage3Loading);
+ if (activeStage === 1) body = renderInitStage1(script, ini);
+ else if (activeStage === 2) body = renderInitStage2(script, ini);
+ else if (activeStage === 3) body = renderInitStage3(script, ini);
+ else body = renderInitAdaptConfirm(script, ini);
+ const busy = !!(ini.stage2Loading || ini.stage3Loading || ini.adaptLoading);
 
  return '<main class="main settings" id="main"><div class="settings-wrap">' +
    '<div class="page-head">' +
      backButton('劇本列表', 'view-scripts') +
      '<h2 class="page-title">' + esc(script.title) + '・初始化</h2>' +
      '<div class="row" style="gap:6px;justify-content:flex-end;min-width:0">' +
-       '<span class="tag">STAGE ' + ini.stage + ' / 3</span>' +
+       '<span class="tag">STAGE ' + activeStage + ' / 4</span>' +
        '<button class="mini-btn" data-act="init-clear-draft">' + icon('rotate') + '<span>重新開始</span></button>' +
      '</div>' +
    '</div>' +
 
    '<div class="stage-bar">' +
-     '<button class="stage-pill ' + (ini.stage === 1 ? 'on' : (ini.stage > 1 ? 'done' : '')) + '" data-act="init-stage" data-stage="1"' + (busy ? ' disabled' : '') + '>' +
+     '<button class="stage-pill ' + (activeStage === 1 ? 'on' : (activeStage > 1 ? 'done' : '')) + '" data-act="init-stage" data-stage="1"' + (busy ? ' disabled' : '') + '>' +
        '<span class="stage-num">1</span><span>基本設定</span>' +
      '</button>' +
-     '<button class="stage-pill ' + (ini.stage === 2 ? 'on' : (ini.stage > 2 ? 'done' : '')) + '" data-act="init-stage" data-stage="2"' + (busy ? ' disabled' : '') + '>' +
+     '<button class="stage-pill ' + (activeStage === 2 ? 'on' : (canStage2 ? 'done' : '')) + '" data-act="init-stage" data-stage="2"' + ((busy || (!canStage2 && activeStage !== 2)) ? ' disabled' : '') + '>' +
        '<span class="stage-num">2</span><span>你們之間</span>' +
      '</button>' +
-     '<button class="stage-pill ' + (ini.stage === 3 ? 'on' : '') + '" data-act="init-stage" data-stage="3"' + (busy ? ' disabled' : '') + '>' +
+     '<button class="stage-pill ' + (activeStage === 3 ? 'on' : (canStage3 ? 'done' : '')) + '" data-act="init-stage" data-stage="3"' + ((busy || (!canStage3 && activeStage !== 3)) ? ' disabled' : '') + '>' +
        '<span class="stage-num">3</span><span>這個世界</span>' +
+     '</button>' +
+     '<button class="stage-pill ' + (activeStage === 4 ? 'on' : (canStage4 ? 'done' : '')) + '" data-act="init-stage" data-stage="4"' + ((busy || (!canStage4 && activeStage !== 4)) ? ' disabled' : '') + '>' +
+       '<span class="stage-num">4</span><span>開場確認</span>' +
      '</button>' +
    '</div>' +
 
@@ -4609,22 +5133,22 @@ function renderDynamicFieldCard(f, ansMap, bindPrefix, actName, customMap, custo
          : '') +
      '</div>' +
      (showUnifiedInput
-       ? '<input class="input init-choice-input" data-bind="' + unifiedBind + '" placeholder="' + unifiedPlaceholder + '" value="' + esc(unifiedVal) + '">'
+       ? '<textarea class="textarea auto-grow compact-auto init-choice-input" rows="1" data-bind="' + unifiedBind + '" placeholder="' + unifiedPlaceholder + '">' + esc(unifiedVal) + '</textarea>'
        : '') +
      (showLegacyInput
-       ? '<input class="input" style="margin-top:4px" data-bind="' + bindPrefix + '.' + esc(f.id) + '" placeholder="' + esc(f.placeholder) + '" value="' + esc(val) + '">'
+       ? '<textarea class="textarea auto-grow compact-auto init-choice-input" rows="1" data-bind="' + bindPrefix + '.' + esc(f.id) + '" placeholder="' + esc(f.placeholder) + '">' + esc(val) + '</textarea>'
        : '') +
    '</div>';
  }
  if (f.type === 'long') {
    return '<div class="field">' +
      '<label class="label">' + esc(f.label || '未命名欄位') + '</label>' +
-     '<textarea class="textarea" rows="2" data-bind="' + bindPrefix + '.' + esc(f.id) + '" placeholder="' + esc(f.placeholder || '（留白或自由描述）') + '">' + esc(val) + '</textarea>' +
+     '<textarea class="textarea auto-grow" rows="2" data-min-height="70" data-bind="' + bindPrefix + '.' + esc(f.id) + '" placeholder="' + esc(f.placeholder || '（留白或自由描述）') + '">' + esc(val) + '</textarea>' +
    '</div>';
  }
  return '<div class="field">' +
    '<label class="label">' + esc(f.label || '未命名欄位') + '</label>' +
-   '<input class="input" data-bind="' + bindPrefix + '.' + esc(f.id) + '" placeholder="' + esc(f.placeholder || '（請輸入）') + '" value="' + esc(val) + '">' +
+   '<textarea class="textarea auto-grow compact-auto" rows="1" data-bind="' + bindPrefix + '.' + esc(f.id) + '" placeholder="' + esc(f.placeholder || '（請輸入）') + '">' + esc(val) + '</textarea>' +
  '</div>';
 }
 
@@ -4670,9 +5194,9 @@ function renderInitP5() {
  const p5 = state.init.p5 || { avoid: '', expect: '', extra: '' };
  return '<div class="card" style="gap:12px">' +
    '<div><div class="card-title">✦ 其他（自由補充）</div><div class="hint">剩下的都可以放這裡，想到什麼寫什麼，留空也沒關係。</div></div>' +
-   '<div class="field"><label class="label">不想在故事裡看到的事（雷區）</label><textarea class="textarea" rows="2" data-bind="init.p5.avoid" placeholder="例：不希望出現第三者、冷暴力……（留空亦可）">' + esc(p5.avoid) + '</textarea></div>' +
-   '<div class="field"><label class="label">特別期待出現的畫面或情節（期待）</label><textarea class="textarea" rows="2" data-bind="init.p5.expect" placeholder="例：雨天接送、練團室探班、吃宵夜……（留空亦可）">' + esc(p5.expect) + '</textarea></div>' +
-   '<div class="field"><label class="label">其他想補充的（自定義）</label><textarea class="textarea" rows="3" data-bind="init.p5.extra" placeholder="任何額外要求、世界觀微調或人物細節……">' + esc(p5.extra) + '</textarea></div>' +
+   '<div class="field"><label class="label">不想在故事裡看到的事（雷區）</label><textarea class="textarea auto-grow" rows="2" data-min-height="70" data-bind="init.p5.avoid" placeholder="例：不希望出現第三者、冷暴力……（留空亦可）">' + esc(p5.avoid) + '</textarea></div>' +
+   '<div class="field"><label class="label">特別期待出現的畫面或情節（期待）</label><textarea class="textarea auto-grow" rows="2" data-min-height="70" data-bind="init.p5.expect" placeholder="例：雨天接送、練團室探班、吃宵夜……（留空亦可）">' + esc(p5.expect) + '</textarea></div>' +
+   '<div class="field"><label class="label">其他想補充的（自定義）</label><textarea class="textarea auto-grow" rows="3" data-min-height="84" data-bind="init.p5.extra" placeholder="任何額外要求、世界觀微調或人物細節……">' + esc(p5.extra) + '</textarea></div>' +
  '</div>';
 }
 
@@ -4728,7 +5252,7 @@ function renderInitStage2(script, ini) {
                '</button>' +
              '</div>' +
              (showUnifiedInput
-               ? '<input class="input init-choice-input" data-bind="' + unifiedBind + '" placeholder="' + unifiedPlaceholder + '" value="' + esc(unifiedVal) + '">'
+               ? '<textarea class="textarea auto-grow compact-auto init-choice-input" rows="1" data-bind="' + unifiedBind + '" placeholder="' + unifiedPlaceholder + '">' + esc(unifiedVal) + '</textarea>'
                : '') +
            '</div>';
          }).join('')) +
@@ -4750,7 +5274,7 @@ function renderInitStage2(script, ini) {
                '<button class="opt-pill ' + (nickPicked === '自定義' ? 'on' : '') + '" data-act="init-nick" data-val="自定義"><span>自定義</span></button>' +
              '</div>' +
              (nickPicked
-               ? '<input class="input init-choice-input" data-bind="' + nickBind + '" placeholder="' + nickPlaceholder + '" value="' + esc(nickInputVal) + '">'
+               ? '<textarea class="textarea auto-grow compact-auto init-choice-input" rows="1" data-bind="' + nickBind + '" placeholder="' + nickPlaceholder + '">' + esc(nickInputVal) + '</textarea>'
                : '') +
            '</div>';
          })()
@@ -4793,7 +5317,7 @@ function renderInitStage3(script, ini) {
    '</div>' +
    (ini.showAdjustBox
      ? '<div class="stack" style="padding-top:10px;border-top:1px solid rgba(var(--border-rgb),.8)">' +
-         '<textarea class="textarea" rows="3" data-bind="init.adjustText" placeholder="說明想調整的細節（例如：希望更甜一點、改一下職業或相識方式）...">' + esc(ini.adjustText) + '</textarea>' +
+         '<textarea class="textarea auto-grow" rows="3" data-min-height="84" data-bind="init.adjustText" placeholder="說明想調整的細節（例如：希望更甜一點、改一下職業或相識方式）...">' + esc(ini.adjustText) + '</textarea>' +
          '<button class="btn btn-primary" data-act="init-s3-adjust"' + (ini.stage3Loading ? ' disabled' : '') + '>套用調整並重新生成</button>' +
        '</div>'
      : '') +
@@ -4808,14 +5332,18 @@ function renderInitStage3(script, ini) {
    Game (reading) view
    ============================================================ */
 
+let justLaunchedFirstTurn = false;
 function renderGame() {
   return '<main class="main" id="main">' +
     state.turns.map((turn, i) => renderTurn(turn, i)).join('') +
     (state.isGenerating
       ? '<article class="turn" data-gen-indicator><div class="card">' +
-          '<div class="hint" id="gen-stream-hint">' +
-            '<span id="gen-stream-text">AI 正在生成下一回…</span>' +
-            '<span class="gen-dots" id="gen-dots" hidden aria-hidden="true"><i></i><i></i><i></i></span>' +
+          '<div class="gen-status-row">' +
+            '<div class="hint" id="gen-stream-hint">' +
+              '<span id="gen-stream-text">AI 正在生成下一回…</span>' +
+              '<span class="gen-dots" id="gen-dots" hidden aria-hidden="true"><i></i><i></i><i></i></span>' +
+            '</div>' +
+            '<button class="gen-cancel-btn" data-act="gen-cancel">取消生成</button>' +
           '</div>' +
           renderStreamThinking() +
         '</div>' +
@@ -4912,7 +5440,7 @@ function renderTurn(turn, i) {
               ).join('') +
             '</div>'
           : '<div class="tiny muted">（此為舊紀錄，未保存當時選項，可直接修改下方文字）</div>') +
-        '<textarea class="textarea" rows="3" data-bind="choiceEditDraft.text" placeholder="輸入或微調你想做的事、想說的話...">' + esc(draft.text) + '</textarea>' +
+        '<textarea class="textarea auto-grow" rows="3" data-min-height="84" data-bind="choiceEditDraft.text" placeholder="輸入或微調你想做的事、想說的話...">' + esc(draft.text) + '</textarea>' +
         '<div class="row" style="justify-content:flex-end;gap:6px">' +
           '<button class="btn" data-act="choice-edit-cancel">取消</button>' +
           '<button class="btn btn-primary" data-act="choice-edit-apply" data-t="' + i + '"' + (state.isGenerating ? ' disabled' : '') + '>' + icon('rotate') + '<span>套用並重新生成</span></button>' +
@@ -4929,8 +5457,10 @@ function renderTurn(turn, i) {
     }
   }
 
+  const curtainClass = (justLaunchedFirstTurn && i === 0) ? ' turn-curtain-in' : '';
+  if (curtainClass) justLaunchedFirstTurn = false;
   return adaptBannerHTML + ((!isEditingChoice && turn.playerChoice) ? choiceHTML : '') +
-    '<article class="turn" data-turn-idx="' + i + '">' +
+    '<article class="turn' + curtainClass + '" data-turn-idx="' + i + '">' +
     '<div class="turn-head">' +
       '<div class="turn-head-main">' +
         '<div class="turn-title">' +
@@ -5311,6 +5841,7 @@ function saveEditTurn(i) {
   }
   turn.isEditing = false;
   turn.editBuffer = null;
+  upsertAutoSave();
   saveSoon();
   showToast('已更新本回正文、聊天室與視角內容');
 }
@@ -5362,7 +5893,7 @@ function renderTurnEditor(turn, i) {
             '<div class="field" style="width:110px"><input class="input" data-bind="' + bPath + '.time" placeholder="時間" value="' + esc(b.time) + '"></div>' +
           '</div>' +
           '<div class="field"><textarea class="textarea" rows="3" data-bind="' + bPath + '.text" placeholder="貼文正文...">' + esc(b.text) + '</textarea></div>' +
-          '<div class="field"><input class="input" data-bind="' + bPath + '.media" placeholder="圖片描述（選填）" value="' + esc(b.media) + '"></div>' +
+          '<div class="field"><textarea class="textarea auto-grow compact-auto" rows="1" data-bind="' + bPath + '.media" placeholder="圖片描述（選填）">' + esc(b.media) + '</textarea></div>' +
           '<div class="field"><textarea class="textarea" rows="2" data-bind="' + bPath + '.commentsText" placeholder="留言（每行一則，格式：名字（時間）：內容）">' + esc(b.commentsText) + '</textarea></div>' +
         '</div>';
       }
@@ -5412,7 +5943,7 @@ function renderMessageEditor(m, ti, bi, mi) {
       '<span class="badge ' + (me ? 'me' : '') + '">' + (me ? '靠右發送' : '靠左接收') + '</span>' +
       '<button class="icon-del" data-act="msg-del" data-t="' + ti + '" data-b="' + bi + '" data-m="' + mi + '" aria-label="刪除此則訊息">' + icon('trash') + '</button>' +
     '</div>' +
-    '<input class="input" data-bind="' + base + '.text" placeholder="輸入訊息內容..." value="' + esc(m.text) + '">' +
+    '<textarea class="textarea auto-grow compact-auto" rows="1" data-bind="' + base + '.text" placeholder="輸入訊息內容...">' + esc(m.text) + '</textarea>' +
   '</div>';
 }
 
@@ -5423,11 +5954,11 @@ function renderChoicesList(cls, busy) {
   return '<div class="' + cls + '">' + list.map((c) => {
     const isSel = sel.indexOf(c.key) >= 0;
     return '<div class="choice-row ' + (isSel ? 'selected' : '') + '">' +
-      '<button class="choice-btn" data-act="choice" data-key="' + c.key + '"' + busy + '>' +
-        '<span class="choice-key">' + c.key + '</span>' +
+      '<button class="choice-btn" data-act="choice" data-key="' + esc(c.key) + '"' + busy + '>' +
+        '<span class="choice-key">' + esc(c.key) + '</span>' +
         '<span class="choice-text">' + esc(c.text) + '</span>' +
       '</button>' +
-      '<button class="choice-check" data-act="choice-toggle" data-key="' + c.key + '" aria-pressed="' + (isSel ? 'true' : 'false') + '"' + busy + '>' +
+      '<button class="choice-check" data-act="choice-toggle" data-key="' + esc(c.key) + '" aria-pressed="' + (isSel ? 'true' : 'false') + '"' + busy + '>' +
         '<span class="check-box">' + icon('check') + '</span>' +
         '<span class="choice-check-label">多選</span>' +
       '</button>' +
@@ -5474,7 +6005,7 @@ function renderFooter() {
           aiNotePopoverHTML() +
         '</div>' +
       '</div>' +
-      '<input class="free-input" id="free-input" data-bind="freeText" placeholder="' + esc(placeholder) + '" value="' + esc(state.freeText) + '"' + busy + '>' +
+      '<textarea class="free-input auto-grow" id="free-input" rows="1" data-max-height="132" data-bind="freeText" placeholder="' + esc(placeholder) + '"' + busy + '>' + esc(state.freeText) + '</textarea>' +
       '<button class="free-send" data-act="free-send" aria-label="送出"' + busy + '>' + icon('send') + '</button>' +
     '</div>' +
   '</footer>';
@@ -5499,7 +6030,7 @@ function aiNoteEntryHTML(entry) {
         '<span class="ai-note-edit-label">編輯指示</span>' +
         aiNoteModeSwitchHTML('edit', aiNoteState.editMode) +
       '</div>' +
-      '<textarea id="aiNoteEditInput" class="ai-note-textarea ai-note-edit-input" rows="2" aria-label="編輯指示" placeholder="輸入給 AI 的指示...">' + esc(aiNoteState.editText) + '</textarea>' +
+      '<textarea id="aiNoteEditInput" class="ai-note-textarea ai-note-edit-input auto-grow" rows="2" data-max-height="160" aria-label="編輯指示" placeholder="輸入給 AI 的指示...">' + esc(aiNoteState.editText) + '</textarea>' +
       '<div class="ai-note-edit-actions">' +
         '<button type="button" class="btn ai-note-mini-btn" data-act="ai-note-edit-cancel">取消</button>' +
         '<button type="button" class="btn btn-primary ai-note-mini-btn" data-act="ai-note-edit-save" data-id="' + esc(entry.id) + '">儲存</button>' +
@@ -5522,7 +6053,7 @@ function aiNotePopoverHTML() {
       aiNoteModeSwitchHTML('draft', aiNoteState.draftMode) +
     '</div>' +
     '<div class="ai-note-compose">' +
-      '<textarea id="aiNoteInput" class="ai-note-textarea ai-note-draft" rows="2" aria-label="新的 AI 指示" placeholder="輸入給 AI 的指示...">' + esc(aiNoteState.draftText) + '</textarea>' +
+      '<textarea id="aiNoteInput" class="ai-note-textarea ai-note-draft auto-grow" rows="2" data-max-height="160" aria-label="新的 AI 指示" placeholder="輸入給 AI 的指示...">' + esc(aiNoteState.draftText) + '</textarea>' +
       '<button type="button" class="btn btn-primary ai-note-add-btn" data-act="ai-note-add">新增</button>' +
     '</div>' +
     '<div class="ai-note-list" id="aiNoteList">' +
@@ -5786,10 +6317,26 @@ function formatApiBaseUrl(raw) {
 
   let path = String(u.pathname || '');
   path = path.replace(/\/{2,}/g, '/').replace(/\/+$/, '');
-  const v1 = path.match(/^(.*?)\/v1(?:\/|$)/i);
-  u.pathname = v1 ? v1[1] + '/v1' : '/v1';
+  path = path.replace(/\/(?:chat\/completions|completions|models)$/i, '');
+  if (!path || path === '/') {
+    u.pathname = '/v1';
+  } else {
+    u.pathname = path;
+  }
 
   return u.toString().replace(/\/+$/, '');
+}
+
+function warnIfInsecureApiUrl(urlStr) {
+  try {
+    const u = new URL(urlStr);
+    if (u.protocol !== 'http:') return;
+    const host = (u.hostname || '').replace(/^\[|\]$/g, '');
+    const isLocal = /^(localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|::1|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2})$/i.test(host);
+    if (!isLocal) {
+      showToast('提醒：此 API 網址為未加密的 http://，建議改用 https:// 以保護金鑰');
+    }
+  } catch (e) { /* ignore */ }
 }
 
 function isApiBaseUrlInput(el) {
@@ -6043,7 +6590,7 @@ function renderStyleListPage() {
         '</div>' +
         '<div class="field">' +
           '<label class="label">參考重點（選填）</label>' +
-          '<input class="input" data-bind="styleNewDraft.note" placeholder="例如：只學對話節奏、參考留白氛圍" value="' + esc(draft.note || '') + '">' +
+          '<textarea class="textarea auto-grow compact-auto" rows="1" data-bind="styleNewDraft.note" placeholder="例如：只學對話節奏、參考留白氛圍">' + esc(draft.note || '') + '</textarea>' +
         '</div>' +
         '<div class="field">' +
           '<label class="label">適用範圍</label>' +
@@ -6141,7 +6688,7 @@ function renderStyleDetailPage() {
           '</div>' +
           '<div class="field">' +
             '<label class="label">參考重點（選填）</label>' +
-            '<input class="input" data-bind="styleExcerpts.' + idx + '.note" value="' + esc(item.note || '') + '" placeholder="例如：只學對話節奏、參考留白氛圍">' +
+            '<textarea class="textarea auto-grow compact-auto" rows="1" data-bind="styleExcerpts.' + idx + '.note" placeholder="例如：只學對話節奏、參考留白氛圍">' + esc(item.note || '') + '</textarea>' +
           '</div>') +
       '<div class="wb-global-toggle-row">' +
         '<div class="wb-global-toggle-text">' +
@@ -6257,10 +6804,20 @@ function renderApiPage() {
               : '') +
           '</div>' +
           '<div class="field"><label class="label">Temperature</label><input class="input mono" data-bind="apiProfiles.' + idx + '.temperature" value="' + esc(profile.temperature) + '"></div>' +
-          '<div class="row" style="padding-top:4px">' +
-            '<button class="btn" data-act="api-test">測試連線</button>' +
-            '<button class="btn btn-primary grow" data-act="api-apply">' + icon('check') + '<span>確認選用並返回主頁</span></button>' +
-          '</div>' +
+          (function () {
+            const apiTest = (state.apiTest && state.apiTest.profileId === profile.id) ? state.apiTest : null;
+            const isTesting = !!(apiTest && apiTest.status === 'testing');
+            return '<div class="row" style="padding-top:4px">' +
+              '<button class="btn" data-act="api-test"' + (isTesting ? ' disabled' : '') + '>' + (isTesting ? '測試中…' : '測試連線') + '</button>' +
+              '<button class="btn btn-primary grow" data-act="api-apply">' + icon('check') + '<span>確認選用並返回主頁</span></button>' +
+            '</div>' +
+            (apiTest
+              ? '<div class="api-test-bar ' + esc(apiTest.status) + '" role="status" aria-live="polite">' +
+                  icon(apiTest.status === 'ok' ? 'check' : (apiTest.status === 'err' ? 'alertTriangle' : 'rotate')) +
+                  '<span class="api-test-text">' + esc(apiTest.text) + '</span>' +
+                '</div>'
+              : '');
+          })() +
         '</div>'
       : '') +
     '<div class="card"><div class="hint">金鑰只儲存在此瀏覽器的本機資料庫（IndexedDB）；按下「測試連線」或生成劇情時，瀏覽器會把金鑰直接送到你設定的 API 端點（Base URL），不會傳給其他伺服器。</div></div>';
@@ -6494,7 +7051,7 @@ function collectAutoEntries() {
   return list;
 }
 
-async function resolveAutoEntries(summaryText) {
+async function resolveAutoEntries(summaryText, signal) {
   const list = collectAutoEntries();
   state.wbAuto = {};
   if (!list.length) return;
@@ -6510,7 +7067,7 @@ async function resolveAutoEntries(summaryText) {
     '\n\n【玩家開局設定】\n' + String(summaryText || '（未提供，請只依劇本與既有設定判斷，不確定就不要挑）').slice(0, 4000) +
     '\n\n【可選條目】\n' + lines;
   try {
-    const res = await callLLM([{ role: 'system', content: sys }, { role: 'user', content: user }]);
+    const res = await callLLM([{ role: 'system', content: sys }, { role: 'user', content: user }], null, null, null, signal || null);
     let raw = String(res.content || '').trim();
     const a = raw.indexOf('{');
     const b = raw.lastIndexOf('}');
@@ -6527,6 +7084,7 @@ async function resolveAutoEntries(summaryText) {
       if (state.wbAuto[bk.id].indexOf(x.id) < 0) state.wbAuto[bk.id].push(x.id);
     });
   } catch (err) {
+    if ((err && err.aborted) || (signal && signal.aborted)) throw err;
     // AI 判定失敗時退回「設定文字比對」：標題或參考關鍵字有出現在玩家設定裡就選中
     state.wbAuto = {};
     const hay = String(summaryText || '');
@@ -6566,7 +7124,7 @@ function renderBookPage() {
     '</div>' +
     '<div class="card">' +
       '<div class="field"><label class="label mono" style="color:var(--bright)">Name = Title（世界書名稱）</label><input class="input" data-bind="worldbooks.' + bi + '.title" value="' + esc(book.title) + '"></div>' +
-      '<div class="field"><label class="label">Description（簡介備註）</label><input class="input" data-bind="worldbooks.' + bi + '.description" value="' + esc(book.description) + '"></div>' +
+      '<div class="field"><label class="label">Description（簡介備註）</label><textarea class="textarea auto-grow compact-auto" rows="1" data-bind="worldbooks.' + bi + '.description">' + esc(book.description) + '</textarea></div>' +
     '</div>' +
 
     '<div class="card" style="gap:8px">' +
@@ -6586,7 +7144,7 @@ function renderBookPage() {
       '</div>' +
       (autoCountOfBook(book)
         ? '<div class="row between" style="padding-top:6px;border-top:1px solid rgba(var(--border-rgb),.75)">' +
-            '<span class="tiny muted">本局開場判定：' + (autoChosenOfBook(book).join('、') || '尚未選中任何條目') + '</span>' +
+            '<span class="tiny muted">本局開場判定：' + esc(autoChosenOfBook(book).join('、') || '尚未選中任何條目') + '</span>' +
             '<button class="mini-btn" data-act="wb-auto-redetect">' + icon('rotate') + '<span>重新判定</span></button>' +
           '</div>'
         : '') +
@@ -6635,7 +7193,7 @@ function renderEntryPage() {
     '<div class="card">' +
       '<div class="row between"><span class="label">啟用此條目</span><button class="switch ' + (entry.enabled ? 'on' : '') + '" data-act="entry-toggle" data-id="' + esc(entry.id) + '"></button></div>' +
       '<div class="field"><label class="label">條目標題</label><input class="input" data-bind="' + base + '.title" value="' + esc(entry.title) + '"></div>' +
-      '<div class="field"><label class="label">簡短摘要</label><input class="input" data-bind="' + base + '.description" value="' + esc(entry.description) + '"></div>' +
+      '<div class="field"><label class="label">簡短摘要</label><textarea class="textarea auto-grow compact-auto" rows="1" data-bind="' + base + '.description">' + esc(entry.description) + '</textarea></div>' +
     '</div>' +
 
     '<div class="card">' +
@@ -6766,17 +7324,39 @@ function renderSidebar() {
 
 /* 側邊欄採持久化節點：只更新內容，不重建 overlay / drawer，
    否則每次點按鈕都會重播 fade / slide 動畫（畫面會閃回主線頁再開） */
+let sidebarCloseTimer = null;
 function renderSidebarHost() {
   const host = document.getElementById('sidebar-host');
   if (!host) return;
 
   if (!state.sidebarOpen) {
-    if (host.firstChild) host.innerHTML = '';
+    const overlay = host.querySelector('.overlay');
+    const drawer = host.querySelector('.drawer');
+    if (!overlay && !drawer) return;
+    if (overlay) overlay.classList.remove('is-open');
+    if (drawer) drawer.classList.remove('is-open');
+    clearTimeout(sidebarCloseTimer);
+    sidebarCloseTimer = setTimeout(() => {
+      if (!state.sidebarOpen) host.innerHTML = '';
+    }, 280);
     return;
   }
 
-  const drawer = host.querySelector('.drawer');
-  if (!drawer) { host.innerHTML = renderSidebar(); return; }
+  clearTimeout(sidebarCloseTimer);
+  let drawer = host.querySelector('.drawer');
+  if (!drawer) {
+    host.innerHTML = renderSidebar();
+    autoGrowAllTextareas(host);
+    const overlay = host.querySelector('.overlay');
+    drawer = host.querySelector('.drawer');
+    if (drawer) void drawer.offsetWidth;
+    if (overlay) overlay.classList.add('is-open');
+    if (drawer) drawer.classList.add('is-open');
+    return;
+  }
+  const overlay = host.querySelector('.overlay');
+  if (overlay) overlay.classList.add('is-open');
+  drawer.classList.add('is-open');
 
   const head = host.querySelector('.drawer-head');
   const body = host.querySelector('.drawer-body');
@@ -6784,7 +7364,7 @@ function renderSidebarHost() {
   const scroll = body ? body.scrollTop : 0;
 
   if (head) head.innerHTML = renderSidebarHead();
-  if (body) { body.innerHTML = renderSidebarBody(state.sidebarPage || 'menu'); body.scrollTop = scroll; }
+  if (body) { body.innerHTML = renderSidebarBody(state.sidebarPage || 'menu'); autoGrowAllTextareas(body); body.scrollTop = scroll; }
   if (foot) foot.innerHTML = renderSidebarFoot();
 }
 
@@ -6817,7 +7397,7 @@ function renderStatBarHTML(f, val) {
       '<span class="stat-bar-key">' + esc(k) + '</span>' +
       '<span class="stat-bar-val">' + (isUnset ? '待推算' : esc(num) + ' / ' + esc(end)) + '</span>' +
     '</div>' +
-    '<div class="stat-track"><div class="stat-fill" style="width:' + pct.toFixed(1) + '%"></div></div>' +
+    '<div class="stat-track"><div class="stat-fill" style="transform:scaleX(' + (pct / 100).toFixed(4) + ')"></div></div>' +
   '</div>';
 }
 
@@ -7370,11 +7950,14 @@ function renderSavesSubpage() {
   const filter = state.saveFilter || 'all';
   const allForScript = (state.saves || []).filter((s) => s.scriptId === state.activeScriptId);
   const autoRec = allForScript.find((s) => s.isAuto);
-  const manualList = allForScript
-    .filter((s) => !s.isAuto && matchesSaveFilter(s, filter))
-    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  const visibleCount = (autoRec ? 1 : 0) + manualList.length;
-  const nextSlotNum = allForScript.filter((s) => !s.isAuto).length + 1;
+  const allManual = allForScript
+    .filter((s) => !s.isAuto)
+    .sort((a, b) => saveSlotOrder(a) - saveSlotOrder(b));
+  const manualWithNum = allManual
+    .map((rec, idx) => ({ rec: rec, num: idx + 1 }))
+    .filter((item) => matchesSaveFilter(item.rec, filter));
+  const visibleCount = (autoRec ? 1 : 0) + manualWithNum.length;
+  const nextSlotNum = allManual.length + 1;
 
   const filterOptions = [
     // 「全部／其他」兩個圓點用固定中性色，不跟角色主題走（2026-12-02 決定保留）。
@@ -7399,7 +7982,7 @@ function renderSavesSubpage() {
 
   const autoCard = autoRec ? saveSlotCard(autoRec, { variant: 'sidebar', slotLabel: '自動存檔' }) : '';
 
-  const manualCards = manualList.map((rec, idx) => saveSlotCard(rec, { variant: 'sidebar', slotLabel: '存檔位 ' + (manualList.length - idx) })).join('');
+  const manualCards = manualWithNum.map((item) => saveSlotCard(item.rec, { variant: 'sidebar', slotLabel: '存檔位 ' + item.num })).join('');
 
   return '<div class="save-top-bar">' +
       '<div class="hint grow">' + esc(script ? script.title : '本劇本') + ' · 共 ' + visibleCount + ' 筆</div>' +
@@ -7421,9 +8004,9 @@ function renderSavesSubpage() {
     '</div>' +
     '<div class="stack">' +
       autoCard +
-      newSlotCard +
       manualCards +
       (manualCards || filter === 'all' ? '' : '<div class="empty">此篩選條件下尚無手動存檔</div>') +
+      newSlotCard +
     '</div>';
 }
 
@@ -7577,15 +8160,7 @@ function renderSummaryDetailSubpage() {
    Popups: Search Modal & Exit Save Reminder Modal
    ============================================================ */
 
-function renderSearchModal() {
-  if (!state.searchOpen) return '';
-  const scopes = [
-    { id: 'all', label: '全部' },
-    { id: 'narrative', label: '正文敘事' },
-    { id: 'chat', label: '聊天室' },
-    { id: 'social', label: '社交媒體' },
-    { id: 'pov', label: '角色視角' }
-  ];
+function renderSearchResultsMarkup() {
   const q = String(state.searchQuery || '').trim();
   const qLower = q.toLowerCase();
   const scope = state.searchScope || 'all';
@@ -7644,6 +8219,43 @@ function renderSearchModal() {
     }
   });
 
+  return '<div class="row between tiny muted" style="padding-top:2px">' +
+      '<span>' + (q ? '搜尋結果' : '本局紀錄') + '</span>' +
+      '<span>共 ' + results.length + ' 筆' + (results.length >= LIMIT ? '（僅顯示前 ' + LIMIT + ' 筆）' : '') + '</span>' +
+    '</div>' +
+    '<div class="stack">' +
+      (results.length === 0
+        ? '<div class="empty">' + (q ? '找不到符合「' + esc(q) + '」的紀錄' : '本局尚無可搜尋的紀錄') + '</div>'
+        : results.map((r) =>
+            '<button class="search-result-item" data-act="search-result-click" data-t="' + r.turnIdx + '">' +
+              '<div class="row between">' +
+                '<span class="row-wrap"><span class="round-pill">第 ' + r.round + ' 回</span><span class="mini-tag subtle">' + esc(r.type) + '</span></span>' +
+                '<span class="tiny muted">' + esc(r.place) + '</span>' +
+              '</div>' +
+              '<div class="search-snippet">' + r.snippet + '</div>' +
+            '</button>'
+          ).join('')) +
+    '</div>';
+}
+
+function updateSearchResultsLive() {
+  const host = document.getElementById('search-results-host');
+  if (host) host.innerHTML = renderSearchResultsMarkup();
+  const clearBtn = document.getElementById('search-clear-btn');
+  if (clearBtn) clearBtn.style.display = state.searchQuery ? '' : 'none';
+}
+
+function renderSearchModal() {
+  if (!state.searchOpen) return '';
+  const scopes = [
+    { id: 'all', label: '全部' },
+    { id: 'narrative', label: '正文敘事' },
+    { id: 'chat', label: '聊天室' },
+    { id: 'social', label: '社交媒體' },
+    { id: 'pov', label: '角色視角' }
+  ];
+  const scope = state.searchScope || 'all';
+
   return '<div class="modal-backdrop" data-act="search-close-backdrop">' +
     '<div class="modal-box" role="dialog" aria-label="搜尋劇情紀錄">' +
       '<div class="modal-head">' +
@@ -7654,30 +8266,14 @@ function renderSearchModal() {
         '<div class="search-input-wrap">' +
           icon('search') +
           '<input id="search-input" class="search-input" data-bind="searchQuery" placeholder="輸入關鍵字、角色名或回合數..." value="' + esc(state.searchQuery) + '">' +
-          (state.searchQuery ? '<button class="mini-btn" data-act="search-clear">清除</button>' : '') +
+          '<button id="search-clear-btn" class="mini-btn" data-act="search-clear" style="' + (state.searchQuery ? '' : 'display:none') + '">清除</button>' +
         '</div>' +
         '<div class="opt-grid">' +
           scopes.map((sc) =>
             '<button class="opt-pill ' + (scope === sc.id ? 'on' : '') + '" data-act="search-scope" data-scope="' + sc.id + '">' + esc(sc.label) + '</button>'
           ).join('') +
         '</div>' +
-        '<div class="row between tiny muted" style="padding-top:2px">' +
-          '<span>' + (q ? '搜尋結果' : '本局紀錄') + '</span>' +
-          '<span>共 ' + results.length + ' 筆' + (results.length >= LIMIT ? '（僅顯示前 ' + LIMIT + ' 筆）' : '') + '</span>' +
-        '</div>' +
-        '<div class="stack">' +
-          (results.length === 0
-            ? '<div class="empty">' + (q ? '找不到符合「' + esc(q) + '」的紀錄' : '本局尚無可搜尋的紀錄') + '</div>'
-            : results.map((r) =>
-                '<button class="search-result-item" data-act="search-result-click" data-t="' + r.turnIdx + '">' +
-                  '<div class="row between">' +
-                    '<span class="row-wrap"><span class="round-pill">第 ' + r.round + ' 回</span><span class="mini-tag subtle">' + esc(r.type) + '</span></span>' +
-                    '<span class="tiny muted">' + esc(r.place) + '</span>' +
-                  '</div>' +
-                  '<div class="search-snippet">' + r.snippet + '</div>' +
-                '</button>'
-              ).join('')) +
-        '</div>' +
+        '<div id="search-results-host" class="stack">' + renderSearchResultsMarkup() + '</div>' +
       '</div>' +
     '</div>' +
   '</div>';
@@ -7719,15 +8315,49 @@ function restartInitFlow() {
   showToast('已清除開局進度，重新開始');
 }
 
-/* ---------- 側邊欄確認彈窗：不用瀏覽器原生 confirm ---------- */
+/* ---------- 站內確認彈窗：不用瀏覽器原生 confirm ---------- */
 function openConfirmModal(kind) {
   state.confirmKind = kind;
   renderModalHost();
 }
 
+function openAppConfirm(opts) {
+  state.confirmPayload = opts || null;
+  openConfirmModal('custom');
+}
+
 function renderConfirmModal() {
   const kind = state.confirmKind;
   if (!kind) return '';
+
+  // 通用站內確認彈窗（取代所有瀏覽器原生 confirm）
+  if (kind === 'custom') {
+    const p = state.confirmPayload;
+    if (!p) return '';
+    const title = p.title || '確認操作';
+    const iconName = p.iconName || 'alertTriangle';
+    const confirmLabel = p.confirmLabel || '確定';
+    const btnClass = p.danger === false ? 'btn btn-primary btn-lg' : 'btn btn-danger btn-lg';
+    return '<div class="modal-backdrop center" data-act="confirm-modal-close-backdrop">' +
+      '<div class="modal-box compact" role="dialog" aria-label="' + esc(title) + '">' +
+        '<div class="modal-head">' +
+          '<div class="drawer-title">' + icon(iconName) + '<span>' + esc(title) + '</span></div>' +
+          '<button class="icon-btn" data-act="confirm-modal-close" aria-label="取消">' + icon('close') + '</button>' +
+        '</div>' +
+        '<div class="modal-body">' +
+          '<div class="warn-banner">' + icon('alertTriangle') +
+            '<div><strong>' + esc(p.lead || '') + '</strong>' +
+              (p.detail ? '<br>' + esc(p.detail) : '') +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="modal-foot">' +
+          '<button class="' + btnClass + '" data-act="confirm-modal-yes">' + icon(iconName) + '<span>' + esc(confirmLabel) + '</span></button>' +
+          '<button class="btn btn-lg" data-act="confirm-modal-close">取消</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
 
   // 加入主螢幕：簡單說明為什麼建議加到主螢幕，並依裝置顯示一鍵按鈕或操作步驟
   if (kind === 'installApp') {
@@ -7953,6 +8583,7 @@ function deleteScriptById(id) {
   if (!target) return;
   if (getBuiltinScriptSource(id)) { showToast('內建劇本無法刪除'); return; }
   const deletingActive = state.activeScriptId === id;
+  if (deletingActive && guardNotGenerating('刪除目前劇本')) return;
   state.scripts = state.scripts.filter((s) => s.id !== id);
   state.saves = (state.saves || []).filter((s) => s.scriptId !== id);
   if (deletingActive) {
@@ -7974,8 +8605,6 @@ function deleteScriptById(id) {
     state.searchQuery = '';
     state.freeText = '';
     state.view = 'scripts';
-    const pc = state.characters.find((c) => c.isPlayer);
-    if (pc) pc.name = '你';
   }
   if (state.init && state.init.scriptId === id) {
     state.init = defaultInitDraft('', state.activeProtagonistIds);
@@ -7986,6 +8615,7 @@ function deleteScriptById(id) {
 }
 
 function startSidebarReconfigure(mode) {
+  if (guardNotGenerating('重新配置')) return;
   const sid = state.activeScriptId;
   state.sidebarOpen = false;
   state.sidebarDirty = false;
@@ -8003,7 +8633,7 @@ function startSidebarReconfigure(mode) {
   if (hasSavedInit) {
     const restored = buildInitDraftFromSaved(savedInit, sid, state.activeProtagonistIds);
     if (mode === 'keep-s3' && restored.stage3World) {
-      restored.stage = 3;
+      restored.stage = 4;
       restored.step = 5;
       const sc = getScript(sid);
       const wbCands = sc ? getAdaptCandidateWorldbooks(sc, restored.protagonistIds) : [];
@@ -8051,7 +8681,7 @@ function renderNowModal() {
   const vals = state.nowValues || {};
   const numFields = fields.filter((f) => f.type === 'number');
   const textFields = fields.filter((f) => f.type !== 'number');
-  const player = state.characters.find((c) => c.isPlayer);
+  const player = ensureScriptCast(script).player;
   const pVals = (player && state.charNow && state.charNow[player.id]) || {};
 
   return '<div class="modal-backdrop center" data-act="now-modal-close-backdrop">' +
@@ -8223,6 +8853,17 @@ let streamPaintAt = 0;
 let streamGotDelta = false;
 let streamHadNarrative = false;
 let streamNoProgressTimer = null;
+let activeGenAbort = null;
+let lastGenAborted = false;
+
+function cancelActiveGeneration() {
+  if (!state.isGenerating) return;
+  lastGenAborted = true;
+  if (streamNoProgressTimer) { clearTimeout(streamNoProgressTimer); streamNoProgressTimer = null; }
+  if (activeGenAbort) {
+    try { activeGenAbort.abort(); } catch (e) { /* ignore */ }
+  }
+}
 
 function updateStreamHint(text, thinking) {
   const el = document.getElementById('gen-stream-hint');
@@ -8467,20 +9108,34 @@ function readSSEText(raw, onDelta) {
   return acc;
 }
 
+function isLikelySSEText(raw) {
+  const s = String(raw || '');
+  return /^\s*(?:data:|event:|:)/m.test(s.trimStart()) && /(?:^|\r?\n)data:/i.test(s);
+}
+
 async function readSSEStream(res, onDelta, touchWatchdog) {
   const reader = res.body.getReader();
   const decoder = new (typeof TextDecoder === 'function' ? TextDecoder : function () { return { decode: function (v) { return String(v || ''); } }; })();
   const acc = { streamed: true, content: '', reasoning: '', model: '' };
   let buffer = '';
 
-  while (true) {
-    const step = await reader.read();
-    if (step.done) break;
-    if (typeof touchWatchdog === 'function') touchWatchdog();
-    buffer += decoder.decode(step.value, { stream: true });
-    const lines = buffer.split(/\r?\n/);
-    buffer = lines.pop() || '';
-    for (let i = 0; i < lines.length; i++) consumeSSELine(lines[i], acc, onDelta);
+  try {
+    while (true) {
+      const step = await reader.read();
+      if (step.done) break;
+      if (typeof touchWatchdog === 'function') touchWatchdog();
+      buffer += decoder.decode(step.value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || '';
+      for (let i = 0; i < lines.length; i++) consumeSSELine(lines[i], acc, onDelta);
+    }
+    buffer += decoder.decode();
+    if (buffer) {
+      const tailLines = buffer.split(/\r?\n/);
+      for (let i = 0; i < tailLines.length; i++) consumeSSELine(tailLines[i], acc, onDelta);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch (e) { /* ignore */ }
   }
   return acc;
 }
@@ -8496,6 +9151,24 @@ async function apiRequest(path, opts) {
 
   const timeoutMs = Number(o.timeoutMs) > 0 ? Number(o.timeoutMs) : API_TIMEOUT_MS;
   const controller = (typeof AbortController === 'function') ? new AbortController() : null;
+  let abortedByUser = false;
+  const onExternalAbort = function () {
+    abortedByUser = true;
+    if (controller) controller.abort();
+  };
+  if (o.signal) {
+    if (o.signal.aborted) {
+      abortedByUser = true;
+      if (controller) controller.abort();
+    } else if (typeof o.signal.addEventListener === 'function') {
+      o.signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const cleanupSignal = function () {
+    if (o.signal && typeof o.signal.removeEventListener === 'function') {
+      o.signal.removeEventListener('abort', onExternalAbort);
+    }
+  };
   let timer = null;
   const touchWatchdog = function () {
     if (!controller) return;
@@ -8506,6 +9179,11 @@ async function apiRequest(path, opts) {
   const makeTimeoutError = function () {
     const err = new Error('等了 ' + Math.max(1, Math.round(timeoutMs / 1000)) + ' 秒都沒有收到任何回應，請檢查網路或 API 狀態');
     err.timeout = true;
+    return err;
+  };
+  const makeAbortError = function () {
+    const err = new Error('已取消生成');
+    err.aborted = true;
     return err;
   };
   const clearWatchdog = function () { if (timer) clearTimeout(timer); };
@@ -8519,6 +9197,7 @@ async function apiRequest(path, opts) {
 
   let res;
   try {
+    if (abortedByUser) throw makeAbortError();
     const request = fetch(t.baseUrl + path, {
       method: o.method || 'GET',
       headers: headers,
@@ -8532,7 +9211,9 @@ async function apiRequest(path, opts) {
     res = await request;
   } catch (netErr) {
     clearWatchdog();
-    if (netErr && netErr.name === 'AbortError') throw makeTimeoutError();
+    cleanupSignal();
+    if (netErr && netErr.aborted) throw netErr;
+    if (netErr && netErr.name === 'AbortError') throw abortedByUser ? makeAbortError() : makeTimeoutError();
     throw new Error('無法連線到 API（請確認 Base URL、網路，或此服務是否允許瀏覽器直接連線）');
   }
 
@@ -8558,7 +9239,7 @@ async function apiRequest(path, opts) {
     if (canReadStream) {
       // 有些代理會邊送邊回、卻沒有標成 event-stream：先看內容長怎樣再決定
       const raw = await res.text();
-      if (/^\s*data:/.test(raw)) return readSSEText(raw, o.onDelta);
+      if (isLikelySSEText(raw)) return readSSEText(raw, o.onDelta);
       try {
         return JSON.parse(raw);
       } catch (e) {
@@ -8567,17 +9248,19 @@ async function apiRequest(path, opts) {
     }
     if (typeof res.json === 'function') return await res.json();
     const rawText = await res.text();
-    if (/^\s*data:/.test(rawText)) return readSSEText(rawText, o.onDelta);
+    if (isLikelySSEText(rawText)) return readSSEText(rawText, o.onDelta);
     return JSON.parse(rawText);
   } catch (err) {
-    if (err && err.name === 'AbortError') throw makeTimeoutError();
+    if (err && err.aborted) throw err;
+    if (err && err.name === 'AbortError') throw abortedByUser ? makeAbortError() : makeTimeoutError();
     throw err;
   } finally {
     clearWatchdog();
+    cleanupSignal();
   }
 }
 
-async function callLLM(messages, onDispatched, onDelta, profile) {
+async function callLLM(messages, onDispatched, onDelta, profile, signal) {
   const t = resolveApiTarget(profile);
   if (!t.baseUrl) throw new Error('請填寫 Base URL');
   if (!t.apiKey) throw new Error('請填寫 API Key');
@@ -8600,9 +9283,11 @@ async function callLLM(messages, onDispatched, onDelta, profile) {
       onDispatched: onDispatched,
       onDelta: onDelta,
       profile: t.profile,
+      signal: signal,
       body: payload
     });
   } catch (err) {
+    if (err && err.aborted) throw err;
     // 有些服務不認得 stream 參數（回 400／422）：退回一般請求再試一次
     const status = err && err.httpStatus;
     if (status === 400 || status === 422) {
@@ -8611,6 +9296,7 @@ async function callLLM(messages, onDispatched, onDelta, profile) {
         timeoutMs: API_TIMEOUT_MS,
         onDispatched: onDispatched,
         profile: t.profile,
+        signal: signal,
         body: payload
       });
     } else {
@@ -8629,11 +9315,12 @@ async function callLLM(messages, onDispatched, onDelta, profile) {
     content = extractMessageContent(msg);
     reasoning = extractReasoning(msg);
   }
-  if (!content) {
+  const trimmedContent = String(content == null ? '' : content).trim();
+  if (!trimmedContent) {
     throw new Error(reasoning ? 'API 只回傳思考內容，沒有正式回覆' : 'API 回傳內容為空');
   }
   return {
-    content: String(content).trim(),
+    content: trimmedContent,
     reasoning: String(reasoning || '').trim(),
     model: (data && data.model) || model
   };
@@ -9100,7 +9787,7 @@ function buildSystemPrompt(wbGroups) {
     '</now>\n\n' +
     '<char_now name="角色名稱">\n' +
     '僅針對本回有登場或狀態／認知變動的角色輸出（無變動的角色請省略）。每行一項，可用欄位：與你的關係、在做什麼／接下來要做什麼、內心想法、知道／不知道、藏著的事。\n' +
-    '・若劇情自然出現「有名字、之後可能再登場」的新配角（同事、朋友、工作人員、對手等），也可為他輸出 <char_now name="新角色名">（填寫：身分、與你的關係、在做什麼／接下來要做什麼），系統會自動將他收進「其他 NPC」名單；一次性路人（隨機店員、司機等）請勿輸出。\n' +
+    '・若劇情自然出現「有完整姓名、後續會有戲份」的重要新配角（例如女主角閨蜜／摯友、情敵／男二、前任、關鍵家人等），才為他輸出 <char_now name="新角色名">（填寫：身分、與你的關係、在做什麼／接下來要做什麼），系統會自動收進「其他 NPC」名單；一般路人、店員、司機、助理、工作人員或「陳老闆」這類功能性／一次性角色請勿輸出。\n' +
     '・已在角色名單裡的人，name 請照名單寫法，不要換稱呼。\n' +
     '</char_now>\n\n' +
     '<char_now> 寫的是目前最新的狀態：它和角色檔案、世界書裡的舊設定衝突時，一律以最近一次的 <char_now> 為準；已經被取代的舊設定不要再用，也不要兩套併存。\n\n' +
@@ -9369,6 +10056,19 @@ function buildMessages(newUserText, aiNoteEntries) {
 
   msgs.push({ role: 'user', content: tail.join('\n\n') });
 
+  // 確保歷史第一則非 system 訊息是 user，並合併相鄰同角色訊息（避免嚴格 API 拒收）
+  if (msgs.length > 1 && msgs[1].role === 'assistant') {
+    msgs.splice(1, 0, { role: 'user', content: '（開始故事）' });
+  }
+  for (let i = 2; i < msgs.length; ) {
+    if (msgs[i].role === msgs[i - 1].role && msgs[i].role !== 'system') {
+      msgs[i - 1].content += '\n\n' + msgs[i].content;
+      msgs.splice(i, 1);
+    } else {
+      i++;
+    }
+  }
+
   // [位置 4] 聊天記錄裡（深度）：依 depth 由小到大插入，避免位移
   if (wb.at_depth && wb.at_depth.length) {
     const byDepth = {};
@@ -9384,8 +10084,12 @@ function buildMessages(newUserText, aiNoteEntries) {
       .forEach(function (d) {
         const text = formatWbList(byDepth[d]);
         if (!text) return;
-        const idx = Math.max(1, baseLen - d);
-        msgs.splice(idx, 0, { role: 'system', content: '【世界書補充】\n' + text });
+        if (d === 0 && msgs.length && msgs[msgs.length - 1].role === 'user') {
+          msgs[msgs.length - 1].content += '\n\n【世界書補充】\n' + text;
+        } else {
+          const idx = Math.max(1, baseLen - d);
+          msgs.splice(idx, 0, { role: 'system', content: '【世界書補充】\n' + text });
+        }
       });
   }
 
@@ -9412,7 +10116,8 @@ function matchCharacterByName(name) {
   if (member) {
     return pool.find(function (c) { return c.id === member.id; }) || null;
   }
-  return pool.find(function (c) { return c.name && c.name.indexOf(clean) >= 0; }) || null;
+  if (clean.length < 2) return null;
+  return pool.find(function (c) { return !c.isPlayer && c.name && c.name.indexOf(clean) >= 0; }) || null;
 }
 
 function parsePostCommentsText(raw) {
@@ -9433,8 +10138,8 @@ function parsePostCommentsText(raw) {
 /* 從一段標籤屬性文字裡讀出某個屬性的值（例：title="…"／charId="…"）
    解析 <pov>、<chat>、<post>、<cast_adapt> 都共用這一份（稽核 DUP-04） */
 function readAttr(str, name) {
-  const m = String(str || '').match(new RegExp(name + '\\s*=\\s*["\']([^"\']*)["\']', 'i'));
-  return m ? m[1].trim() : '';
+  const m = String(str || '').match(new RegExp(name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')', 'i'));
+  return m ? (m[1] != null ? m[1] : m[2]).trim() : '';
 }
 
 function parseNarrativeBlocks(narrativeText) {
@@ -9461,7 +10166,8 @@ function parseNarrativeBlocks(narrativeText) {
       inner.split(/\r?\n/).forEach(function (line) {
         const trimmed = line.trim();
         if (!trimmed) return;
-        const sep = trimmed.match(/^([^:：]{1,24})[:：]\s*(.+)$/);
+        const noTs = trimmed.replace(/^\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s+/, '');
+        const sep = noTs.match(/^([^:：]{1,24})[:：]\s*(.+)$/);
         if (sep) {
           const senderRaw = sep[1].trim();
           const ch = matchCharacterByName(senderRaw);
@@ -9526,10 +10232,10 @@ function stripTagBlocks(text, tags) {
    這樣就算它忘了閉合，也不會把思考漏到玩家眼前。 */
 function extractPlanBlock(text) {
   const src = String(text || '');
-  const paired = /<plan>([\s\S]*?)<\/plan>/i.exec(src);
+  const paired = /<plan(?:\s[^>]*)?>([\s\S]*?)<\/plan>/i.exec(src);
   let plan = paired ? paired[1].trim() : '';
-  let rest = src.replace(/<plan>[\s\S]*?<\/plan>/gi, '');
-  const open = /<plan>([\s\S]*)$/i.exec(rest);
+  let rest = src.replace(/<plan(?:\s[^>]*)?>[\s\S]*?<\/plan>/gi, '');
+  const open = /<plan(?:\s[^>]*)?>([\s\S]*)$/i.exec(rest);
   if (open) {
     const inner = open[1];
     const nextTag = /<\s*(meta|narrative|pov|choices|now|char_now|cast_adapt)\b/i.exec(inner);
@@ -9567,7 +10273,7 @@ function parseAIResponse(rawText) {
   };
 
   // 1. <meta>
-  const metaMatch = text.match(/<meta>([\s\S]*?)<\/meta>/i);
+  const metaMatch = text.match(/<meta(?:\s[^>]*)?>([\s\S]*?)<\/meta>/i);
   if (metaMatch) {
     metaMatch[1].split(/\r?\n/).forEach(function (line) {
       const m = line.trim().match(/^(time|location|timeNote|時間|地點)\s*[:：]\s*(.+)$/i);
@@ -9630,10 +10336,14 @@ function parseAIResponse(rawText) {
         if (numMatch) {
           let num = Number(numMatch[0]);
           if (!fieldDef.noEnd) {
-            const min = fieldDef.startVal != null ? Number(fieldDef.startVal) : 0;
-            const max = fieldDef.endVal != null ? Number(fieldDef.endVal) : 100;
-            if (!isNaN(min)) num = Math.max(min, num);
-            if (!isNaN(max)) num = Math.min(max, num);
+            if (fieldDef.startVal !== '' && fieldDef.startVal != null) {
+              const min = Number(fieldDef.startVal);
+              if (!isNaN(min)) num = Math.max(min, num);
+            }
+            if (fieldDef.endVal !== '' && fieldDef.endVal != null) {
+              const max = Number(fieldDef.endVal);
+              if (!isNaN(max)) num = Math.min(max, num);
+            }
           }
           out.nowUpdates[key] = num;
         }
@@ -9656,8 +10366,14 @@ function parseAIResponse(rawText) {
     if (!rawName) continue;
     const ch = matchCharacterByName(rawName);
     if (!ch) {
-      // 未在名單裡的新角色：過濾無效佔位字與本劇本已停用的五月天成員，其餘收進待新增的「其他 NPC」清單
-      if (rawName.length > 24 || ignoredNewNames[rawName]) continue;
+      // 未在名單裡的新角色：過濾無效佔位字、功能性／路人稱呼（如店員、司機、助理、陳老闆）與本劇本已停用的五月天成員
+      const isGenericMinorNpc = function (n) {
+        if (/^(?:某|陌生|神秘|不知名|男|女|年輕|中年|老)/.test(n) && n.length <= 5) return true;
+        if (/(?:路人|陌生人|店員|司機|助理|秘書|工讀生|實習生|服務生|服務員|外送員|櫃檯|櫃姐|保全|警衛|工作人員|場務|音控|燈光師|攝影師|造型師|化妝師|記者|粉絲|歌迷|觀眾|群眾|乘客|顧客|客人|房東|鄰居|警員|警察|護理師|護士|醫生|醫師|藥師|廚師|酒保|調酒師|門衛)/.test(n)) return true;
+        if (n.length <= 4 && /(?:老闆娘|老闆|經理|主管|主任|先生|小姐|女士|太太|阿姨|阿伯|大叔|大哥|大姊|大姐|師傅|總監|社長|部長|科長|組長)$/.test(n)) return true;
+        return false;
+      };
+      if (rawName.length > 24 || ignoredNewNames[rawName] || isGenericMinorNpc(rawName)) continue;
       const cleanId = rawName.replace(/^@/, '').toLowerCase();
       const isMaydayMember = MAYDAY_MEMBERS.some(function (m) {
         return m.shortName === rawName || m.fullName === rawName ||
@@ -9703,7 +10419,9 @@ function parseAIResponse(rawText) {
         const m = clean.match(/^([^:：]{1,30})[:：]\s*(.+)$/);
         if (m && m[1].indexOf('處境') >= 0) pUpdates.situation = m[2].trim();
       });
-      if (Object.keys(pUpdates).length) out.charNowUpdates[ch.id] = pUpdates;
+      if (Object.keys(pUpdates).length) {
+        out.charNowUpdates[ch.id] = Object.assign(out.charNowUpdates[ch.id] || {}, pUpdates);
+      }
       continue;
     }
     const customFields = getNpcCustomFields(activeScript, ch);
@@ -9722,8 +10440,8 @@ function parseAIResponse(rawText) {
           if (numMatch) {
             let num = Number(numMatch[0]);
             if (!cf.noEnd) {
-              if (!isNaN(cf.startVal)) num = Math.max(cf.startVal, num);
-              if (!isNaN(cf.endVal)) num = Math.min(cf.endVal, num);
+              if (cf.startVal !== '' && cf.startVal != null && !isNaN(Number(cf.startVal))) num = Math.max(Number(cf.startVal), num);
+              if (cf.endVal !== '' && cf.endVal != null && !isNaN(Number(cf.endVal))) num = Math.min(Number(cf.endVal), num);
             }
             updates[cf.key.trim()] = num;
           }
@@ -9735,17 +10453,26 @@ function parseAIResponse(rawText) {
       const nf = allowedNowFields.find(function (x) { return x.label === label || x.label.indexOf(label) >= 0; });
       if (nf) updates[nf.key] = val;
     });
-    if (Object.keys(updates).length) out.charNowUpdates[ch.id] = updates;
+    if (Object.keys(updates).length) {
+      out.charNowUpdates[ch.id] = Object.assign(out.charNowUpdates[ch.id] || {}, updates);
+    }
   }
 
-  // 5. <narrative>（若模型漏掉標籤，移除其他已解析標籤後降級為純正文）
-  const narMatch = text.match(/<narrative>([\s\S]*?)<\/narrative>/i);
+  // 5. <narrative>（容忍開頭屬性與未閉合標籤；若模型漏掉標籤，剝除其他已知標籤後降級為純正文，不把原始 XML 漏進劇情）
+  const narMatch = text.match(/<narrative(?:\s[^>]*)?>([\s\S]*?)<\/narrative>/i);
   if (narMatch) {
     out.blocks = parseNarrativeBlocks(narMatch[1]);
   } else {
-    // 模型漏掉 <narrative>：把 AI_TAGS 裡所有標籤區塊剝掉，剩下的才當正文
-    const fallback = stripTagBlocks(text, AI_TAGS).trim();
-    out.blocks = parseNarrativeBlocks(fallback || text);
+    const unclosedNar = /<narrative(?:\s[^>]*)?>([\s\S]*)$/i.exec(text);
+    if (unclosedNar) {
+      const inner = unclosedNar[1];
+      const nextTag = /<\s*(meta|pov|choices|now|char_now|cast_adapt|plan)\b/i.exec(inner);
+      const narBody = (nextTag ? inner.slice(0, nextTag.index) : inner).trim();
+      out.blocks = narBody ? parseNarrativeBlocks(narBody) : [];
+    } else {
+      const fallback = stripTagBlocks(text, AI_TAGS).trim();
+      out.blocks = fallback ? parseNarrativeBlocks(fallback) : [];
+    }
   }
 
   return out;
@@ -9795,12 +10522,29 @@ async function fetchModelList() {
 }
 
 async function testApiConnection(profile) {
-  showToast('正在測試 API 連線…');
+  const pid = profile && profile.id ? profile.id : '';
+  if (state.apiTest && state.apiTest.profileId === pid && state.apiTest.status === 'testing') return;
+  state.apiTest = { profileId: pid, status: 'testing', text: '正在測試 API 連線…' };
+  render();
   try {
     const result = await callLLM([{ role: 'user', content: 'Hi, reply with OK only.' }], null, null, profile);
-    showToast('連線成功！回覆：' + result.content.slice(0, 30) + (result.reasoning ? '（含思考內容）' : ''));
+    if (state.apiTest && state.apiTest.profileId === pid) {
+      state.apiTest = {
+        profileId: pid,
+        status: 'ok',
+        text: '連線成功！回覆：' + result.content.slice(0, 30) + (result.reasoning ? '（含思考內容）' : '')
+      };
+      render();
+    }
   } catch (err) {
-    showToast('連線失敗：' + (err.message || err));
+    if (state.apiTest && state.apiTest.profileId === pid) {
+      state.apiTest = {
+        profileId: pid,
+        status: 'err',
+        text: '連線失敗：' + (err.message || err)
+      };
+      render();
+    }
   }
 }
 
@@ -10479,7 +11223,7 @@ function renderInitAdaptConfirm(script, ini) {
           '<div class="adapt-char-body">' +
             '<input class="input" data-cast-bind="members.' + esc(m.id) + '.role" placeholder="身分／職業" value="' + esc(sub.role || '') + '">' +
             '<input class="input" data-cast-bind="members.' + esc(m.id) + '.relation" placeholder="與你的關係" value="' + esc(sub.relation || '') + '">' +
-            '<input class="input" data-cast-bind="members.' + esc(m.id) + '.appearance_add" placeholder="外貌補充（選填，不覆蓋本體）" value="' + esc(sub.appearance_add || '') + '">' +
+            '<textarea class="textarea auto-grow compact-auto" rows="1" data-cast-bind="members.' + esc(m.id) + '.appearance_add" placeholder="外貌補充（選填，不覆蓋本體）">' + esc(sub.appearance_add || '') + '</textarea>' +
             '<textarea class="textarea" rows="2" data-cast-bind="members.' + esc(m.id) + '.background" placeholder="本劇本背景">' + esc(sub.background || '') + '</textarea>' +
           '</div>'
         ) : '') +
@@ -10537,7 +11281,7 @@ function buildTurnRecord(opts) {
 
 async function launchFirstTurn(opts) {
   if (state.isGenerating) return false;
-  gameScrollMemory = 0;
+  gameScrollMemory = -1;
   pendingGameScrollRestore = true;
   const ini = state.init;
   const script = ensureScriptSchema(getScript(ini.scriptId));
@@ -10577,10 +11321,15 @@ async function launchFirstTurn(opts) {
 
     ini.adaptLoading = false;
     ini.transitActive = false;
+    ini.stage = 4;
     ini.adaptConfirmOpen = true;
     ini.adaptDone = true;
-    state.view = 'init';
-    render(true);
+    if (state.init === ini) saveInitDraft();
+    if (state.view === 'init' && state.init === ini) {
+      render(true);
+    } else {
+      showToast('角色與世界書適配已完成，可從「重新開局」回到確認頁開始故事');
+    }
     return true;
   }
 
@@ -10613,6 +11362,7 @@ async function launchFirstTurn(opts) {
 
   const cast = ensureScriptCast(script);
   const backupCastNpcs = clone(cast.npcs || []);
+  activeRunSaveOverride = captureActiveRunSaveOverride();
   // 開全新一局時，清掉上一局由 AI 自動加入的配角，保留玩家手動建立的劇本固定 NPC
   cast.npcs = (cast.npcs || []).filter(function (n) { return !n || !n.autoAdded; });
   const initProtagIds = clone(ini.protagonistIds || []).filter(function (id) { return !isLockedProtag(id); });
@@ -10628,7 +11378,12 @@ async function launchFirstTurn(opts) {
   ini.transitActive = true;
   ini.transitTarget = 'turn1';
   ini.transitError = '';
+  const genCtrl = (typeof AbortController === 'function') ? new AbortController() : null;
+  activeGenAbort = genCtrl;
+  lastGenAborted = false;
   state.isGenerating = true;
+  state.unreadTurnRound = 0;
+  acquireScreenWakeLock();
   startStreamPreview();
   render(true);
 
@@ -10663,7 +11418,7 @@ async function launchFirstTurn(opts) {
   }
   state.worldbookOverrides = nextOverrides;
 
-  try { await resolveAutoEntries(state.initSummary); } catch (e) {}
+  try { await resolveAutoEntries(state.initSummary, genCtrl ? genCtrl.signal : null); } catch (e) {}
 
   if (!(opts && opts.skipAdapt) || !String(cast.player.name || '').trim()) {
     cast.player.name = '你';
@@ -10692,11 +11447,16 @@ async function launchFirstTurn(opts) {
           '2. 務必完整填寫 <meta>（合理時間與地點；time 固定用「M月D日 星期X HH:MM」24小時制，如 9月13日 星期三 02:12，不寫年份）與 <now>（填寫所有本局全域狀態欄位，如世界動態、目前局勢／還懸著的事）。\n' +
           '3. 務必輸出 <char_now name="...">：\n' +
           '   - 為本劇本角色（名單：' + (enabledNames || '無') + '）中本回有出場者，填寫：與你的關係、在做什麼／接下來要做什麼、內心想法、知道／不知道、藏著的事。關係是陌生人或初識時，好感與在意一律從零開始；若設定本來就是交往中、前任、曖昧中或雙向暗戀，就照設定給起點，不要多加一層設定沒寫的親密。\n' +
-          '   - 若第 1 回有自然登場且之後可能再出現的有名字新配角，也可為他輸出 <char_now name="新角色名">（填寫：身分、與你的關係、在做什麼／接下來要做什麼），系統會自動收進「其他 NPC」；一次性路人請勿輸出。\n' +
+          '   - 若第 1 回有自然登場且後續會有戲份的重要新配角（如閨蜜／摯友、情敵／男二等），才可為他輸出 <char_now name="新角色名">（填寫：身分、與你的關係、在做什麼／接下來要做什麼），系統會自動收進「其他 NPC」；路人、店員、司機、助理或「陳老闆」這類功能性角色請勿輸出。\n' +
           '   - 可為 <char_now name="你"> 填寫「目前處境／在忙的事」（僅限劇情內處境，不要寫入雷區或期待）。'
       }
     ];
-    const result = await callLLM(msgs, null, onStreamDelta);
+    if (genCtrl && genCtrl.signal.aborted) {
+      const cancelErr = new Error('已取消生成');
+      cancelErr.aborted = true;
+      throw cancelErr;
+    }
+    const result = await callLLM(msgs, null, onStreamDelta, null, genCtrl ? genCtrl.signal : null);
     const parsed = parseAIResponse(result.content);
     if (!parsed.blocks || !parsed.blocks.length) {
       throw new Error('模型沒有回傳可用正文，請重試');
@@ -10728,7 +11488,9 @@ async function launchFirstTurn(opts) {
 
     ini.transitActive = false;
     ini.transitError = '';
+    justLaunchedFirstTurn = true;
     state.view = 'game';
+    activeRunSaveOverride = null;
     clearInitDraft();
     upsertAutoSave();
     saveSoon();
@@ -10742,12 +11504,22 @@ async function launchFirstTurn(opts) {
     const msg = (err && err.message) ? err.message : String(err);
     cast.npcs = backupCastNpcs;
     Object.assign(state, backup);
-    ini.transitError = msg;
-    ini.transitActive = !wasGameView;
-    if (wasGameView) showToast('開局失敗，已保留原本進度：' + msg);
+    if (err && err.aborted) {
+      ini.transitError = '';
+      ini.transitActive = false;
+      showToast(wasGameView ? '已取消開局，已保留原本進度' : '已取消生成');
+    } else {
+      ini.transitError = msg;
+      ini.transitActive = !wasGameView;
+      if (wasGameView) showToast('開局失敗，已保留原本進度：' + msg);
+    }
     return false;
   } finally {
+    activeRunSaveOverride = null;
+    if (streamNoProgressTimer) { clearTimeout(streamNoProgressTimer); streamNoProgressTimer = null; }
+    if (activeGenAbort === genCtrl) activeGenAbort = null;
     state.isGenerating = false;
+    releaseScreenWakeLock();
     render(true);
   }
 }
@@ -10784,6 +11556,7 @@ async function runStorySummary(isAuto) {
  if (state.isSummarizing) return false;
  const sum = state.storySummary;
  if (!sum || !Array.isArray(sum.sections)) return false;
+ const runScriptId = state.activeScriptId;
 
  const curRound = currentRound();
  const fromRound = (sum.lastUpdatedRound || 0) + 1;
@@ -10805,15 +11578,20 @@ async function runStorySummary(isAuto) {
  }
 
  state.isSummarizing = true;
- render();
+ if (state.view === 'game') render();
  showToast('正在背景整理第 ' + fromRound + '–' + targetEnd + ' 回劇情摘要…');
 
  const script = getScript(state.activeScriptId);
  const completedBatches = Array.isArray(sum.batches) ? sum.batches.filter(function (b) {
    return b && b.sections && Object.keys(b.sections).some(function (k) { return String(b.sections[k] || '').trim(); });
  }) : [];
- const latestBatch = completedBatches.length ? completedBatches[completedBatches.length - 1] : null;
- const baseSecs = (latestBatch && latestBatch.sections) ? latestBatch.sections : {};
+ const baseSecs = {};
+ DEFAULTS.storySummary.sections.forEach(function (s) {
+   for (let i = completedBatches.length - 1; i >= 0; i--) {
+     const val = String((completedBatches[i].sections && completedBatches[i].sections[s.id]) || '').trim();
+     if (val) { baseSecs[s.id] = val; break; }
+   }
+ });
  const existingText = DEFAULTS.storySummary.sections.map(function (s) {
    return '<' + s.id + '>\n' + (baseSecs[s.id] || '（尚無內容）') + '\n</' + s.id + '>';
  }).join('\n\n');
@@ -10865,7 +11643,13 @@ async function runStorySummary(isAuto) {
    }
    if (!parsed || !parsed.count) throw new Error('摘要格式解析失敗，保留原摘要內容');
    if (parsed.missing.length) throw new Error('摘要缺少「' + parsed.missing.join('、') + '」，已保留原摘要與進度；請再按一次「立即更新摘要」');
-   const newSecs = parsed.secs;
+   if (state.storySummary !== sum || state.activeScriptId !== runScriptId) return false;
+   const newSecs = Object.assign({}, parsed.secs);
+   ['engine', 'characters', 'unresolved', 'player'].forEach(function (k) {
+     if (!String(newSecs[k] || '').trim() && baseSecs[k]) {
+       newSecs[k] = baseSecs[k];
+     }
+   });
 
    if (!Array.isArray(sum.batches)) sum.batches = [];
    const batchId = 'batch_' + fromRound + '_' + targetEnd;
@@ -10883,25 +11667,28 @@ async function runStorySummary(isAuto) {
 
    sum.lastUpdatedRound = targetEnd;
    sum.nextAutoRound = Math.floor(targetEnd / 20) * 20 + 21;
+   upsertAutoSave();
    saveSoon();
-   render();
+   if (state.view === 'game') render();
    showToast('已生成「' + batchObj.label + '」劇情摘要');
 
    // 第 61 回起：自動將往前第 3 個區間的時間線單獨精簡
    const oldBatch = sum.batches.find(function (b) { return !b.compressed && (targetEnd - b.to) >= 40; });
-   if (oldBatch) await compressOldTimeline(oldBatch);
+   if (oldBatch) await compressOldTimeline(oldBatch, sum, runScriptId);
    return true;
  } catch (err) {
    showToast('劇情摘要更新失敗：' + (err.message || err));
    return false;
  } finally {
    state.isSummarizing = false;
-   render();
+   if (state.view === 'game') render();
  }
 }
 
-async function compressOldTimeline(batch) {
+async function compressOldTimeline(batch, sumRef, runScriptId) {
  if (!batch || !batch.sections || !batch.sections.timeline) return;
+ const targetSum = sumRef || state.storySummary;
+ const targetScriptId = runScriptId || state.activeScriptId;
  showToast('正在精簡遠期時間線（' + batch.label + '）…');
  try {
    const res = await callLLM([
@@ -10916,13 +11703,15 @@ async function compressOldTimeline(batch) {
      },
      { role: 'user', content: batch.sections.timeline }
    ]);
+   if (state.storySummary !== targetSum || state.activeScriptId !== targetScriptId) return;
    const clean = String(res.content || '').trim();
    if (clean) {
      batch.sections.timeline = clean;
      batch.compressed = true;
-     state.storySummary.compressedUpTo = Math.max(state.storySummary.compressedUpTo || 0, batch.to);
+     targetSum.compressedUpTo = Math.max(targetSum.compressedUpTo || 0, batch.to);
+     upsertAutoSave();
      saveSoon();
-     render();
+     if (state.view === 'game') render();
      showToast('已精簡遠期時間線（' + batch.label + '）');
    }
  } catch (err) {
@@ -10989,8 +11778,13 @@ async function sendPlayerAction(tag, text) {
     return { id: e.id, text: e.text, mode: e.mode === 'always' ? 'always' : 'once' };
   });
 
+  const genCtrl = (typeof AbortController === 'function') ? new AbortController() : null;
+  activeGenAbort = genCtrl;
+  lastGenAborted = false;
   state.isGenerating = true;
+  state.unreadTurnRound = 0;
   state.choicesAutoSuppressed = false;
+  acquireScreenWakeLock();
   startStreamPreview();
   render();
   scrollGameToGenerating();
@@ -11001,10 +11795,13 @@ async function sendPlayerAction(tag, text) {
     const request = callLLM(requestMessages, function () {
       // API 請求真的送出後才消耗「僅限下一輪」的指示；每輪持續的保留。
       consumeAiNoteOnceEntries(aiNoteEntries);
-    }, onStreamDelta);
+    }, onStreamDelta, null, genCtrl ? genCtrl.signal : null);
 
     const result = await request;
     const parsed = parseAIResponse(result.content);
+    if (!parsed.blocks || !parsed.blocks.length) {
+      throw new Error('模型沒有回傳可用正文，請重試');
+    }
 
     if (parsed.meta.time) state.meta.time = parsed.meta.time;
     if (parsed.meta.location) state.meta.location = parsed.meta.location;
@@ -11039,12 +11836,16 @@ async function sendPlayerAction(tag, text) {
       beforeSnap: beforeSnap,
       availableChoices: availableChoices
     }));
+    activeRunSaveOverride = null;
     upsertAutoSave();
     saveSoon();
     if (state.storySummary && currentRound() >= (state.storySummary.nextAutoRound || 21) && !state.isSummarizing) {
       runStorySummary(true);
     }
-    if (!parsed.choices.length || (state.showPov && !parsed.povs.length)) {
+    if (state.view !== 'game') {
+      state.unreadTurnRound = currentRound();
+      showToast('第 ' + state.unreadTurnRound + ' 回已生成完成，可以回到主線閱讀');
+    } else if (!parsed.choices.length || (state.showPov && !parsed.povs.length)) {
       const missing = [];
       if (!parsed.choices.length) missing.push('選項');
       if (state.showPov && !parsed.povs.length) missing.push('視角');
@@ -11060,16 +11861,28 @@ async function sendPlayerAction(tag, text) {
     return true;
   } catch (err) {
     state.choicesExpanded = wasChoicesExpanded;
-    showToast('生成失敗：' + (err.message || err));
+    if (err && err.aborted) {
+      lastGenAborted = true;
+      showToast('已取消生成');
+    } else {
+      showToast('生成失敗：' + (err.message || err));
+    }
     return false;
   } finally {
     const streamedLive = !!streamHadNarrative;
+    if (streamNoProgressTimer) { clearTimeout(streamNoProgressTimer); streamNoProgressTimer = null; }
+    if (activeGenAbort === genCtrl) activeGenAbort = null;
     state.isGenerating = false;
-    render();
-    if (generatedTurn) {
-      if (!streamedLive) scrollGameToTurnStart(state.turns.length - 1);
+    releaseScreenWakeLock();
+    if (state.view === 'game') {
+      render();
+      if (generatedTurn) {
+        if (!streamedLive) scrollGameToTurnStart(state.turns.length - 1);
+      } else {
+        scrollGameToBottom();
+      }
     } else {
-      scrollGameToBottom();
+      syncTurnReadyIndicator();
     }
   }
 }
@@ -11124,6 +11937,7 @@ async function rerollFirstTurn() {
   });
   const aiNoteInstruction = buildAiNoteInstruction(aiNoteEntries);
 
+  activeRunSaveOverride = captureActiveRunSaveOverride();
   cast.npcs = (cast.npcs || []).filter(function (n) { return !n || !n.autoAdded; });
   state.editingChoiceIdx = -1;
   state.turns = [];
@@ -11135,8 +11949,13 @@ async function rerollFirstTurn() {
   state.choices = [];
   state.selectedChoiceKeys = [];
   state.styleEnabledAt = {};
+  const genCtrl = (typeof AbortController === 'function') ? new AbortController() : null;
+  activeGenAbort = genCtrl;
+  lastGenAborted = false;
   state.isGenerating = true;
+  state.unreadTurnRound = 0;
   state.choicesAutoSuppressed = false;
+  acquireScreenWakeLock();
   startStreamPreview();
   render();
   scrollGameToGenerating();
@@ -11153,7 +11972,7 @@ async function rerollFirstTurn() {
       '2. 務必完整填寫 <meta>（合理時間與地點；time 固定用「M月D日 星期X HH:MM」24小時制，如 9月13日 星期三 02:12，不寫年份）與 <now>（填寫所有本局全域狀態欄位，如世界動態、目前局勢／還懸著的事）。\n' +
       '3. 務必輸出 <char_now name="...">：\n' +
       '   - 為本劇本角色（名單：' + (enabledNames || '無') + '）中本回有出場者，填寫：與你的關係、在做什麼／接下來要做什麼、內心想法、知道／不知道、藏著的事。關係是陌生人或初識時，好感與在意一律從零開始；若設定本來就是交往中、前任、曖昧中或雙向暗戀，就照設定給起點，不要多加一層設定沒寫的親密。\n' +
-      '   - 若第 1 回有自然登場且之後可能再出現的有名字新配角，也可為他輸出 <char_now name="新角色名">（填寫：身分、與你的關係、在做什麼／接下來要做什麼），系統會自動收進「其他 NPC」；一次性路人請勿輸出。\n' +
+      '   - 若第 1 回有自然登場且後續會有戲份的重要新配角（如閨蜜／摯友、情敵／男二等），才可為他輸出 <char_now name="新角色名">（填寫：身分、與你的關係、在做什麼／接下來要做什麼），系統會自動收進「其他 NPC」；路人、店員、司機、助理或「陳老闆」這類功能性角色請勿輸出。\n' +
       '   - 可為 <char_now name="你"> 填寫「目前處境／在忙的事」（僅限劇情內處境，不要寫入雷區或期待）。' +
       (aiNoteInstruction ? '\n\n' + aiNoteInstruction : '');
     const msgs = [
@@ -11162,7 +11981,7 @@ async function rerollFirstTurn() {
     ];
     const result = await callLLM(msgs, function () {
       consumeAiNoteOnceEntries(aiNoteEntries);
-    }, onStreamDelta);
+    }, onStreamDelta, null, genCtrl ? genCtrl.signal : null);
     const parsed = parseAIResponse(result.content);
     if (!parsed.blocks || !parsed.blocks.length) {
       throw new Error('模型沒有回傳可用正文，請重試');
@@ -11192,10 +12011,14 @@ async function rerollFirstTurn() {
       playerChoice: null
     }));
 
+    activeRunSaveOverride = null;
     upsertAutoSave();
     saveSoon();
     ok = true;
-    if (addedNpcNames.length) {
+    if (state.view !== 'game') {
+      state.unreadTurnRound = currentRound();
+      showToast('第 ' + state.unreadTurnRound + ' 回已生成完成，可以回到主線閱讀');
+    } else if (addedNpcNames.length) {
       setTimeout(function () {
         showToast('新角色已加入「其他角色」：' + addedNpcNames.join('、'));
       }, 300);
@@ -11212,10 +12035,22 @@ async function rerollFirstTurn() {
     state.storySummary = backup.storySummary;
     state.styleEnabledAt = backup.styleEnabledAt;
     cast.npcs = backup.npcs;
-    showToast('重新生成第 1 回失敗，已還原原本的進度：' + msg);
+    if (err && err.aborted) {
+      showToast('已取消重新生成，已保留原本的第 1 回');
+    } else {
+      showToast('重新生成第 1 回失敗，已還原原本的進度：' + msg);
+    }
   } finally {
+    activeRunSaveOverride = null;
+    if (streamNoProgressTimer) { clearTimeout(streamNoProgressTimer); streamNoProgressTimer = null; }
+    if (activeGenAbort === genCtrl) activeGenAbort = null;
     state.isGenerating = false;
-    render();
+    releaseScreenWakeLock();
+    if (state.view === 'game') {
+      render();
+    } else {
+      syncTurnReadyIndicator();
+    }
   }
   return ok;
 }
@@ -11261,54 +12096,61 @@ async function rerollFromTurn(turnIdx, overrideChoice, skipConfirm) {
     choices: clone(state.choices || []),
     selectedChoiceKeys: clone(state.selectedChoiceKeys || []),
     storySummary: clone(state.storySummary),
+    styleEnabledAt: clone((state.styleEnabledAt && typeof state.styleEnabledAt === 'object') ? state.styleEnabledAt : {}),
     npcs: (function () {
       const sc = getActiveScriptObj();
       return sc ? clone(ensureScriptCast(sc).npcs || []) : [];
     })()
   };
 
-  state.editingChoiceIdx = -1;
-  state.turns = state.turns.slice(0, idx);
+  activeRunSaveOverride = captureActiveRunSaveOverride();
+  try {
+    state.editingChoiceIdx = -1;
+    state.turns = state.turns.slice(0, idx);
 
-  if (targetTurn.beforeSnap) {
-    state.meta = clone(targetTurn.beforeSnap.meta);
-    state.nowValues = clone(targetTurn.beforeSnap.nowValues || {});
-    state.charNow = clone(targetTurn.beforeSnap.charNow || {});
-    if (targetTurn.beforeSnap.styleEnabledAt && typeof targetTurn.beforeSnap.styleEnabledAt === 'object') {
-      state.styleEnabledAt = clone(targetTurn.beforeSnap.styleEnabledAt);
+    if (targetTurn.beforeSnap) {
+      state.meta = clone(targetTurn.beforeSnap.meta);
+      state.nowValues = clone(targetTurn.beforeSnap.nowValues || {});
+      state.charNow = clone(targetTurn.beforeSnap.charNow || {});
+      if (targetTurn.beforeSnap.styleEnabledAt && typeof targetTurn.beforeSnap.styleEnabledAt === 'object') {
+        state.styleEnabledAt = clone(targetTurn.beforeSnap.styleEnabledAt);
+      }
+      if (Array.isArray(targetTurn.beforeSnap.npcs)) {
+        const sc = getActiveScriptObj();
+        if (sc) ensureScriptCast(sc).npcs = clone(targetTurn.beforeSnap.npcs);
+      }
+    } else if (state.turns.length > 0) {
+      const prevTurn = state.turns[state.turns.length - 1];
+      state.meta.time = prevTurn.time || state.meta.time;
+      state.meta.location = prevTurn.location || state.meta.location;
     }
-    if (Array.isArray(targetTurn.beforeSnap.npcs)) {
+
+    // 還原當時的選項清單，確保新生成的回合也保有同一份 availableChoices
+    state.choices = Array.isArray(targetTurn.availableChoices)
+      ? clone(targetTurn.availableChoices)
+      : [];
+
+    // 同步回滾受影響的區間摘要
+    const keepMaxRound = state.turns.length ? currentRound() : 0;
+    rollbackSummaryRangesAfter(keepMaxRound);
+
+    const ok = await sendPlayerAction(useChoice.tag || '', useChoice.text);
+    if (!ok) {
+      state.turns = fullBackup.turns;
+      state.meta = fullBackup.meta;
+      state.nowValues = fullBackup.nowValues;
+      state.charNow = fullBackup.charNow;
+      state.choices = fullBackup.choices;
+      state.selectedChoiceKeys = fullBackup.selectedChoiceKeys;
+      state.storySummary = fullBackup.storySummary;
+      state.styleEnabledAt = fullBackup.styleEnabledAt;
       const sc = getActiveScriptObj();
-      if (sc) ensureScriptCast(sc).npcs = clone(targetTurn.beforeSnap.npcs);
+      if (sc && Array.isArray(fullBackup.npcs)) ensureScriptCast(sc).npcs = clone(fullBackup.npcs);
+      if (state.view === 'game') render();
+      showToast(lastGenAborted ? '已取消重新生成，已還原原本的進度' : '重新生成失敗，已還原原本的進度');
     }
-  } else if (state.turns.length > 0) {
-    const prevTurn = state.turns[state.turns.length - 1];
-    state.meta.time = prevTurn.time || state.meta.time;
-    state.meta.location = prevTurn.location || state.meta.location;
-  }
-
-  // 還原當時的選項清單，確保新生成的回合也保有同一份 availableChoices
-  state.choices = Array.isArray(targetTurn.availableChoices)
-    ? clone(targetTurn.availableChoices)
-    : [];
-
-  // 同步回滾受影響的區間摘要
-  const keepMaxRound = state.turns.length ? currentRound() : 0;
-  rollbackSummaryRangesAfter(keepMaxRound);
-
-  const ok = await sendPlayerAction(useChoice.tag || '', useChoice.text);
-  if (!ok) {
-    state.turns = fullBackup.turns;
-    state.meta = fullBackup.meta;
-    state.nowValues = fullBackup.nowValues;
-    state.charNow = fullBackup.charNow;
-    state.choices = fullBackup.choices;
-    state.selectedChoiceKeys = fullBackup.selectedChoiceKeys;
-    state.storySummary = fullBackup.storySummary;
-    const sc = getActiveScriptObj();
-    if (sc && Array.isArray(fullBackup.npcs)) ensureScriptCast(sc).npcs = clone(fullBackup.npcs);
-    render();
-    showToast('重新生成失敗，已還原原本的進度');
+  } finally {
+    activeRunSaveOverride = null;
   }
 }
 
@@ -11431,14 +12273,26 @@ function handleAction(act, el, e) {
       const cast = ensureScriptCast(sc);
       const target = (cast.npcs || []).find(function (x) { return x.id === d.id; });
       if (!target) return;
-      if (!confirm('確定要從本劇本刪除「' + (target.name || '此 NPC') + '」嗎？')) return;
-      cast.npcs = cast.npcs.filter(function (x) { return x.id !== d.id; });
-      if (state.charNow) delete state.charNow[d.id];
-      state.activeCharId = '';
-      state.sidebarPage = 'characters';
-      saveSoon();
-      render();
-      showToast('已刪除 NPC');
+      const npcId = d.id;
+      openAppConfirm({
+        title: '刪除 NPC',
+        lead: '確定要從本劇本刪除「' + (target.name || '此 NPC') + '」嗎？',
+        iconName: 'trash',
+        confirmLabel: '確定刪除',
+        danger: true,
+        onConfirm: function () {
+          const curSc = getActiveScriptObj();
+          if (!curSc) return;
+          const curCast = ensureScriptCast(curSc);
+          curCast.npcs = curCast.npcs.filter(function (x) { return x.id !== npcId; });
+          if (state.charNow) delete state.charNow[npcId];
+          state.activeCharId = '';
+          state.sidebarPage = 'characters';
+          saveSoon();
+          render();
+          showToast('已刪除 NPC');
+        }
+      });
       break;
     }
 
@@ -11464,10 +12318,14 @@ function handleAction(act, el, e) {
     case 'cast-ai-adapt': {
       const sc = getActiveScriptObj();
       if (!sc || state.isGenerating) return;
+      if (state.isAdaptingCast) { showToast('AI 正在重新適配，請稍候…'); return; }
+      state.isAdaptingCast = true;
       showToast('AI 正在重新適配本劇本角色…');
       runCastAdapt(sc, state.initSummary || '').then(function (r) {
         render();
         showToast(r.ok ? '已完成角色世界觀適配（' + r.meta.verdict + '）' : '適配失敗，成員設定維持原樣');
+      }).finally(function () {
+        state.isAdaptingCast = false;
       });
       break;
     }
@@ -11549,6 +12407,7 @@ function handleAction(act, el, e) {
 
     case 'init-adapt-back':
       state.init.adaptConfirmOpen = false;
+      state.init.stage = 3;
       render(true);
       break;
 
@@ -11569,6 +12428,7 @@ function handleAction(act, el, e) {
 
     case 'view-game':
       state.view = 'game';
+      state.unreadTurnRound = 0;
       state.editingTitle = false;
       pendingGameScrollRestore = true;
       render(true);
@@ -11576,6 +12436,15 @@ function handleAction(act, el, e) {
 
     case 'view-scripts':
       state.view = 'scripts';
+      state.editingTitle = false;
+      state.sidebarOpen = false;
+      state.exitModalOpen = false;
+      render(true);
+      break;
+
+    case 'view-saves':
+      ensureAutoSaveExists();
+      state.view = 'saves';
       state.editingTitle = false;
       state.sidebarOpen = false;
       state.exitModalOpen = false;
@@ -11620,14 +12489,24 @@ function handleAction(act, el, e) {
     case 'global-char-del': {
       const c = findChar(d.id);
       if (!c || c.isPlayer || getMember(c.id)) return;
-      if (!confirm('確定要刪除角色「' + (c.name || '未命名') + '」嗎？')) return;
-      state.characters = state.characters.filter(function (x) { return x.id !== d.id; });
-      if (state.charNow) delete state.charNow[d.id];
-      state.activeCharId = '';
-      state.view = 'characters';
-      saveSoon();
-      render(true);
-      showToast('已移除角色「' + c.name + '」');
+      const charId = d.id;
+      const charName = c.name || '未命名';
+      openAppConfirm({
+        title: '刪除角色',
+        lead: '確定要刪除角色「' + charName + '」嗎？',
+        iconName: 'trash',
+        confirmLabel: '確定刪除',
+        danger: true,
+        onConfirm: function () {
+          state.characters = state.characters.filter(function (x) { return x.id !== charId; });
+          if (state.charNow) delete state.charNow[charId];
+          state.activeCharId = '';
+          state.view = 'characters';
+          saveSoon();
+          render(true);
+          showToast('已移除角色「' + charName + '」');
+        }
+      });
       break;
     }
 
@@ -11694,7 +12573,8 @@ function handleAction(act, el, e) {
       state.view = 'game';
       render(true);
       const target = document.querySelector('article.turn[data-turn-idx="' + ti + '"]');
-      if (target && target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (target && target.scrollIntoView) target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
       else showToast('找不到該回合，可能已被刪除或修改');
       break;
     }
@@ -11789,6 +12669,10 @@ function handleAction(act, el, e) {
       render();
       break;
 
+    case 'gen-cancel':
+      cancelActiveGeneration();
+      break;
+
     case 'gen-think-toggle':
       streamThinkOpen = !streamThinkOpen;
       paintStreamPreview();
@@ -11799,6 +12683,7 @@ function handleAction(act, el, e) {
       state.confirmKind = '';
       state.confirmScriptId = '';
       state.confirmReroll = null;
+      state.confirmPayload = null;
       renderModalHost();
       break;
 
@@ -11807,6 +12692,7 @@ function handleAction(act, el, e) {
       state.confirmKind = '';
       state.confirmScriptId = '';
       state.confirmReroll = null;
+      state.confirmPayload = null;
       renderModalHost();
       break;
 
@@ -11824,7 +12710,12 @@ function handleAction(act, el, e) {
       const kind = state.confirmKind;
       state.confirmKind = '';
       renderModalHost();
-      if (kind === 'reconfig') startSidebarReconfigure('fresh');
+      if (kind === 'custom') {
+        const payload = state.confirmPayload;
+        state.confirmPayload = null;
+        if (payload && typeof payload.onConfirm === 'function') payload.onConfirm();
+      }
+      else if (kind === 'reconfig') startSidebarReconfigure('fresh');
       else if (kind === 'resetMayday') resetMaydayCast();
       else if (kind === 'initRestart') restartInitFlow();
       else if (kind === 'deleteScript') deleteScriptById(state.confirmScriptId);
@@ -11843,8 +12734,10 @@ function handleAction(act, el, e) {
       break;
 
     case 'exit-save-and-leave':
+      if (guardNotGenerating('退出劇本')) break;
       upsertAutoSave();
       state.activeScriptId = '';
+      state.unreadTurnRound = 0;
       saveNow();
       state.exitModalOpen = false;
       state.sidebarOpen = false;
@@ -11854,7 +12747,9 @@ function handleAction(act, el, e) {
       break;
 
     case 'exit-leave-directly':
+      if (guardNotGenerating('退出劇本')) break;
       state.activeScriptId = '';
+      state.unreadTurnRound = 0;
       saveSoon();
       state.exitModalOpen = false;
       state.sidebarOpen = false;
@@ -11936,12 +12831,23 @@ function handleAction(act, el, e) {
       break;
 
     case 'data-clear-all': {
-      if (!confirm('確定要刪除瀏覽器中儲存的所有資料嗎？\n這會清空所有劇本、存檔、角色頭像、世界書與 API Key，且無法復原。')) return;
-      isPurging = true;
-      clearTimeout(saveTimer);
-      saveTimer = null;
-      purgeAllStorage();
-      setTimeout(function () { location.reload(); }, 320);
+      openAppConfirm({
+        title: '清空所有資料',
+        lead: '確定要刪除瀏覽器中儲存的所有資料嗎？',
+        detail: '這會清空所有劇本、存檔、角色頭像、世界書與 API Key，且無法復原。',
+        iconName: 'trash',
+        confirmLabel: '確定全部刪除',
+        danger: true,
+        onConfirm: async function () {
+          isPurging = true;
+          clearTimeout(saveTimer);
+          saveTimer = null;
+          savePending = null;
+          try { await saveChain; } catch (e) { /* ignore */ }
+          try { await purgeAllStorage(); } catch (e) { /* ignore */ }
+          location.reload();
+        }
+      });
       break;
     }
 
@@ -11979,6 +12885,7 @@ function handleAction(act, el, e) {
         showToast('內建劇本無法刪除');
         return;
       }
+      if (d.id === state.activeScriptId && guardNotGenerating('刪除目前劇本')) return;
       if (!state.scripts.some((s) => s.id === d.id)) return;
       state.confirmScriptId = d.id;
       openConfirmModal('deleteScript');
@@ -12002,6 +12909,7 @@ function handleAction(act, el, e) {
       break;
 
     case 'script-saves-load':
+      if (guardNotGenerating('讀取其他存檔')) break;
       state.saveBrowserScriptId = '';
       loadSaveById(d.id);
       break;
@@ -12023,6 +12931,10 @@ function handleAction(act, el, e) {
       break;
     }
 
+    case 'script-export':
+      exportScriptJson(d.id);
+      break;
+
     case 'script-edit-open':
       state.editingScriptId = d.id;
       state.view = 'script-edit';
@@ -12039,14 +12951,26 @@ function handleAction(act, el, e) {
       if (!s) return;
       const src = getBuiltinScriptSource(s.id);
       if (!src) return;
-      if (!confirm('確定要將「' + s.title + '」還原成最新預設內容嗎？\n你對這個劇本所做的修改都會被還原（本劇本的角色與玩家設定會保留）。')) return;
-      const idx = state.scripts.indexOf(s);
-      const fresh = mergeBuiltinScript(s, src);
-      delete fresh.userEdited;
-      state.scripts[idx] = fresh;
-      saveNow();
-      render(true);
-      showToast('已將「' + fresh.title + '」還原成最新預設內容');
+      const scriptId = s.id;
+      openAppConfirm({
+        title: '還原預設劇本',
+        lead: '確定要將「' + s.title + '」還原成最新預設內容嗎？',
+        detail: '你對這個劇本所做的修改都會被還原（本劇本的角色與玩家設定會保留）。',
+        iconName: 'rotate',
+        confirmLabel: '確定還原',
+        danger: true,
+        onConfirm: function () {
+          const cur = state.scripts.find((x) => x.id === scriptId);
+          if (!cur) return;
+          const idx = state.scripts.indexOf(cur);
+          const fresh = mergeBuiltinScript(cur, src);
+          delete fresh.userEdited;
+          state.scripts[idx] = fresh;
+          saveNow();
+          render(true);
+          showToast('已將「' + fresh.title + '」還原成最新預設內容');
+        }
+      });
       break;
     }
 
@@ -12291,6 +13215,7 @@ function handleAction(act, el, e) {
 
     /* ---------- initialization ---------- */
     case 'init-start': {
+      if (guardNotGenerating('重新開局')) break;
       if (state.sidebarOpen) { openConfirmModal('reconfig'); break; }
       const sid = d.scriptId || state.activeScriptId;
       state.sidebarOpen = false;
@@ -12303,17 +13228,25 @@ function handleAction(act, el, e) {
 
     case 'init-stage': {
      const nextStage = Number(d.stage) || 1;
-     if (nextStage === 2 && !state.init.stage2Questions.length && !state.init.stage2Loading) {
-       generateStage2();
-     } else if (nextStage === 3 && !state.init.stage3World && !state.init.stage3Loading) {
-       generateStage3();
-     } else {
-       state.init.stage = nextStage;
-       state.init.transitActive = false;
-       state.init.stage2Error = '';
-       state.init.stage3Error = '';
-       render(true);
+     const ini = state.init;
+     if (nextStage === 2 && !(ini.stage2Questions && ini.stage2Questions.length)) {
+       showToast('請先完成第一階段設定並點擊下方按鈕進入第二階段');
+       break;
      }
+     if (nextStage === 3 && !(ini.stage3World && String(ini.stage3World).trim())) {
+       showToast('請先完成第二階段並生成「這個世界」');
+       break;
+     }
+     if (nextStage === 4 && !ini.adaptDone) {
+       showToast('請先在第三階段點擊開始，完成角色與世界書適配');
+       break;
+     }
+     ini.stage = nextStage;
+     ini.adaptConfirmOpen = (nextStage === 4);
+     ini.transitActive = false;
+     ini.stage2Error = '';
+     ini.stage3Error = '';
+     render(true);
      break;
    }
 
@@ -12321,7 +13254,7 @@ function handleAction(act, el, e) {
      const t = state.init.transitTarget;
      if (t === 'stage2') generateStage2();
      else if (t === 'stage3') generateStage3(state.init.lastAdjustNote || '');
-     else if (t === 'turn1') launchFirstTurn();
+     else if (t === 'turn1') launchFirstTurn({ skipAdapt: true });
      break;
    }
 
@@ -12764,14 +13697,23 @@ case 'init-step':
     case 'style-delete': {
       const item = (state.styleExcerpts || []).find(function (x) { return x && x.id === d.id; });
       if (!item || item.isDefault) break;
-      if (!confirm('確定要刪除「' + (item.title || '未命名文風素材') + '」嗎？')) break;
-      state.styleExcerpts = state.styleExcerpts.filter(function (x) { return x && x.id !== d.id; });
-      touchStyleAnchor(d.id, false);
-      state.stylePage = 1;
-      state.activeStyleId = '';
-      saveSoon();
-      render(true);
-      showToast('已刪除文風素材');
+      const styleId = d.id;
+      openAppConfirm({
+        title: '刪除文風素材',
+        lead: '確定要刪除「' + (item.title || '未命名文風素材') + '」嗎？',
+        iconName: 'trash',
+        confirmLabel: '確定刪除',
+        danger: true,
+        onConfirm: function () {
+          state.styleExcerpts = state.styleExcerpts.filter(function (x) { return x && x.id !== styleId; });
+          touchStyleAnchor(styleId, false);
+          state.stylePage = 1;
+          state.activeStyleId = '';
+          saveSoon();
+          render(true);
+          showToast('已刪除文風素材');
+        }
+      });
       break;
     }
 
@@ -12834,14 +13776,26 @@ case 'init-step':
       if (!b) return;
       const src = getBuiltinWorldbookSource(b.id);
       if (!src) return;
-      if (!confirm('確定要將「' + b.title + '」還原成最新預設內容嗎？\n你對這本世界書的修改都會被還原（啟用／停用狀態會保留）。')) return;
-      const idx = state.worldbooks.indexOf(b);
-      const fresh = mergeBuiltinWorldbook(b, src, false);
-      delete fresh.userEdited;
-      state.worldbooks[idx] = fresh;
-      saveNow();
-      render(true);
-      showToast('已將「' + fresh.title + '」還原成最新預設內容');
+      const wbId = b.id;
+      openAppConfirm({
+        title: '還原預設世界書',
+        lead: '確定要將「' + b.title + '」還原成最新預設內容嗎？',
+        detail: '你對這本世界書的修改都會被還原（啟用／停用狀態會保留）。',
+        iconName: 'rotate',
+        confirmLabel: '確定還原',
+        danger: true,
+        onConfirm: function () {
+          const cur = state.worldbooks.find(function (x) { return x.id === wbId; });
+          if (!cur) return;
+          const idx = state.worldbooks.indexOf(cur);
+          const fresh = mergeBuiltinWorldbook(cur, src, false);
+          delete fresh.userEdited;
+          state.worldbooks[idx] = fresh;
+          saveNow();
+          render(true);
+          showToast('已將「' + fresh.title + '」還原成最新預設內容');
+        }
+      });
       break;
     }
 
@@ -12917,10 +13871,14 @@ case 'init-step':
       break;
 
     case 'wb-auto-redetect':
+      if (state.isRedetectingAutoWb) { showToast('正在重新判定固定條目，請稍候…'); return; }
+      state.isRedetectingAutoWb = true;
       resolveAutoEntries(state.initSummary || '').then(function () {
         saveSoon();
         render();
         showToast('已重新判定本局固定條目');
+      }).finally(function () {
+        state.isRedetectingAutoWb = false;
       });
       break;
 
@@ -13179,7 +14137,7 @@ case 'init-step':
           state.freeText = '';
           state.selectedChoiceKeys = [];
           saveSoon();
-          render();
+          if (state.view === 'game') render();
         }
       });
       break;
@@ -13258,14 +14216,26 @@ case 'init-step':
       if (!c) return;
       const src = getBuiltinCharacterSource(c.id);
       if (!src) return;
-      if (!confirm('確定要將「' + c.name + '」還原成最新預設內容嗎？\n外貌、性格、說話習慣與自訂頭像都會被還原。')) return;
-      const idx = state.characters.indexOf(c);
-      const fresh = mergeBuiltinCharacter(null, src);
-      delete fresh.userEdited;
-      state.characters[idx] = fresh;
-      saveNow();
-      render(true);
-      showToast('已將「' + fresh.name + '」還原成最新預設內容');
+      const charId = c.id;
+      openAppConfirm({
+        title: '還原預設角色',
+        lead: '確定要將「' + c.name + '」還原成最新預設內容嗎？',
+        detail: '外貌、性格、說話習慣與自訂頭像都會被還原。',
+        iconName: 'rotate',
+        confirmLabel: '確定還原',
+        danger: true,
+        onConfirm: function () {
+          const cur = getBaseChar(charId);
+          if (!cur) return;
+          const idx = state.characters.indexOf(cur);
+          const fresh = mergeBuiltinCharacter(null, src);
+          delete fresh.userEdited;
+          state.characters[idx] = fresh;
+          saveNow();
+          render(true);
+          showToast('已將「' + fresh.name + '」還原成最新預設內容');
+        }
+      });
       break;
     }
 
@@ -13291,6 +14261,11 @@ case 'init-step':
 
     case 'save-filter-pick':
       state.saveFilter = d.value || 'all';
+      render();
+      break;
+
+    case 'all-saves-filter-pick':
+      state.allSavesScriptFilter = d.value || 'all';
       render();
       break;
 
@@ -13416,6 +14391,10 @@ document.addEventListener('click', function (e) {
 
 document.addEventListener('input', function (e) {
   if (!e.target) return;
+  if (e.target.tagName === 'TEXTAREA' && e.target.classList && (e.target.classList.contains('wb-auto') || e.target.classList.contains('auto-grow'))) {
+    autoGrowTextarea(e.target);
+    if (e.target.id === 'free-input') syncFooterPadding();
+  }
   if (e.target.id === 'aiNoteInput') {
     aiNoteState.draftText = e.target.value;
     return;
@@ -13541,14 +14520,9 @@ document.addEventListener('input', function (e) {
     invalidateInitDownstream(2, '稱呼設定');
   }
   if (bindPath === 'searchQuery') {
-    const pos = el.selectionStart;
+    if (e.isComposing) return;
     saveSoon();
-    render();
-    const nextInput = document.getElementById('search-input');
-    if (nextInput) {
-      nextInput.focus();
-      try { nextInput.setSelectionRange(pos, pos); } catch (err) { /* ignore */ }
-    }
+    updateSearchResultsLive();
     return;
   }
   if (el.dataset.live === 'brand') {
@@ -13620,6 +14594,13 @@ document.addEventListener('change', function (e) {
     const targetId = el.getAttribute('data-run-import') || '';
     el.value = '';
     if (file) importRunFile(file, targetId);
+    return;
+  }
+
+  if (el.matches && el.matches('[data-script-json-import]')) {
+    const file = el.files && el.files[0];
+    el.value = '';
+    if (file) importScriptJsonFile(file);
     return;
   }
 
@@ -13707,7 +14688,7 @@ document.addEventListener('change', function (e) {
     if (bindPath.indexOf('init.') === 0) saveInitDraft();
     saveSoon();
     // 切換「文字／數值」時重畫，讓預設值輸入框的 data-type 跟著改變
-    if (bindPath.indexOf('.nowFields.') !== -1 || bindPath.indexOf('.requireScript') !== -1) render();
+    if (bindPath.indexOf('.nowFields.') !== -1 || bindPath.indexOf('.requireScript') !== -1 || bindPath === 'allSavesScriptFilter') render();
   }
 });
 
@@ -13728,6 +14709,7 @@ document.addEventListener('paste', function (e) {
   const next = formatApiBaseUrl(candidate) || candidate.trim();
   el.value = next;
   setPath(state, el.getAttribute('data-bind') || '', next);
+  warnIfInsecureApiUrl(next);
   saveSoon();
 });
 
@@ -13742,6 +14724,7 @@ document.addEventListener('focusout', function (e) {
     if (next) {
       if (e.target.value !== next) e.target.value = next;
       setPath(state, e.target.getAttribute('data-bind') || '', next);
+      warnIfInsecureApiUrl(next);
       saveSoon();
     }
   }
@@ -13761,7 +14744,9 @@ document.addEventListener('keydown', function (e) {
       if (menu) menu.remove();
       return;
     }
-    if (state.confirmKind) { state.confirmKind = ''; state.confirmScriptId = ''; state.confirmReroll = null; renderModalHost(); return; }
+    if (state.confirmKind) { state.confirmKind = ''; state.confirmScriptId = ''; state.confirmReroll = null; state.confirmPayload = null; renderModalHost(); return; }
+    if (state.saveImportConflict) { state.saveImportConflict = null; renderModalHost(); return; }
+    if (state.saveBrowserScriptId) { state.saveBrowserScriptId = ''; renderModalHost(); return; }
     if (aiNoteState.open && aiNoteState.editingId) { cancelAiNoteEdit(); return; }
     if (aiNoteState.open) { setAiNoteOpen(false); return; }
     if (state.charStatusModalOpen) { state.charStatusModalOpen = false; state.editingNowState = false; renderModalHost(); return; }
@@ -13783,13 +14768,21 @@ document.addEventListener('keydown', function (e) {
       return;
     }
   }
-  if (e.target.id === 'title-input' && e.key === 'Enter') {
+  if (e.target.id === 'title-input' && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
     e.preventDefault();
     e.target.blur();
   }
-  if (e.target.id === 'free-input' && e.key === 'Enter') {
+  if (e.target.id === 'free-input' && e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
     e.preventDefault();
     handleAction('free-send', e.target, e);
+  }
+});
+
+document.addEventListener('compositionend', function (e) {
+  if (e.target && e.target.id === 'search-input') {
+    state.searchQuery = e.target.value || '';
+    saveSoon();
+    updateSearchResultsLive();
   }
 });
 
