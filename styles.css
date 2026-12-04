@@ -454,7 +454,7 @@ body,
   border: 1px solid var(--border-light);
   border-radius: var(--r-xl) var(--r-xs) var(--r-xl) var(--r-xl);
   padding: 9px 13px;
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.65;
   color: var(--text);
   overflow-wrap: anywhere;
@@ -3935,6 +3935,24 @@ body,
   .free-input {
     padding: 10px 0;
     line-height: 1.45;
+  }
+  .free-input::placeholder {
+    font-size: 13px;
+  }
+}
+
+/* ---------- 手機窄螢幕正文與視角字級微調 ---------- */
+@media (max-width: 640px) {
+  .narrative {
+    font-size: 14px;
+    line-height: 1.85;
+  }
+  .choice-echo {
+    font-size: 14px;
+  }
+  .pov-body {
+    font-size: 13.5px;
+    line-height: 1.85;
   }
 }
 
