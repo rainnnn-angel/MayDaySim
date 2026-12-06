@@ -159,7 +159,8 @@ const ICONS = {
   fileImport: '<path d="M14 3H6v18h12V7Z"/><path d="M14 3v4h4"/><path d="M12 9v5"/><path d="m9.5 11.5 2.5 2.5 2.5-2.5"/>',
   play: '<polygon points="6 4 20 12 6 20 6 4"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>',
-  smartphone: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18h3"/>'
+  smartphone: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18h3"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'
 };
 
 function icon(name, cls) {
@@ -6537,6 +6538,54 @@ function isIOSDevice() {
   }
 }
 
+/* 偵測是否從 Threads／IG／LINE／FB／微信等 App 內建瀏覽器開啟 */
+function detectInAppBrowser() {
+  try {
+    if (location.protocol === 'file:' || isStandaloneApp()) return '';
+    const ua = String(navigator.userAgent || '');
+    if (/Barcelona|Threads/i.test(ua)) return 'Threads 內建瀏覽器';
+    if (/Instagram/i.test(ua)) return 'Instagram 內建瀏覽器';
+    if (/\bLine\//i.test(ua)) return 'LINE 內建瀏覽器';
+    if (/MicroMessenger/i.test(ua)) return '微信內建瀏覽器';
+    if (/FBAN|FBAV|FB_IAB/i.test(ua)) return 'Facebook 內建瀏覽器';
+    if (/Twitter|X-Client/i.test(ua)) return 'X 內建瀏覽器';
+    if (/XiaoHongShu|xhs/i.test(ua)) return '小紅書內建瀏覽器';
+    if (/; wv\)/i.test(ua)) return 'App 內建瀏覽器';
+  } catch (e) { /* ignore */ }
+  return '';
+}
+
+function copyCurrentPageUrl() {
+  const url = String(location.href || '');
+  if (!url) {
+    showToast('目前無法取得網址，請直接從網址列複製');
+    return;
+  }
+  const fallbackCopy = function () {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      ta.setAttribute('readonly', 'readonly');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast(ok ? '已複製網址，請貼到瀏覽器開啟' : '無法自動複製，請手動複製網址列');
+    } catch (e) {
+      showToast('無法自動複製，請手動複製網址列');
+    }
+  };
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    navigator.clipboard.writeText(url).then(function () {
+      showToast('已複製網址，請貼到瀏覽器開啟');
+    }).catch(fallbackCopy);
+  } else {
+    fallbackCopy();
+  }
+}
+
 function triggerInstallAppPrompt() {
   if (!deferredInstallPrompt) return;
   const promptEvt = deferredInstallPrompt;
@@ -8505,6 +8554,35 @@ function renderConfirmModal() {
         '<div class="modal-foot">' +
           '<button class="' + btnClass + '" data-act="confirm-modal-yes">' + icon(iconName) + '<span>' + esc(confirmLabel) + '</span></button>' +
           '<button class="btn btn-lg" data-act="confirm-modal-close">取消</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  // App 內建瀏覽器開啟提醒（建議改用系統瀏覽器，避免生成中斷與存檔遺失）
+  if (kind === 'inAppBrowser') {
+    const appName = (state.confirmPayload && state.confirmPayload.appName) || 'App 內建瀏覽器';
+    return '<div class="modal-backdrop center" data-act="confirm-modal-close-backdrop">' +
+      '<div class="modal-box compact" role="dialog" aria-label="建議改用瀏覽器開啟">' +
+        '<div class="modal-head">' +
+          '<div class="drawer-title">' + icon('smartphone') + '<span>建議改用瀏覽器開啟</span></div>' +
+          '<button class="icon-btn" data-act="confirm-modal-close" aria-label="關閉">' + icon('close') + '</button>' +
+        '</div>' +
+        '<div class="modal-body">' +
+          '<div class="warn-banner">' + icon('alertTriangle') +
+            '<div><strong>偵測到你正在用 ' + esc(appName) + ' 開啟本頁。</strong><br>App 內建瀏覽器比較容易生成中斷，而且存檔不會和系統瀏覽器共用，關閉後進度也較容易遺失。</div>' +
+          '</div>' +
+          '<div class="install-card">' +
+            '<div class="install-card-title">' + icon('info') + '<span>建議切換方式</span></div>' +
+            '<ol class="install-steps">' +
+              '<li>點畫面右上角或右下角的 <strong>「⋯」或「分享」</strong> 圖示，選擇 <strong>「在瀏覽器中開啟」</strong>。</li>' +
+              '<li>或點下方 <strong>「複製網址」</strong>，再貼到手機的瀏覽器開啟。</li>' +
+            '</ol>' +
+          '</div>' +
+        '</div>' +
+        '<div class="modal-foot">' +
+          '<button class="btn btn-primary btn-lg" style="width:100%" data-act="inapp-copy-url">' + icon('copy') + '<span>複製網址</span></button>' +
+          '<button class="btn btn-lg" style="width:100%" data-act="confirm-modal-close">我知道了，先繼續</button>' +
         '</div>' +
       '</div>' +
     '</div>';
@@ -13034,6 +13112,10 @@ function handleAction(act, el, e) {
       if (streamThinkOpen) scrollGameToGenerating();
       break;
 
+    case 'inapp-copy-url':
+      copyCurrentPageUrl();
+      break;
+
     case 'confirm-modal-close':
       state.confirmKind = '';
       state.confirmScriptId = '';
@@ -15164,6 +15246,11 @@ try {
   if (syncBuiltinItems()) saveSoon();
 } catch (e) {
   try { console.warn('[builtin sync] 內建項目同步失敗，沿用目前存檔：', e && e.message); } catch (err) {}
+}
+const detectedInApp = detectInAppBrowser();
+if (detectedInApp && !state.confirmKind) {
+  state.confirmKind = 'inAppBrowser';
+  state.confirmPayload = { appName: detectedInApp };
 }
 render();
 window.__MDS_BOOTED = true;
