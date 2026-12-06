@@ -473,6 +473,7 @@ const state = Object.assign({
   activeScriptId: (saved && saved.activeScriptId) ? saved.activeScriptId : null,
   activeProtagonistIds: clone(DEFAULTS.activeProtagonistIds),
   showPov: true,
+  lightTheme: false,
   apiProfiles: clone(DEFAULTS.apiProfiles),
   activeApiId: DEFAULTS.apiProfiles[0] ? DEFAULTS.apiProfiles[0].id : '',
   worldbooks: clone(DEFAULTS.worldbooks),
@@ -1695,7 +1696,7 @@ if (!state.wbAuto || typeof state.wbAuto !== 'object') state.wbAuto = {};
 if (state.styleInjectMode !== 'periodic') state.styleInjectMode = 'anchor3';
 if (!state.styleEnabledAt || typeof state.styleEnabledAt !== 'object') state.styleEnabledAt = {};
 // 內建通用寫作／語言規範書：舊存檔若還沒記錄 globalOnly 欄位時，預設補成 true
-const DEFAULT_GLOBAL_ONLY_WB_IDS = ['wb_narrative_craft', 'wb_language_standard', 'wb_by77_zonghe'];
+const DEFAULT_GLOBAL_ONLY_WB_IDS = ['wb_narrative_craft', 'wb_language_standard', 'wb_custom_slot', 'wb_by77_zonghe'];
 (state.worldbooks || []).forEach(function (b) {
   if (!b || typeof b !== 'object') return;
   if (typeof b.globalOnly !== 'boolean') {
@@ -2075,6 +2076,7 @@ function collectSaveData() {
       activeScriptId: ov ? ov.activeScriptId : state.activeScriptId,
       activeProtagonistIds: ov ? ov.activeProtagonistIds : state.activeProtagonistIds,
       showPov: ov ? ov.showPov : state.showPov,
+      lightTheme: !!state.lightTheme,
       apiProfiles: state.apiProfiles,
       activeApiId: state.activeApiId,
       activeWbId: state.activeWbId,
@@ -2199,6 +2201,7 @@ function exportAllData(includeApi) {
       activeScriptId: state.activeScriptId,
       activeProtagonistIds: state.activeProtagonistIds,
       showPov: state.showPov,
+      lightTheme: !!state.lightTheme,
       activeWbId: state.activeWbId,
       worldbooks: state.worldbooks,
       styleExcerpts: state.styleExcerpts,
@@ -2497,6 +2500,7 @@ function importAllData(file) {
         ? data.saves.filter(function (s) { return s && typeof s === 'object' && s.id && s.snapshot && typeof s.snapshot === 'object'; })
         : [];
       state.showPov = (typeof data.showPov === 'boolean') ? data.showPov : true;
+      if (typeof data.lightTheme === 'boolean') state.lightTheme = data.lightTheme;
 
       state.simulatorTitle = typeof data.simulatorTitle === 'string' && data.simulatorTitle.trim()
         ? data.simulatorTitle
@@ -3248,12 +3252,55 @@ window.addEventListener('error', function (e) {
 }, true);
 
 /* ---------- theme & root render ---------- */
+const _lightBgCache = Object.create(null);
+let _lightBgTheme = '';
+
+function applyLightBackground(theme) {
+  _lightBgTheme = theme;
+  if (_lightBgCache[theme]) {
+    document.documentElement.style.setProperty('--light-bg-img', 'url("' + _lightBgCache[theme] + '")');
+    return;
+  }
+  const exts = ['png', 'jpg', 'jpeg', 'webp'];
+  const short = String(theme || 'mayday').replace(/^char_/, '');
+  const bases = short && short !== 'mayday'
+    ? ['assets/bg/' + short, 'assets/bg/' + theme, 'assets/bg/mayday']
+    : ['assets/bg/mayday'];
+  const candidates = [];
+  bases.forEach(function (b) {
+    exts.forEach(function (ext) { candidates.push(b + '.' + ext); });
+  });
+  candidates.push('IMG_5666.PNG');
+
+  let idx = 0;
+  function tryNext() {
+    if (_lightBgTheme !== theme || idx >= candidates.length) return;
+    const src = candidates[idx++];
+    const probe = new Image();
+    probe.onload = function () {
+      _lightBgCache[theme] = src;
+      if (_lightBgTheme === theme) {
+        document.documentElement.style.setProperty('--light-bg-img', 'url("' + src + '")');
+      }
+    };
+    probe.onerror = tryNext;
+    probe.src = src;
+  }
+  tryNext();
+}
+
 function applyTheme() {
   let theme = 'mayday';
   if (state.view === 'game' && state.activeProtagonistIds.length === 1) {
     theme = state.activeProtagonistIds[0];
   }
   document.documentElement.setAttribute('data-theme', theme);
+  if (state.lightTheme) {
+    document.documentElement.setAttribute('data-appearance', 'light');
+    applyLightBackground(theme);
+  } else {
+    document.documentElement.removeAttribute('data-appearance');
+  }
 
   // 讓手機瀏覽器的狀態欄跟著目前主題的背景色走
   const bg = getComputedStyle(document.documentElement).getPropertyValue('--obsidian').trim();
@@ -3472,6 +3519,11 @@ function render(resetScroll) {
   renderSidebarHost();
   autoGrowAllTextareas(document.getElementById('app'));
 
+  if (state.view === 'game') {
+    if (state.isGenerating) paintStreamPreview();
+    syncFooterPadding();
+  }
+
   if (!resetScroll) {
     const m = document.getElementById('main');
     if (m) m.scrollTop = scroll;
@@ -3506,8 +3558,6 @@ function render(resetScroll) {
   }
 
   if (state.view === 'game') {
-    if (state.isGenerating) paintStreamPreview();
-    syncFooterPadding();
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(syncFooterPadding);
   }
 }
@@ -3571,12 +3621,15 @@ function renderHome() {
  const playerChar = activeScript && activeScript.cast && activeScript.cast.player ? activeScript.cast.player : null;
  const playerName = (playerChar && playerChar.name) ? playerChar.name : '你';
 
- const castMembers = state.activeProtagonistIds.map((id) => {
+ const castList = state.activeProtagonistIds.map((id) => {
    const m = getMember(id);
    return m
-     ? '<strong><span class="cast-dot" style="background:' + esc(m.color) + '"></span>' + esc(m.shortName) + '</strong>'
+     ? '<strong class="cast-member"><span class="cast-dot" style="background:' + esc(m.color) + '"></span><span>' + esc(m.shortName) + '</span></strong>'
      : '';
- }).filter(Boolean).join('、') || '<strong>無特定對象</strong>';
+ }).filter(Boolean);
+ const castHTML = castList.length
+   ? '<span class="session-info-group"><span>對象</span><span class="cast-list">' + castList.join('') + '</span></span>'
+   : '<span class="session-info-group"><strong>無特定對象</strong></span>';
 
  const metaLine = [state.meta.location, state.meta.time].filter(Boolean).map(esc).join(' · ');
 
@@ -3600,11 +3653,11 @@ function renderHome() {
        '</span></div>' +
        '<div class="session-title">' + esc(state.simulatorTitle || activeScript.title) + '</div>' +
        '<div class="session-info">' +
-         '<span>女主 <strong>' + esc(playerName) + '</strong></span>' +
-         '<span>·</span>' +
-         '<span>主角 ' + castMembers + '</span>' +
+         '<span class="session-info-group"><span>玩家</span><strong>' + esc(playerName) + '</strong></span>' +
+         '<span class="session-info-dot" aria-hidden="true">·</span>' +
+         castHTML +
        '</div>' +
-       (metaLine ? '<div class="session-meta">' + metaLine + '</div>' : '') +
+       (metaLine ? '<div class="session-divider" aria-hidden="true"><span>✦</span></div><div class="session-meta">' + metaLine + '</div>' : '') +
        '<div class="session-actions">' +
          '<button class="home-cta' + (state.unreadTurnRound ? ' is-turn-ready' : '') + '" data-act="view-game">' +
            icon('book') + '<span>繼續主線</span>' +
@@ -3666,7 +3719,7 @@ function renderCharactersView() {
       '<div class="hint">跨所有劇本共用：頭像、外貌、性格、說話方式與習慣。身分、年齡、背景、關係與可攻略請在各劇本內個別設定。</div>' +
     '</div>' +
 
-    '<div class="sidebar-group">' +
+    '<div class="sidebar-group char-base-list">' +
       bases.map(function (c) {
         const m = getMember(c.id);
         return '<button class="sidebar-row" data-act="global-char-open" data-id="' + esc(c.id) + '">' +
@@ -3883,12 +3936,9 @@ function renderAllSavesView() {
   function renderCompactSaveRow(rec, slotLabel) {
     const protagLabel = formatProtagonistNames(getSaveProtagIds(rec));
     const saveTitle = String(rec.title || (rec.snapshot && rec.snapshot.simulatorTitle) || '').trim();
-    const metaBits = [
-      rec.playerName || '你',
-      '第 ' + (rec.round || 1) + ' 回',
-      rec.location || '',
-      formatSaveTime(rec.updatedAt)
-    ].filter(Boolean).join(' · ');
+    const whoLine = [rec.playerName || '你', '第 ' + (rec.round || 1) + ' 回'].filter(Boolean).join(' · ');
+    const timeText = formatSaveTime(rec.updatedAt);
+    const locText = String(rec.location || '').replace(/\s*·\s*/g, '·').trim();
     return '<div class="save-compact-row">' +
       '<div class="save-compact-main">' +
         '<div class="save-compact-top">' +
@@ -3896,7 +3946,11 @@ function renderAllSavesView() {
           '<span class="mini-tag subtle">' + esc(protagLabel) + '</span>' +
           (saveTitle ? '<span class="save-compact-title">' + esc(saveTitle) + '</span>' : '') +
         '</div>' +
-        '<div class="save-compact-sub">' + esc(metaBits) + '</div>' +
+        '<div class="save-compact-sub">' + esc(whoLine) + '</div>' +
+        '<div class="save-compact-meta">' +
+          '<span class="save-compact-time">' + esc(timeText) + '</span>' +
+          (locText ? ' · ' + esc(locText) : '') +
+        '</div>' +
       '</div>' +
       '<div class="save-compact-actions">' +
         '<button class="mini-btn on" data-act="script-saves-load" data-id="' + esc(rec.id) + '">' + icon('rotate') + '<span>讀取</span></button>' +
@@ -4077,9 +4131,12 @@ async function runTxtAnalysis() {
 ・原文若要求「把現實人物轉化成平行世界角色」，不要在 systemPrompt 留整套規則，改成一句：「五月天五人依原有人設轉化進本世界觀；只借公開形象、氣質與說話方式，不聲稱真實私生活、真實關係或未公開經歷。」
 
 【最高原則】
-原文是資料，不是參考素材。你只做四件事：分類、移轉、在地化、輸出。你不是共同作者，不得摘要、改寫、合併、重排架構或美化文句。
-只有兩種情況可以動原文：①符合下方明列的移轉條件 ②台灣在地化。其餘一律保留——包含重複段落、冗長舉例、描述性而非命令式的段落。判斷不了就留在 systemPrompt（寧可長，不可少）。
-・同一條規則若在同一份原文中逐字重複出現，只保留資訊最完整的那一份，其餘刪除並列入移出帳；「換句話說但條件不同」的段落不在此限，仍須全部保留。
+原文是資料，不是參考素材。你只做四件事：分類、移轉、在地化、輸出。你不是共同作者，不得摘要規則、改寫邏輯、重排架構或美化文句。
+只有以下情況可以動原文：①符合下方明列的移轉條件 ②台灣在地化 ③下方允許的無損去重與清單壓縮。其餘一律保留——包含描述性段落、條件不同的舉例、對話／行為範例。判斷不了就留在 systemPrompt（寧可長，不可少）。
+・去重規則（#2）：
+ ① 同一條規則若在同一份原文中逐字重複出現，只保留資訊最完整的那一份，其餘刪除並列入 filteredItems。
+ ② 若原文末尾附有「總結守則／最終強制規則／流程總覽」這類重述正文的彙整章節，凡正文已完整寫明的條目一律刪除（列入 filteredItems），只把正文未出現的新增規則補進 systemPrompt。「換句話說但條件／例外不同」的段落不在此限，仍須保留。
+・純品項清單壓縮（#3）：若原文包含純列舉型目錄（如上百道菜名菜單、服飾清單、家具名稱表），保留其所屬的規則原文（例：飲食多樣性、冰箱庫存、不得無限補貨），目錄本體可壓縮為一行類別摘要（例：「涵蓋中式早正餐、日韓泰越義法料理、甜點飲品與宵夜」）；此條僅限純名詞清單，不得用於劇情範例、對話範本或情境規則。
 
 【流程】
 1. 切區塊：依章節／小標／自然段／單條規則／單個範例／單個表單題／單個數值機制切；原文沒標題也要切。
@@ -4116,14 +4173,17 @@ async function runTxtAnalysis() {
 ・keys 用自然對話會出現的詞，不要「曝光值、門檻、結算」這類系統術語。沒有合適分支就留空，寧缺勿濫。
 ・若這本世界書只給某個劇本用，在最外層輸出 "worldbookRequireScript": "該劇本 id"；通用則給 ""。
 
-【D｜filteredItems｜只放明確不適用，content 放完整原文】
-① 通用底層限制（NPC 非全知、不代操玩家、世界不圍著玩家轉）② 衝突的輸出格式（純文字【時間｜地點】、面板、章節排版）③ 寫死的男主人設（與既有角色 OOC）④ 本 App 不適用的機制（NPC 導入／現實人物轉化／多餘的表單題）。
+【D｜filteredItems｜只放明確不適用，content 只留定位摘錄】
+① 通用底層限制（NPC 非全知、不代操玩家、世界不圍著玩家轉）② 衝突的輸出格式（純文字【時間｜地點】、手動存檔指令、面板、章節排版）③ 寫死的男主人設（與既有角色 OOC）④ 本 App 不適用的機制（NPC 導入／現實人物轉化／多餘的表單題／逐字重複的段落／重述正文的總結條目）。
 ・只是補充細節、或描述某角色在特定情境的不同表現 → 不算 OOC，留在 A。
-・content 不得摘要；reason 只寫理由。不確定 → 留 A。
+・為節省輸出額度，content 不必貼整段原文，只寫「原章節標題／編號＋開頭 20～30 字＋（共 X 項／約略範圍）」（例：「第15條｜男主檔案（姓名、成年年齡、國籍…共18項）」）；reason 只寫移出理由。不確定 → 留 A。
 
 【在地化】
 繁體中文＋台灣日常用語：聯繫→聯絡、學習→念書／上課、信息→訊息、點讚→按讚、視頻→影片、閨蜜→好友、本作→這個故事。只簡轉繁不算完成。
-・原文明確設定海外（英國→WhatsApp、日本→LINE、韓國→KakaoTalk）才保留該地軟體與生活細節；沒鎖定國家就全面改台灣語境（LINE、夜店、笑死、在幹嘛、睡了嗎）。
+・海外設定分兩種處理：
+　① 劇情綁定海外（換掉國家會破壞核心設定或制度，如英國魔法學院、日本高校社團、海外留學／旅遊）→ 保留該地背景、通訊軟體（英國→WhatsApp、日本→LINE、韓國→KakaoTalk）與生活細節。
+　② 僅借用類型／風格外殼（如「韓式戀綜」「日系日常」，核心玩法換到台灣完全成立）→ 保留敘事與剪輯風格，但地理背景、日常軟體與社群／彈幕語境改為台灣（不再保留外語彈幕或刻意設定在海外）。
+　沒鎖定國家一律全面改台灣語境（LINE、夜店、笑死、在幹嘛、睡了嗎）。
 ・只動語言與生活文化，不動國籍、文化背景、劇情地名與組織。不得把所有角色磨成同一種台灣口語，也不得淡化冷漠、羞恥、偏執等原特徵。
 
 【P1 開局簡介】
@@ -4148,7 +4208,7 @@ Instagram／Threads 的 handle 與留言者用英文 ID（不加 @）。
 不得用「精簡版／核心版／重點版」代替完整結果。若這份原文超出你的輸出上限、無法一次輸出完整 JSON，就只輸出一行「NEED_CHUNK: 原因」，不要輸出一份看起來完整其實縮水的 JSON。
 
 【輸出前自檢】
-① 每個原區塊都有去向，沒有無理由消失的內容 ② systemPrompt 還讀得出「這是什麼模擬器、有幾條主線、核心懸念是什麼」 ③ 沒有多條規則併成一句、沒有只留結論 ④ 數值／條件／例外／分級／範例都在 ⑤ filteredItems 只有四類且內容未摘要 ⑥ p3 ≤ 8、p4 ≤ 6，且沒有「導入 NPC」字樣 ⑦ 每個 select 都有三顆開關、沒有把「隨機／自定義」寫成選項。
+① 每個原區塊都有去向，沒有無理由消失的內容 ② systemPrompt 還讀得出「這是什麼模擬器、有幾條主線、核心懸念是什麼」 ③ 沒有多條規則併成一句、沒有只留結論 ④ 數值／條件／例外／分級／範例都在 ⑤ filteredItems 只有四類，且每筆皆標明原章節標題與開頭摘錄（不重貼整段冗長原文） ⑥ p3 ≤ 8、p4 ≤ 6，且沒有「導入 NPC」字樣 ⑦ 每個 select 都有三顆開關、沒有把「隨機／自定義」寫成選項。
 
 【輸出】只輸出 <import_json>{...}</import_json>，不要說明、不要 Markdown 圍欄；雙引號、無註解、無額外欄位（worldbookRequireScript 除外）、空陣列用 []。
 結構：{ title, shortDesc, quote, longDesc[], systemPrompt, p3Fields[], p4Fields[], nowFields[], worldbookTitle, worldbookDesc, worldbookRequireScript, worldbookEntries[], filteredItems[] }
@@ -5401,6 +5461,26 @@ function scrollGameToTurnStart(idx) {
   } else run();
 }
 
+function getLyricsPool() {
+  return Array.isArray(window.MAYDAY_LYRICS)
+    ? window.MAYDAY_LYRICS.filter((s) => typeof s === 'string' && s.trim()).map((s) => s.trim())
+    : [];
+}
+
+function pickRandomLyric() {
+  const list = getLyricsPool();
+  if (!list.length) return '';
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function getTurnLyric(turn, i) {
+  if (turn && typeof turn.lyric === 'string' && turn.lyric.trim()) return turn.lyric.trim();
+  const list = getLyricsPool();
+  if (!list.length) return '';
+  const seed = Math.abs(Number((turn && turn.id) || 0) + Number((turn && turn.round) || i || 0));
+  return list[seed % list.length];
+}
+
 function renderTurn(turn, i) {
   const isEditingChoice = state.editingChoiceIdx === i;
   let choiceHTML = '';
@@ -5480,6 +5560,7 @@ function renderTurn(turn, i) {
     (isEditingChoice ? choiceHTML : '') +
     (turn.reasoning ? renderThinking(turn, i) : '') +
     (turn.isEditing ? renderTurnEditor(turn, i) : renderTurnRead(turn, i)) +
+    (!turn.isEditing && getTurnLyric(turn, i) ? '<div class="turn-lyric">' + esc(getTurnLyric(turn, i)) + '</div>' : '') +
   '</article>';
 }
 
@@ -5578,12 +5659,16 @@ function renderPostBlock(block) {
     save: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.75 C7.8 4.75 16.2 4.75 17.5 4.75 C17.5 6.05 17.5 17.55 17.5 18.75 C16.6 19.15 13 16.65 12 16.25 C11 16.65 7.4 19.15 6.5 18.75 C6.5 17.55 6.5 6.05 6.5 4.75 Z"/></svg>'
   };
 
-  function formatCommentUser(c) {
+  function resolveCommentAuthor(c) {
     const raw = String(c.handle || c.user || '路人').trim().replace(/^@/, '');
     const mChar = matchCharacterByName(raw) || (c.user ? matchCharacterByName(c.user) : null);
     const mMem = mChar ? getMember(mChar.id) : null;
-    if (mMem) return (isIG || isThreads) ? mMem.socialId : mMem.shortName;
-    return raw;
+    const name = mMem ? ((isIG || isThreads) ? mMem.socialId : mMem.shortName) : raw;
+    return { name: name, char: mChar };
+  }
+
+  function formatCommentUser(c) {
+    return resolveCommentAuthor(c).name;
   }
 
   if (isThreads) {
@@ -5615,9 +5700,12 @@ function renderPostBlock(block) {
       '</div>' +
       (comments.length
         ? '<div class="threads-replies">' + comments.map(function (c) {
-            const u = formatCommentUser(c);
+            const resolved = resolveCommentAuthor(c);
+            const u = resolved.name;
+            const cInitial = (u.charAt(0) || '?').toUpperCase();
+            const cAvatar = resolved.char ? avatarImgFor(resolved.char, plat, u, cInitial) : esc(cInitial);
             return '<div class="threads-reply">' +
-              '<div class="post-avatar">' + esc(u.charAt(0).toUpperCase()) + '</div>' +
+              '<div class="post-avatar" data-initial="' + esc(cInitial) + '">' + cAvatar + '</div>' +
               '<div class="threads-main">' +
                 '<div class="threads-head"><span class="threads-user">' + esc(u) + '</span>' +
                   (c.time ? '<span class="threads-time">' + esc(c.time) + '</span>' : '') + '</div>' +
@@ -5975,7 +6063,7 @@ function renderFooter() {
     ? 'AI 生成中…'
     : (sel.length
         ? '已勾選 ' + sel.join('、') + '，可補充或直接送出'
-        : '輸入行動或台詞…');
+        : (state.lightTheme ? '寫下此刻的行動或心聲…' : '輸入行動或台詞…'));
 
   const aiNoteEntries = Array.isArray(aiNoteState.entries) ? aiNoteState.entries : [];
   const aiNoteActive = aiNoteEntries.length > 0;
@@ -6455,6 +6543,16 @@ function renderSettingsMenu() {
         '<span class="nav-arrow">' + icon('chevronRight') + '</span>' +
       '</button>' +
     '</div>' +
+    // TODO（待續功能）：「淺色美化主題／淺色模式」目前先隱藏入口按鈕，保留所有樣式與邏輯待後續版本繼續開發
+    // '<div class="backup-group" style="margin-top:6px">' +
+    //   '<button class="backup-row backup-row-split" data-act="toggle-light-theme" aria-pressed="' + (state.lightTheme ? 'true' : 'false') + '">' +
+    //     '<span class="settings-toggle-text">' +
+    //       '<span>淺色美化主題</span>' +
+    //       '<span class="settings-toggle-sub">藍月舞台背景 · 霧面毛玻璃介面（試作版）</span>' +
+    //     '</span>' +
+    //     '<span class="switch ' + (state.lightTheme ? 'on' : '') + '" aria-hidden="true"></span>' +
+    //   '</button>' +
+    // '</div>' +
     '<div class="backup-group" style="margin-top:6px">' +
       '<button class="backup-row backup-row-split" data-act="install-app">' +
         '<span>' + (installedApp ? '已加入主螢幕' : '加入主螢幕') + '</span>' +
@@ -6648,13 +6746,15 @@ function renderStyleListPage() {
       '<h2 class="page-title">文風素材</h2>' +
       '<span class="tag">' + (inGame ? '本局生效 ' : '已啟用 ') + activeCount + ' / ' + list.length + '</span>' +
     '</div>' +
-    '<div class="wb-tab-hint">可同時開啟多則文風素材；內建預設為唯讀不可修改內容，但可自由開關與指定適用劇本。</div>' +
-    modeCardHtml +
-    '<div class="grid2">' +
-      '<button type="button" class="btn btn-primary btn-lg" data-act="style-new-open">' + icon('plus') + '<span>貼上新增</span></button>' +
-      '<label class="btn btn-lg">' + icon('fileImport') + '<span>匯入 .txt</span>' +
+    '<div class="row between" style="gap:12px;flex-wrap:wrap">' +
+      '<div class="wb-tab-hint" style="flex:1;min-width:220px">可同時開啟多則文風素材；內建預設為唯讀不可修改內容，但可自由開關與指定適用劇本。</div>' +
+      '<label class="btn" style="cursor:pointer;flex:0 0 auto">' + icon('fileImport') + '<span>匯入 .txt</span>' +
         '<input type="file" accept=".txt,text/plain" data-style-import style="display:none">' +
       '</label>' +
+    '</div>' +
+    modeCardHtml +
+    '<div class="row-wrap" style="gap:8px">' +
+      '<button type="button" class="btn btn-primary" data-act="style-new-open">' + icon('plus') + '<span>貼上新增</span></button>' +
     '</div>' +
     newFormHtml +
     rowsHtml;
@@ -6989,9 +7089,9 @@ function renderBookListPage() {
       '<span class="tag">' + (activeTab === 'run' ? '本局生效中' : '全域預設') + '</span>' +
     '</div>' +
     tabsHtml +
-    '<div class="grid2">' +
-      '<button class="btn btn-primary btn-lg" data-act="wb-new">' + icon('plus') + '<span>New（新建世界書）</span></button>' +
-      '<label class="btn btn-lg">' + icon('fileImport') + '<span>Import（匯入 JSON）</span>' +
+    '<div class="row-wrap" style="gap:8px">' +
+      '<button class="btn btn-primary" data-act="wb-new">' + icon('plus') + '<span>New（新建世界書）</span></button>' +
+      '<label class="btn" style="cursor:pointer">' + icon('fileImport') + '<span>Import（匯入 JSON）</span>' +
         '<input type="file" accept=".json,application/json" data-wb-import style="display:none">' +
       '</label>' +
     '</div>' +
@@ -7278,8 +7378,8 @@ function sidebarSubTitle(page) {
     return b ? b.label : '區間摘要';
   }
   const subTitles = {
-    state: '此刻狀態',
-    characters: '角色名冊',
+    state: '此刻局勢',
+    characters: '人物檔案',
     saves: '存檔紀錄',
     summary: '劇情摘要'
   };
@@ -7307,7 +7407,7 @@ function renderSidebarFoot() {
   const backTarget = page === 'char-detail' ? 'characters' : (page === 'summary-detail' ? 'summary' : 'menu');
   return (page === 'menu'
     ? '<button class="drawer-exit" data-act="exit-modal-open">' + icon('logOut') + '<span>退出劇本</span></button>'
-    : '<button class="btn" data-act="sidebar-page" data-page="' + backTarget + '">' + icon('arrowLeft') + '<span>' + (page === 'char-detail' ? '返回名冊' : (page === 'summary-detail' ? '返回摘要' : '返回選單')) + '</span></button>' +
+    : '<button class="btn" data-act="sidebar-page" data-page="' + backTarget + '">' + icon('arrowLeft') + '<span>' + (page === 'char-detail' ? '返回檔案' : (page === 'summary-detail' ? '返回摘要' : '返回選單')) + '</span></button>' +
       '<button class="btn btn-primary grow" data-act="sidebar-done">完成並返回閱讀</button>');
 }
 
@@ -7435,12 +7535,12 @@ function renderSidebarMenu() {
      '<div class="sidebar-group">' +
        '<button class="sidebar-row" data-act="now-modal-open">' +
          '<span class="sidebar-row-ic">' + icon('compass') + '</span>' +
-         '<span class="sidebar-row-main"><span class="sidebar-row-title">本局狀態</span></span>' +
+         '<span class="sidebar-row-main"><span class="sidebar-row-title">此刻局勢</span></span>' +
          '<span class="sidebar-row-arrow">' + icon('chevronRight') + '</span>' +
        '</button>' +
        '<button class="sidebar-row" data-act="char-status-modal-open">' +
          '<span class="sidebar-row-ic">' + icon('eye') + '</span>' +
-         '<span class="sidebar-row-main"><span class="sidebar-row-title">角色狀態</span></span>' +
+         '<span class="sidebar-row-main"><span class="sidebar-row-title">人物動態</span></span>' +
          '<span class="sidebar-row-arrow">' + icon('chevronRight') + '</span>' +
        '</button>' +
      '</div>' +
@@ -7451,7 +7551,7 @@ function renderSidebarMenu() {
      '<div class="sidebar-group">' +
        '<button class="sidebar-row" data-act="sidebar-page" data-page="characters">' +
          '<span class="sidebar-row-ic">' + icon('users') + '</span>' +
-         '<span class="sidebar-row-main"><span class="sidebar-row-title">角色</span></span>' +
+         '<span class="sidebar-row-main"><span class="sidebar-row-title">人物檔案</span></span>' +
          '<span class="sidebar-row-meta">' + getScriptCharacters(activeScript, false).length + ' 位</span>' +
          '<span class="sidebar-row-arrow">' + icon('chevronRight') + '</span>' +
        '</button>' +
@@ -7512,7 +7612,7 @@ function renderStateSubpage() {
 
   return '' +
     '<div class="row between">' +
-      '<div><div class="card-title">本局狀態</div><div class="hint">這一局目前的全域狀態：時間、地點、關鍵數值、世界動態與尚未解決的局勢。數值可由 AI 依劇情更新，也可按「編輯」手動調整。</div></div>' +
+      '<div><div class="card-title">此刻局勢</div><div class="hint">這一局目前的全域狀態：時間、地點、關鍵數值、世界動態與尚未解決的局勢。數值可由 AI 依劇情更新，也可按「編輯」手動調整。</div></div>' +
       '<button class="btn ' + (editing ? 'btn-primary' : '') + '" data-act="now-edit-toggle">' +
         icon(editing ? 'check' : 'pen') + '<span>' + (editing ? '完成' : '編輯') + '</span>' +
       '</button>' +
@@ -7693,21 +7793,8 @@ function renderCharacterSubpage() {
   const hiddenMayday = MAYDAY_MEMBERS.map(function (m) { return getMergedChar(sc, m.id); }).filter(function (c) { return c && !c.enabled; });
   const player = getMergedChar(sc, 'char_player');
   const npcs = (cast.npcs || []).map(function (n) { return getMergedChar(sc, n.id); }).filter(Boolean);
-  const meta = cast.adaptMeta;
 
   return '' +
-    '<div class="card" style="gap:8px">' +
-      '<div class="row between">' +
-        '<span class="card-title">本劇本角色適配</span>' +
-        (meta ? '<span class="adapt-badge">' + esc(String(meta.verdict || '').toUpperCase()) + '</span>' : '') +
-      '</div>' +
-      (meta && meta.reason ? '<div class="hint">' + esc(meta.reason) + '</div>' : '<div class="hint">各劇本獨立保存角色身分、年齡、背景、關係與可攻略狀態。</div>') +
-      '<div class="grid2">' +
-        '<button class="btn btn-primary" data-act="cast-ai-adapt"' + (state.isGenerating ? ' disabled' : '') + '>' + icon('wand') + '<span>AI 重新適配</span></button>' +
-        '<button class="btn" data-act="cast-reset-mayday">' + icon('rotate') + '<span>帶入原版五月天</span></button>' +
-      '</div>' +
-    '</div>' +
-
     '<div class="sidebar-section">' +
       '<div class="sidebar-section-label">女主</div>' +
       '<div class="sidebar-group">' +
@@ -8685,9 +8772,9 @@ function renderNowModal() {
   const pVals = (player && state.charNow && state.charNow[player.id]) || {};
 
   return '<div class="modal-backdrop center" data-act="now-modal-close-backdrop">' +
-    '<div class="modal-box" role="dialog" aria-label="本局狀態">' +
+    '<div class="modal-box" role="dialog" aria-label="此刻局勢">' +
       '<div class="modal-head">' +
-        '<div class="drawer-title">' + icon('compass') + '<span>本局狀態</span></div>' +
+        '<div class="drawer-title">' + icon('compass') + '<span>此刻局勢</span></div>' +
         '<div class="row" style="gap:6px">' +
           '<button class="btn ' + (editing ? 'btn-primary' : '') + '" data-act="now-edit-toggle">' +
             icon(editing ? 'check' : 'pen') + '<span>' + (editing ? '完成' : '編輯') + '</span>' +
@@ -8817,9 +8904,9 @@ function renderCharStatusModal() {
   const npcs = getScriptCharacters(script, false).filter((c) => !c.isPlayer);
 
   return '<div class="modal-backdrop center" data-act="char-status-modal-close-backdrop">' +
-    '<div class="modal-box" role="dialog" aria-label="角色狀態">' +
+    '<div class="modal-box" role="dialog" aria-label="人物動態">' +
       '<div class="modal-head">' +
-        '<div class="drawer-title">' + icon('eye') + '<span>角色狀態</span></div>' +
+        '<div class="drawer-title">' + icon('eye') + '<span>人物動態</span></div>' +
         '<div class="row" style="gap:6px">' +
           '<button class="btn ' + (editing ? 'btn-primary' : '') + '" data-act="now-edit-toggle">' +
             icon(editing ? 'check' : 'pen') + '<span>' + (editing ? '完成' : '編輯') + '</span>' +
@@ -11277,7 +11364,8 @@ function buildTurnRecord(opts) {
     reasoning: result.reasoning || '',
     reasoningCollapsed: true,
     plan: typeof parsed.plan === 'string' ? parsed.plan : '',
-    model: result.model || ''
+    model: result.model || '',
+    lyric: pickRandomLyric()
   };
   // 只有「之後每一回」會帶這兩個（重骰時用來復原）
   if ('beforeSnap' in o) {
@@ -12594,17 +12682,20 @@ function handleAction(act, el, e) {
       state.sidebarPage = d.page || 'menu';
       state.apiPickOpen = false;
       state.searchOpen = false;
-      render();
+      renderSidebarHost();
       break;
 
-    case 'close-sidebar':
+    case 'close-sidebar': {
+      const dirty = !!state.sidebarDirty;
       state.sidebarOpen = false;
       state.sidebarDirty = false;
       state.apiPickOpen = false;
       state.editingNowState = false;
       state.editingSummary = false;
-      render();
+      if (dirty) render();
+      else renderSidebarHost();
       break;
+    }
 
     case 'sidebar-page':
       state.sidebarPage = d.page || 'menu';
@@ -12612,7 +12703,7 @@ function handleAction(act, el, e) {
       state.editingNowState = false;
       state.editingSummary = false;
       if (state.sidebarPage === 'saves') ensureAutoSaveExists();
-      render();
+      renderSidebarHost();
       break;
 
     case 'now-modal-open':
@@ -12812,6 +12903,13 @@ function handleAction(act, el, e) {
         closeModelPick();
       }
       render(true);
+      break;
+
+    case 'toggle-light-theme':
+      state.lightTheme = !state.lightTheme;
+      applyTheme();
+      saveSoon();
+      render();
       break;
 
     case 'install-app':
@@ -14161,7 +14259,7 @@ case 'init-step':
     case 'char-open':
       state.activeCharId = d.id;
       state.sidebarPage = 'char-detail';
-      render();
+      renderSidebarHost();
       break;
 
     case 'char-now-toggle':
@@ -14342,8 +14440,10 @@ case 'init-step':
       if (dirty) {
         saveNow();
         showToast('已儲存設定並套用');
+        render();
+      } else {
+        renderSidebarHost();
       }
-      render();
       break;
     }
 
@@ -14761,7 +14861,14 @@ document.addEventListener('keydown', function (e) {
     if (state.nowModalOpen) { state.nowModalOpen = false; state.editingNowState = false; renderModalHost(); return; }
     if (state.exitModalOpen) { state.exitModalOpen = false; render(); return; }
     if (state.searchOpen) { state.searchOpen = false; render(); return; }
-    if (state.sidebarOpen) { state.sidebarOpen = false; state.sidebarDirty = false; render(); return; }
+    if (state.sidebarOpen) {
+      const dirty = !!state.sidebarDirty;
+      state.sidebarOpen = false;
+      state.sidebarDirty = false;
+      if (dirty) render();
+      else renderSidebarHost();
+      return;
+    }
   }
   if (!e.target) return;
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
