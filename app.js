@@ -1539,6 +1539,21 @@ function syncBuiltinItems() {
     }
   });
 
+  const LOCKED_BUILTIN_WB_IDS = [
+    'wb_stone_char', 'wb_stone_romance',
+    'wb_masa_char', 'wb_masa_romance',
+    'wb_ming_char', 'wb_ming_romance'
+  ];
+  const cleanedWbs = state.worldbooks.filter(function (b) {
+    if (!b) return false;
+    if (LOCKED_BUILTIN_WB_IDS.indexOf(b.id) >= 0 && b.requireProtag && isLockedProtag(b.requireProtag) && !b.userEdited) return false;
+    return true;
+  });
+  if (cleanedWbs.length !== state.worldbooks.length) {
+    state.worldbooks = cleanedWbs;
+    changed = true;
+  }
+
   BUILTIN_WORLDBOOK_SOURCES.forEach(function (src, orderIdx) {
     const idx = state.worldbooks.findIndex(function (b) { return b && b.id === src.id; });
     if (idx < 0) {
@@ -3082,7 +3097,7 @@ function releaseScreenWakeLock() {
   }
 }
 document.addEventListener('visibilitychange', function () {
-  if (document.visibilityState === 'visible' && state.isGenerating) {
+  if (document.visibilityState === 'visible' && isAnyGenerationActive()) {
     acquireScreenWakeLock();
   }
 });
@@ -4910,6 +4925,51 @@ function renderFieldBuilderList(si, group, list) {
    Stage 1: P1–P5 | Stage 2: 你們之間 | Stage 3: 這個世界
    ============================================================ */
 
+function classifyTransitError(errMsg) {
+ const msg = String(errMsg || '');
+ const low = msg.toLowerCase();
+ if (/都沒有收到任何回應|超時|timeout|timed out/i.test(msg)) {
+   return {
+     title: '等太久沒有回應',
+     sub: 'AI 思考時間較長或連線塞車，可以再試一次；如果常常這樣，建議換一個回應較快的模型。'
+   };
+ }
+ if (/http\s*(401|403)\b|請填寫 api key|請填寫 base url|請填寫 model id|尚未設定 api|invalid.*key|unauthorized|forbidden/i.test(msg)) {
+   return {
+     title: 'API 金鑰或設定有問題',
+     sub: '請到「設定中心 → API 設定」確認金鑰、網址或模型名稱有沒有填錯，再回來重試。'
+   };
+ }
+ if (/http\s*(402|429)\b|quota|rate.?limit|insufficient|額度|頻率/i.test(msg)) {
+   return {
+     title: 'API 額度不足或請求太頻繁',
+     sub: '請稍等一下再按重新生成，或檢查這個 API 帳號的剩餘額度。'
+   };
+ }
+ if (/http\s*(500|502|503|504)\b|overloaded|bad gateway|service unavailable/i.test(msg)) {
+   return {
+     title: 'AI 服務暫時忙碌中',
+     sub: '這是 API 服務端暫時不穩，稍等幾秒再按「重新生成」通常就會恢復。'
+   };
+ }
+ if (/解析|格式|內容為空|沒有回傳|只回傳思考|未能取得/.test(msg)) {
+   return {
+     title: 'AI 回傳格式沒對上',
+     sub: '這次 AI 沒有照規定格式回話，按「重新生成」通常再試一次就好。'
+   };
+ }
+ if (/無法連線|網路|failed to fetch|load failed|network|中斷|aborted/i.test(low) || /無法連線|網路|中斷/.test(msg)) {
+   return {
+     title: '連線中斷了',
+     sub: '可能是網路不穩，或剛才切去別的 App／螢幕熄滅導致連線停掉。留在這個畫面按「重新生成」即可。'
+   };
+ }
+ return {
+   title: '這次生成沒有成功',
+   sub: '可以先看看下方的詳細原因，再決定「重新生成」或「返回上一頁」調整設定。'
+ };
+}
+
 function renderInitTransit(script, ini) {
  const copyMap = {
    stage2: { title: '故事開始前，還有幾個問題', sub: 'AI 正在依你的設定，補齊開局前還沒決定的幾件事。' },
@@ -4918,6 +4978,7 @@ function renderInitTransit(script, ini) {
    adapt: { title: '正在適配這個世界的角色', sub: 'AI 正在依劇本世界觀與你的設定，調整 5 位成員的身分與背景。' }
  };
  const copy = copyMap[ini.transitTarget] || copyMap.turn1;
+ const errInfo = ini.transitError ? classifyTransitError(ini.transitError) : null;
  const firstLine = ini.transitTarget === 'turn1' && ini.stage3World
    ? String(ini.stage3World).split(/\r?\n/).map((s) => s.trim()).find(Boolean)
    : '';
@@ -4926,19 +4987,22 @@ function renderInitTransit(script, ini) {
    '<div class="transit-card">' +
      '<div class="transit-orb">' + icon(ini.transitError ? 'alertTriangle' : 'wand') + '</div>' +
      '<div class="mono tiny" style="color:var(--bright);letter-spacing:.12em">' + esc(buildSessionTitle(script.title)) + '</div>' +
-     '<div class="transit-title">' + esc(ini.transitError ? '生成中斷了' : copy.title) + '</div>' +
+     '<div class="transit-title">' + esc(errInfo ? errInfo.title : copy.title) + '</div>' +
      (firstLine && !ini.transitError ? '<div class="init-quote" style="text-align:left;width:100%">' + esc(firstLine) + '</div>' : '') +
-     (ini.transitError
-       ? '<div class="transit-sub" style="width:100%;text-align:left">這次生成到一半中斷了。重新生成會再試一次；也可以先返回上一頁。</div>' +
+     (errInfo
+       ? '<div class="transit-sub" style="width:100%;text-align:left">' + esc(errInfo.sub) + '</div>' +
          '<div class="warn-banner" style="width:100%;text-align:left">' + icon('alertTriangle') + '<div>' + esc(ini.transitError) + '</div></div>' +
          '<div class="grid2" style="width:100%;padding-top:6px">' +
            '<button class="btn" data-act="init-transit-back">' + icon('arrowLeft') + '<span>返回上一頁</span></button>' +
            '<button class="btn btn-primary" data-act="init-transit-retry">' + icon('rotate') + '<span>重新生成</span></button>' +
          '</div>'
        : '<div class="transit-sub">' + esc(copy.sub) + '</div>' +
-         (ini.transitTarget === 'turn1'
-           ? (state.isGenerating ? '<button class="gen-cancel-btn" style="margin-top:6px" data-act="gen-cancel">取消生成</button>' : '')
-           : renderStreamThinking())) +
+         '<div class="hint" id="gen-stream-hint" style="justify-content:center">' +
+           '<span id="gen-stream-text">正在連線給 AI</span>' +
+           '<span class="gen-dots" id="gen-dots" aria-hidden="true"><i></i><i></i><i></i></span>' +
+         '</div>' +
+         '<div style="width:100%;text-align:left">' + renderStreamThinking() + '</div>' +
+         '<button class="gen-cancel-btn" style="margin-top:6px" data-act="gen-cancel">取消生成</button>') +
    '</div>' +
  '</div>';
 }
@@ -8928,7 +8992,7 @@ function renderCharStatusModal() {
    API & Basic AI Response (Test Layer)
    ============================================================ */
 
-const API_TIMEOUT_MS = 90000;
+const API_TIMEOUT_MS = 120000;
 
 /* ---------- 生成中的即時串流預覽（思考過程＋正文＋視角）
    一邊收資料一邊把 <narrative> 與 <pov> 照正式版面畫出來，同時藏起 <plan>/<meta>/<choices>/<now> 等內部標籤 ---------- */
@@ -8940,13 +9004,27 @@ let streamPaintAt = 0;
 let streamGotDelta = false;
 let streamHadNarrative = false;
 let streamNoProgressTimer = null;
+let streamElapsedTimer = null;
+let streamStartedAt = 0;
+let streamContext = 'game';
 let activeGenAbort = null;
 let lastGenAborted = false;
 
-function cancelActiveGeneration() {
-  if (!state.isGenerating) return;
-  lastGenAborted = true;
+function stopStreamPreviewTimers() {
   if (streamNoProgressTimer) { clearTimeout(streamNoProgressTimer); streamNoProgressTimer = null; }
+  if (streamElapsedTimer) { clearInterval(streamElapsedTimer); streamElapsedTimer = null; }
+}
+
+function isAnyGenerationActive() {
+  if (state.isGenerating) return true;
+  const ini = state && state.init;
+  return !!(ini && (ini.stage2Loading || ini.stage3Loading || ini.adaptLoading));
+}
+
+function cancelActiveGeneration() {
+  if (!isAnyGenerationActive() && !activeGenAbort) return;
+  lastGenAborted = true;
+  stopStreamPreviewTimers();
   if (activeGenAbort) {
     try { activeGenAbort.abort(); } catch (e) { /* ignore */ }
   }
@@ -8961,8 +9039,26 @@ function updateStreamHint(text, thinking) {
   if (dots) dots.hidden = !thinking;
 }
 
+function paintInitStreamStatus() {
+  const sec = streamStartedAt ? Math.max(0, Math.floor((Date.now() - streamStartedAt) / 1000)) : 0;
+  const secNote = sec > 0 ? '（已等 ' + sec + ' 秒）' : '';
+  const cleanChars = String(streamRawContent || '').replace(/<[^>]*>/g, '').replace(/\s+/g, '').length;
+  if (cleanChars > 0) {
+    updateStreamHint('正在接收內容…（已收到 ' + cleanChars + ' 字）', true);
+  } else if (streamChars > 0) {
+    updateStreamHint('正在整理內容' + secNote, true);
+  } else if (String(streamRawReasoning || '').trim()) {
+    updateStreamHint('AI 正在思考' + secNote, true);
+  } else if (!streamGotDelta && sec >= 3) {
+    updateStreamHint('正在等待 AI 回應…（已等 ' + sec + ' 秒，此服務無即時進度）', true);
+  } else {
+    updateStreamHint('正在連線給 AI' + secNote, true);
+  }
+}
+
 /* 每次開始生成時呼叫：清空內容、收起思考面板，並在 3 秒內沒有任何進度時說明原因 */
-function startStreamPreview() {
+function startStreamPreview(contextMode) {
+  streamContext = contextMode === 'init' ? 'init' : 'game';
   streamRawReasoning = '';
   streamRawContent = '';
   streamChars = 0;
@@ -8970,11 +9066,19 @@ function startStreamPreview() {
   streamPaintAt = 0;
   streamGotDelta = false;
   streamHadNarrative = false;
-  if (streamNoProgressTimer) clearTimeout(streamNoProgressTimer);
-  streamNoProgressTimer = setTimeout(function () {
-    if (streamGotDelta) return;
-    updateStreamHint('AI 正在生成下一回…（這個服務沒有回傳即時進度，請稍候）');
-  }, 3000);
+  streamStartedAt = Date.now();
+  stopStreamPreviewTimers();
+  if (streamContext === 'init') {
+    streamElapsedTimer = setInterval(function () {
+      paintInitStreamStatus();
+    }, 1000);
+    paintInitStreamStatus();
+  } else {
+    streamNoProgressTimer = setTimeout(function () {
+      if (streamGotDelta) return;
+      updateStreamHint('AI 正在生成下一回…（這個服務沒有回傳即時進度，請稍候）');
+    }, 3000);
+  }
   paintStreamPreview();
 }
 
@@ -9079,6 +9183,11 @@ function paintStreamPreview() {
     }
   }
 
+  if (streamContext === 'init') {
+    paintInitStreamStatus();
+    return;
+  }
+
   const view = extractStreamView(streamRawContent);
 
   if (narEl) {
@@ -9166,6 +9275,42 @@ function resolveApiTarget(profile) {
 
 /* 把 SSE（伺服器邊算邊送）的內容讀成完整文字
    每到一段就重新計時：只有真的「完全沒收到東西」達到上限才會中止（稽核 DUP-08） */
+function extractDeltaText(val) {
+  if (typeof val === 'string') return val;
+  if (Array.isArray(val)) {
+    return val.map(function (part) {
+      if (!part) return '';
+      if (typeof part === 'string') return part;
+      if (part.type === 'text' || part.type === 'output_text') return part.text || '';
+      return '';
+    }).join('');
+  }
+  return '';
+}
+
+function extractDeltaReasoning(d) {
+  if (!d || typeof d !== 'object') return '';
+  const direct = d.reasoning_content || d.reasoning || d.thinking || d.reasoning_text;
+  if (typeof direct === 'string') return direct;
+  if (direct && typeof direct === 'object' && typeof direct.content === 'string') return direct.content;
+  if (Array.isArray(d.reasoning_details)) {
+    return d.reasoning_details.map(function (p) {
+      if (!p) return '';
+      return p.text || p.content || p.summary || '';
+    }).join('');
+  }
+  if (Array.isArray(d.content)) {
+    return d.content.map(function (part) {
+      if (!part) return '';
+      if (part.type === 'thinking' || part.type === 'reasoning') {
+        return part.thinking || part.text || part.reasoning || '';
+      }
+      return '';
+    }).join('');
+  }
+  return '';
+}
+
 function consumeSSELine(line, acc, onDelta) {
   const s = String(line || '').trim();
   if (!s || s.charAt(0) === ':') return;
@@ -9180,9 +9325,10 @@ function consumeSSELine(line, acc, onDelta) {
   if (json && json.model) acc.model = json.model;
   const ch = json && json.choices && json.choices[0];
   const d = (ch && (ch.delta || ch.message)) || {};
-  if (typeof d.reasoning_content === 'string') acc.reasoning += d.reasoning_content;
-  else if (typeof d.reasoning === 'string') acc.reasoning += d.reasoning;
-  if (typeof d.content === 'string') acc.content += d.content;
+  const rChunk = extractDeltaReasoning(d);
+  const cChunk = extractDeltaText(d.content);
+  if (rChunk) acc.reasoning += rChunk;
+  if (cChunk) acc.content += cChunk;
   if (typeof onDelta === 'function') {
     try { onDelta({ content: acc.content, reasoning: acc.reasoning }); } catch (e) { /* ignore */ }
   }
@@ -9225,6 +9371,67 @@ async function readSSEStream(res, onDelta, touchWatchdog) {
     try { reader.releaseLock(); } catch (e) { /* ignore */ }
   }
   return acc;
+}
+
+/* 給沒在標頭註明 event-stream 的回應使用：一樣分段讀、每收到資料就歸零計時器；
+   若內容其實是串流格式，立刻邊收邊出字，避免被超時誤殺 */
+async function readFlexibleStream(res, onDelta, touchWatchdog) {
+  const reader = res.body.getReader();
+  const decoder = new (typeof TextDecoder === 'function' ? TextDecoder : function () { return { decode: function (v) { return String(v || ''); } }; })();
+  const acc = { streamed: true, content: '', reasoning: '', model: '' };
+  let rawAll = '';
+  let sseBuffer = '';
+  let mode = 'detect'; // 'detect' | 'sse' | 'plain'
+
+  try {
+    while (true) {
+      const step = await reader.read();
+      if (step.done) break;
+      if (typeof touchWatchdog === 'function') touchWatchdog();
+      const chunk = decoder.decode(step.value, { stream: true });
+      if (!chunk) continue;
+      if (mode === 'sse') {
+        sseBuffer += chunk;
+        const lines = sseBuffer.split(/\r?\n/);
+        sseBuffer = lines.pop() || '';
+        for (let i = 0; i < lines.length; i++) consumeSSELine(lines[i], acc, onDelta);
+        continue;
+      }
+      rawAll += chunk;
+      if (mode === 'detect') {
+        const trimmed = rawAll.trimStart();
+        if (!trimmed) continue;
+        if (trimmed.charAt(0) === '{' || trimmed.charAt(0) === '[') {
+          mode = 'plain';
+        } else if (isLikelySSEText(trimmed)) {
+          mode = 'sse';
+          sseBuffer = rawAll;
+          rawAll = '';
+          const lines = sseBuffer.split(/\r?\n/);
+          sseBuffer = lines.pop() || '';
+          for (let i = 0; i < lines.length; i++) consumeSSELine(lines[i], acc, onDelta);
+        }
+      }
+    }
+    const tail = decoder.decode();
+    if (mode === 'sse') {
+      sseBuffer += tail;
+      if (sseBuffer) {
+        const tailLines = sseBuffer.split(/\r?\n/);
+        for (let i = 0; i < tailLines.length; i++) consumeSSELine(tailLines[i], acc, onDelta);
+      }
+      return acc;
+    }
+    rawAll += tail;
+    if (isLikelySSEText(rawAll)) return readSSEText(rawAll, onDelta);
+    try {
+      return JSON.parse(rawAll);
+    } catch (e) {
+      throw new Error('API 回傳格式無法解析（既不是串流也不是一般 JSON）');
+    }
+  } finally {
+    try { reader.releaseLock(); } catch (e) { /* ignore */ }
+  }
 }
 
 /* 跟 AI 服務講話的共用連線層：帶金鑰、計時、把錯誤化成看得懂的訊息
@@ -9324,14 +9531,8 @@ async function apiRequest(path, opts) {
       return await readSSEStream(res, o.onDelta, touchWatchdog);
     }
     if (canReadStream) {
-      // 有些代理會邊送邊回、卻沒有標成 event-stream：先看內容長怎樣再決定
-      const raw = await res.text();
-      if (isLikelySSEText(raw)) return readSSEText(raw, o.onDelta);
-      try {
-        return JSON.parse(raw);
-      } catch (e) {
-        throw new Error('API 回傳格式無法解析（既不是串流也不是一般 JSON）');
-      }
+      // 有些代理會邊送邊回、卻沒有標成 event-stream：分段讀取並持續重置計時器
+      return await readFlexibleStream(res, o.onDelta, touchWatchdog);
     }
     if (typeof res.json === 'function') return await res.json();
     const rawText = await res.text();
@@ -10739,7 +10940,12 @@ async function generateStage2() {
   ini.transitError = '';
   ini.transitActive = !regen;
   ini.transitTarget = 'stage2';
+  const genCtrl = (typeof AbortController === 'function') ? new AbortController() : null;
+  activeGenAbort = genCtrl;
+  lastGenAborted = false;
+  acquireScreenWakeLock();
   render(true);
+  if (!regen) startStreamPreview('init');
 
   const stage2SimPrompt = (script.systemPrompt || '').trim() || '（本模擬器沒有額外 System Prompt；請依玩家第一頁設定判斷類型。）';
   const stage2PlayerSetup = formatInitContext(ini, script, true);
@@ -10754,7 +10960,7 @@ async function generateStage2() {
   ];
 
   try {
-    const res = await callLLM(prompt);
+    const res = await callLLM(prompt, null, regen ? null : onStreamDelta, null, genCtrl ? genCtrl.signal : null);
     if (seq !== (ini.stage2Seq || 0)) return;
     const raw = res.content;
     const cMatch = raw.match(/<contradiction>([\s\S]*?)<\/contradiction>/i);
@@ -10787,12 +10993,21 @@ async function generateStage2() {
     ini.transitActive = false;
   } catch (err) {
     if (seq === (ini.stage2Seq || 0)) {
-      const msg = err.message || String(err);
-      if (regen) ini.stage2Error = msg;
-      else ini.transitError = msg;
+      if (err && err.aborted) {
+        ini.transitError = '';
+        ini.transitActive = false;
+        showToast('已取消生成');
+      } else {
+        const msg = err.message || String(err);
+        if (regen) ini.stage2Error = msg;
+        else ini.transitError = msg;
+      }
     }
   } finally {
+    stopStreamPreviewTimers();
+    if (activeGenAbort === genCtrl) activeGenAbort = null;
     if (seq === (ini.stage2Seq || 0)) ini.stage2Loading = false;
+    releaseScreenWakeLock();
     render(true);
   }
 }
@@ -10811,7 +11026,12 @@ async function generateStage3(adjustNote) {
   ini.transitError = '';
   ini.transitActive = !regen;
   ini.transitTarget = 'stage3';
+  const genCtrl = (typeof AbortController === 'function') ? new AbortController() : null;
+  activeGenAbort = genCtrl;
+  lastGenAborted = false;
+  acquireScreenWakeLock();
   render(true);
+  if (!regen) startStreamPreview('init');
 
   const stage3SimPrompt = (script.systemPrompt || '').trim() || '（本模擬器沒有額外 System Prompt；請依玩家前兩頁設定判斷類型。）';
   const stage3PlayerSetup = formatInitContext(ini, script, true, { lite: true });
@@ -10829,7 +11049,7 @@ async function generateStage3(adjustNote) {
   ];
 
   try {
-    const res = await callLLM(prompt);
+    const res = await callLLM(prompt, null, regen ? null : onStreamDelta, null, genCtrl ? genCtrl.signal : null);
     if (seq !== (ini.stage3Seq || 0)) return;
     const raw = res.content;
     const eMatch = raw.match(/<engine>([\s\S]*?)<\/engine>/i);
@@ -10848,12 +11068,21 @@ async function generateStage3(adjustNote) {
     ini.transitActive = false;
   } catch (err) {
     if (seq === (ini.stage3Seq || 0)) {
-      const msg = err.message || String(err);
-      if (regen) ini.stage3Error = msg;
-      else ini.transitError = msg;
+      if (err && err.aborted) {
+        ini.transitError = '';
+        ini.transitActive = false;
+        showToast('已取消生成');
+      } else {
+        const msg = err.message || String(err);
+        if (regen) ini.stage3Error = msg;
+        else ini.transitError = msg;
+      }
     }
   } finally {
+    stopStreamPreviewTimers();
+    if (activeGenAbort === genCtrl) activeGenAbort = null;
     if (seq === (ini.stage3Seq || 0)) ini.stage3Loading = false;
+    releaseScreenWakeLock();
     render(true);
   }
 }
@@ -11082,7 +11311,7 @@ async function runCastAdapt(script, playerSetupText, opts) {
     const res = await callLLM([
       { role: 'system', content: sysPrompt },
       { role: 'user', content: userPrompt }
-    ]);
+    ], null, (opts && opts.onDelta) || null, null, (opts && opts.signal) || null);
     const parsed = parseCastAdaptXml(res.content);
     if (!parsed) throw new Error('無法解析 <cast_adapt> 區塊');
     const wbParsed = parseWorldbookCheck(res.content, candidateWbIds);
@@ -11133,6 +11362,9 @@ async function runCastAdapt(script, playerSetupText, opts) {
     saveSoon();
     return { ok: true, meta: cast.adaptMeta, wbCheck: wbParsed.map, wbCheckOk: wbParsed.ok };
   } catch (err) {
+    if (err && err.aborted) {
+      return { ok: false, aborted: true, meta: cast.adaptMeta, wbCheck: {}, wbCheckOk: false };
+    }
     // 解析或連線失敗 → 只記錄失敗，不動任何成員設定
     // （以前這裡會把五位成員整組洗回原版並存檔，一次網路打嗝就把劇本設定清掉）
     cast.adaptMeta = {
@@ -11402,7 +11634,12 @@ async function launchFirstTurn(opts) {
     ini.transitActive = true;
     ini.transitTarget = 'adapt';
     ini.transitError = '';
+    const adaptCtrl = (typeof AbortController === 'function') ? new AbortController() : null;
+    activeGenAbort = adaptCtrl;
+    lastGenAborted = false;
+    acquireScreenWakeLock();
     render(true);
+    startStreamPreview('init');
 
     const setupText = formatInitContext(ini, script, false) + (ini.stage3World ? '\n\n【世界觀定調】\n' + ini.stage3World : '');
     const nameFieldPre = (script.p3Fields || []).find((f) => f.id === 'f_name' || (f.label && f.label.indexOf('姓名') >= 0));
@@ -11411,7 +11648,26 @@ async function launchFirstTurn(opts) {
     cast.player.role = '';
     cast.player.age = '';
     cast.player.profile = { appearance: '', personality: '', speech: '', habits: '', background: '' };
-    const adaptRes = await runCastAdapt(script, setupText, { protagIds: protagIds });
+    let adaptRes;
+    try {
+      adaptRes = await runCastAdapt(script, setupText, {
+        protagIds: protagIds,
+        onDelta: onStreamDelta,
+        signal: adaptCtrl ? adaptCtrl.signal : null
+      });
+    } finally {
+      stopStreamPreviewTimers();
+      if (activeGenAbort === adaptCtrl) activeGenAbort = null;
+      releaseScreenWakeLock();
+    }
+    if (adaptRes && adaptRes.aborted) {
+      ini.adaptLoading = false;
+      ini.transitActive = false;
+      ini.transitError = '';
+      showToast('已取消生成');
+      render(true);
+      return false;
+    }
     applyAdaptWbCheckToInit(ini, script, protagIds, adaptRes);
     ini.adaptExpandedChars = {};
 
@@ -11480,8 +11736,8 @@ async function launchFirstTurn(opts) {
   state.isGenerating = true;
   state.unreadTurnRound = 0;
   acquireScreenWakeLock();
-  startStreamPreview();
   render(true);
+  startStreamPreview('init');
 
   // 暫存套用新局設定（buildSystemPrompt / buildDynamicContext 會讀 state）
   state.activeScriptId = script.id;
@@ -11612,7 +11868,7 @@ async function launchFirstTurn(opts) {
     return false;
   } finally {
     activeRunSaveOverride = null;
-    if (streamNoProgressTimer) { clearTimeout(streamNoProgressTimer); streamNoProgressTimer = null; }
+    stopStreamPreviewTimers();
     if (activeGenAbort === genCtrl) activeGenAbort = null;
     state.isGenerating = false;
     releaseScreenWakeLock();
@@ -11966,7 +12222,7 @@ async function sendPlayerAction(tag, text) {
     return false;
   } finally {
     const streamedLive = !!streamHadNarrative;
-    if (streamNoProgressTimer) { clearTimeout(streamNoProgressTimer); streamNoProgressTimer = null; }
+    stopStreamPreviewTimers();
     if (activeGenAbort === genCtrl) activeGenAbort = null;
     state.isGenerating = false;
     releaseScreenWakeLock();
@@ -12138,7 +12394,7 @@ async function rerollFirstTurn() {
     }
   } finally {
     activeRunSaveOverride = null;
-    if (streamNoProgressTimer) { clearTimeout(streamNoProgressTimer); streamNoProgressTimer = null; }
+    stopStreamPreviewTimers();
     if (activeGenAbort === genCtrl) activeGenAbort = null;
     state.isGenerating = false;
     releaseScreenWakeLock();
@@ -13360,6 +13616,7 @@ function handleAction(act, el, e) {
      const t = state.init.transitTarget;
      if (t === 'stage2') generateStage2();
      else if (t === 'stage3') generateStage3(state.init.lastAdjustNote || '');
+     else if (t === 'adapt') launchFirstTurn();
      else if (t === 'turn1') launchFirstTurn({ skipAdapt: true });
      break;
    }
