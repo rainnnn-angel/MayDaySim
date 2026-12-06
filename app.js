@@ -548,6 +548,9 @@ const state = Object.assign({
   // apiEditOpen 管是否展開，apiEditId 管展開的是哪一張。兩者都和「使用中」的 activeApiId 分開。
   apiEditOpen: false,
   apiEditId: '',
+  // null = 還沒手動切換過（沒有任何來源時預設展開，已有來源時預設收合）
+  apiTutorialOpen: null,
+  apiTutorialTab: 'official',
   addingScript: false,
   editingScriptId: '',
   scriptNowTab: 'global',
@@ -6936,6 +6939,100 @@ function renderStyleDetailPage() {
     '</div>';
 }
 
+function isApiTutorialOpen() {
+  if (typeof state.apiTutorialOpen === 'boolean') return state.apiTutorialOpen;
+  return !state.apiProfiles || state.apiProfiles.length === 0;
+}
+
+function renderApiTutorialCard() {
+  const open = isApiTutorialOpen();
+  const tab = state.apiTutorialTab === 'relay' ? 'relay' : 'official';
+  const chip = (t) => '<span class="api-chip">' + t + '</span>';
+  const mono = (t) => '<span class="api-code">' + t + '</span>';
+  return '<div class="card api-guide-card">' +
+      '<button class="api-guide-toggle" type="button" data-act="api-tutorial-toggle" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+        '<span class="row" style="gap:10px;min-width:0">' +
+          '<span class="nav-icon api-guide-icon" style="width:32px;height:32px">' + icon('book') + '</span>' +
+          '<span class="grow" style="text-align:left;min-width:0">' +
+            '<span class="row" style="gap:7px;flex-wrap:wrap">' +
+              '<span class="api-guide-badge">新手教學</span>' +
+              '<span class="card-title">第一次接 API？點這裡照步驟做</span>' +
+            '</span>' +
+            '<span class="hint" style="display:block;margin-top:3px">' + (open ? '點這裡收合教學' : '分成「DeepSeek / OpenAI」與「中轉站」兩種，點開照做就好') + '</span>' +
+          '</span>' +
+        '</span>' +
+        icon(open ? 'chevronUp' : 'chevronDown', 'api-guide-chevron') +
+      '</button>' +
+      (open
+        ? '<div class="api-guide-body">' +
+            '<div class="seg-ctrl" style="grid-template-columns:1fr 1fr">' +
+              '<button class="seg-btn ' + (tab === 'official' ? 'on' : '') + '" type="button" data-act="api-tutorial-tab" data-tab="official">DeepSeek / OpenAI</button>' +
+              '<button class="seg-btn ' + (tab === 'relay' ? 'on' : '') + '" type="button" data-act="api-tutorial-tab" data-tab="relay">中轉站（其他來源）</button>' +
+            '</div>' +
+            (tab === 'official'
+              ? '<div class="api-timeline">' +
+                  '<div class="api-tl-item"><span class="api-tl-num">1</span><div class="api-tl-content">' +
+                    '<div class="api-tl-title">官網註冊並儲值</div>' +
+                    '<div class="api-tl-line">DeepSeek：' + mono('platform.deepseek.com') + '</div>' +
+                    '<div class="api-tl-line">OpenAI：' + mono('platform.openai.com') + '</div>' +
+                    '<div class="api-tl-warn">✕ OpenAI 的 API 額度與 ChatGPT Plus 月費分開計費</div>' +
+                  '</div></div>' +
+                  '<div class="api-tl-item"><span class="api-tl-num">2</span><div class="api-tl-content">' +
+                    '<div class="api-tl-title">建立 API Key</div>' +
+                    '<div class="api-tl-line">進後台 ' + chip('API Keys') + ' 建立金鑰</div>' +
+                    '<div class="api-tl-line">立刻複製 ' + mono('sk-') + ' 開頭的整串字（關掉後常無法再看）</div>' +
+                  '</div></div>' +
+                  '<div class="api-tl-item"><span class="api-tl-num">3</span><div class="api-tl-content">' +
+                    '<div class="api-tl-title">回到本頁貼上 Key</div>' +
+                    '<div class="api-tl-line">按右上角 ' + chip('新增來源') + '，選 ' + chip('DeepSeek') + ' 或 ' + chip('OpenAI') + '</div>' +
+                    '<div class="api-tl-line">Base URL 會自動填好，把金鑰貼進 ' + chip('API Key') + '</div>' +
+                  '</div></div>' +
+                  '<div class="api-tl-item"><span class="api-tl-num">4</span><div class="api-tl-content">' +
+                    '<div class="api-tl-title">選模型並測試</div>' +
+                    '<div class="api-tl-line">按 ' + chip('讀取模型') + ' 選型號</div>' +
+                    '<div class="api-tl-line">按 ' + chip('測試連線') + ' 成功後，點 ' + chip('確認選用並返回主頁') + '</div>' +
+                  '</div></div>' +
+                '</div>'
+              : '<div class="api-timeline">' +
+                  '<div class="api-tl-item"><span class="api-tl-num">1</span><div class="api-tl-content">' +
+                    '<div class="api-tl-title">登入中轉站並確認餘額</div>' +
+                    '<div class="api-tl-line">進 ' + chip('錢包') + ' 或 ' + chip('儲值') + ' 儲值／填兌換碼</div>' +
+                    '<div class="api-tl-line">手機看不到選單：點左上或右上 ' + chip('≡') + ' 打開</div>' +
+                  '</div></div>' +
+                  '<div class="api-tl-item"><span class="api-tl-num">2</span><div class="api-tl-content">' +
+                    '<div class="api-tl-title">建立「令牌」（就是 Key）</div>' +
+                    '<div class="api-tl-line">點選單 ' + chip('令牌') + '（或密鑰 / Token）→ ' + chip('新增令牌') + '</div>' +
+                    '<div class="api-tl-line">過期選 ' + chip('永不過期') + '、額度選 ' + chip('無限額度') + '，名稱隨意</div>' +
+                    '<div class="api-tl-line">有分組照賣家說明選，其餘留空 → 送出</div>' +
+                  '</div></div>' +
+                  '<div class="api-tl-item"><span class="api-tl-num">3</span><div class="api-tl-content">' +
+                    '<div class="api-tl-title">複製金鑰貼回遊戲</div>' +
+                    '<div class="api-tl-line">點剛建好那列的 ' + chip('複製') + '，取得 ' + mono('sk-') + ' 金鑰</div>' +
+                    '<div class="api-tl-line">本頁按 ' + chip('新增來源') + ' → 選 ' + chip('其他') + ' → 貼進 ' + chip('API Key') + '</div>' +
+                    '<div class="api-tl-warn">✕ 別複製「名稱」，也別用個人設定的「系統訪問令牌」</div>' +
+                  '</div></div>' +
+                  '<div class="api-tl-item"><span class="api-tl-num">4</span><div class="api-tl-content">' +
+                    '<div class="api-tl-title">填入 Base URL</div>' +
+                    '<div class="api-tl-line">照中轉站首頁或公告的 API 地址填（如 ' + mono('https://網址/v1') + '）</div>' +
+                    '<div class="api-tl-warn">✕ 結尾別加 ' + mono('/chat/completions') + '，也別把 ' + mono('sk-') + ' 貼這</div>' +
+                  '</div></div>' +
+                  '<div class="api-tl-item"><span class="api-tl-num">5</span><div class="api-tl-content">' +
+                    '<div class="api-tl-title">選模型並測試</div>' +
+                    '<div class="api-tl-line">按 ' + chip('讀取模型') + ' 挑選；讀不到去網站 ' + chip('模型廣場') + ' 抄名稱</div>' +
+                    '<div class="api-tl-line">按 ' + chip('測試連線') + ' 成功後，點 ' + chip('確認選用並返回主頁') + '</div>' +
+                  '</div></div>' +
+                '</div>') +
+            '<div class="api-guide-tips">' +
+              '<div class="api-guide-tips-title">測試失敗快速檢查</div>' +
+              '<div class="api-guide-tip-row"><span class="api-tip-tag">401</span><span>金鑰漏字／前後多空白，或帳號尚未儲值</span></div>' +
+              '<div class="api-guide-tip-row"><span class="api-tip-tag">404</span><span>Base URL 多了 ' + mono('/chat/completions') + ' 或少了 ' + mono('/v1') + '</span></div>' +
+              '<div class="api-guide-tip-row"><span class="api-tip-tag">CORS</span><span>該服務擋瀏覽器直連，換成支援瀏覽器的來源</span></div>' +
+            '</div>' +
+          '</div>'
+        : '') +
+    '</div>';
+}
+
 function renderApiPage() {
   const profile = state.apiEditOpen ? editProfile() : null;
   const idx = profile ? state.apiProfiles.indexOf(profile) : -1;
@@ -6944,6 +7041,7 @@ function renderApiPage() {
       '<h2 class="page-title">API 連線設定</h2>' +
       '<span class="tag">API</span>' +
     '</div>' +
+    renderApiTutorialCard() +
     '<div class="card">' +
       '<div class="row between">' +
         '<div><div class="card-title">API 來源</div><div class="hint">目前沒有預設來源。按「新增來源」再選 OpenAI、DeepSeek 或「其他」；點一下來源可展開編輯，再點一次收起；要換實際使用的來源，按那一張右邊的「使用」</div></div>' +
@@ -10149,10 +10247,10 @@ function buildSystemPrompt(wbGroups) {
     'D. 你的動作或狀態＋一句話\n' +
     '</choices>\n\n' +
     '<now>\n' +
-    '僅列出本回有變動的「此刻」欄位，每行一項，格式為「欄位名: 新值」（已過去的小插曲請換掉或填「無」，不要一直留著）。數值欄位請直接填更新後的數字。\n' +
+    '僅列出本回有變動的「本局全域狀態」欄位，每行一項，格式為「欄位名: 新值」（已過去的小插曲請換掉或填「無」，不要一直留著）。全域數值欄位請直接填更新後的數字；個別角色底下的數值請寫在該角色的 <char_now> 裡。\n' +
     '</now>\n\n' +
     '<char_now name="角色名稱">\n' +
-    '僅針對本回有登場或狀態／認知變動的角色輸出（無變動的角色請省略）。每行一項，可用欄位：與你的關係、在做什麼／接下來要做什麼、內心想法（只留此刻還在意的事，過了就換掉）、知道／不知道、藏著的事。\n' +
+    '僅針對本回有登場或狀態／認知／數值變動的角色輸出（無變動的角色請省略）。每行一項，格式為「欄位名: 新值」；可用欄位包含該角色在【各角色狀態與認知】中列出的所有數值／自訂欄位（如好感度、信任度、熟悉度、心動值、占有慾、警戒度等；若標示為「未設定」請依開局設定與目前劇情直接推算合理數字，有變動時填更新後的數字），以及：與你的關係、在做什麼／接下來要做什麼、內心想法（只留此刻還在意的事，過了就換掉）、知道／不知道、藏著的事。\n' +
     '・若劇情自然出現「有完整姓名、後續會有戲份」的重要新配角（例如女主角閨蜜／摯友、情敵／男二、前任、關鍵家人等），才為他輸出 <char_now name="新角色名">（填寫：身分、與你的關係、在做什麼／接下來要做什麼），系統會自動收進「其他 NPC」名單；一般路人、店員、司機、助理、工作人員或「陳老闆」這類功能性／一次性角色請勿輸出。\n' +
     '・已在角色名單裡的人，name 請照名單寫法，不要換稱呼。\n' +
     '</char_now>\n\n' +
@@ -10693,36 +10791,64 @@ function parseAIResponse(rawText) {
   }
 
   // 4. <now>
+  const matchStatField = function (list, rawKey) {
+    const k1 = String(rawKey || '').trim();
+    if (!k1) return null;
+    const exact = list.find(function (f) { return String(f.key || '').trim() === k1; });
+    if (exact) return exact;
+    const norm1 = k1.replace(/[（(][^）)]*[）)]\s*$/, '').replace(/\s+/g, '');
+    if (!norm1) return null;
+    return list.find(function (f) {
+      return String(f.key || '').trim().replace(/\s+/g, '') === norm1;
+    }) || null;
+  };
+  const parseFieldVal = function (fieldDef, rawVal) {
+    if (fieldDef.type === 'number') {
+      const numMatch = rawVal.match(/-?\d+(?:\.\d+)?/);
+      if (!numMatch) return { ok: false };
+      let num = Number(numMatch[0]);
+      if (!fieldDef.noEnd) {
+        if (fieldDef.startVal !== '' && fieldDef.startVal != null && !isNaN(Number(fieldDef.startVal))) {
+          num = Math.max(Number(fieldDef.startVal), num);
+        }
+        if (fieldDef.endVal !== '' && fieldDef.endVal != null && !isNaN(Number(fieldDef.endVal))) {
+          num = Math.min(Number(fieldDef.endVal), num);
+        }
+      }
+      return { ok: true, value: num };
+    }
+    return { ok: true, value: rawVal };
+  };
   const nowMatch = text.match(/<now>([\s\S]*?)<\/now>/i);
   if (nowMatch) {
     const script = ensureScriptSchema(getScript(state.activeScriptId));
     const fields = getGlobalNowFields(script);
+    const nonPlayerChars = getScriptCharacters(script, false).filter(function (c) { return !c.isPlayer; });
+    const romanceChars = nonPlayerChars.filter(function (c) { return c.romanceable; });
+    const fallbackChar = romanceChars.length === 1 ? romanceChars[0] : (nonPlayerChars.length === 1 ? nonPlayerChars[0] : null);
+    const fallbackFields = fallbackChar ? getNpcCustomFields(script, fallbackChar) : [];
     nowMatch[1].split(/\r?\n/).forEach(function (line) {
       const clean = line.trim().replace(/^[・•\-\*]\s*/, '');
       const m = clean.match(/^([^:：]{1,30})[:：]\s*(.+)$/);
       if (!m) return;
       const key = m[1].trim();
       const rawVal = m[2].trim();
-      const fieldDef = fields.find(function (f) { return String(f.key || '').trim() === key; });
-      if (!fieldDef) return;
-      if (fieldDef.type === 'number') {
-        const numMatch = rawVal.match(/-?\d+(?:\.\d+)?/);
-        if (numMatch) {
-          let num = Number(numMatch[0]);
-          if (!fieldDef.noEnd) {
-            if (fieldDef.startVal !== '' && fieldDef.startVal != null) {
-              const min = Number(fieldDef.startVal);
-              if (!isNaN(min)) num = Math.max(min, num);
-            }
-            if (fieldDef.endVal !== '' && fieldDef.endVal != null) {
-              const max = Number(fieldDef.endVal);
-              if (!isNaN(max)) num = Math.min(max, num);
-            }
+      const fieldDef = matchStatField(fields, key);
+      if (fieldDef) {
+        const parsedVal = parseFieldVal(fieldDef, rawVal);
+        if (parsedVal.ok) out.nowUpdates[String(fieldDef.key || '').trim()] = parsedVal.value;
+        return;
+      }
+      // 防呆備援：若 AI 誤將單一攻略對象的個人數值寫進 <now>，自動歸回該角色
+      if (fallbackChar && fallbackFields.length) {
+        const cf = matchStatField(fallbackFields, key);
+        if (cf) {
+          const parsedVal = parseFieldVal(cf, rawVal);
+          if (parsedVal.ok) {
+            if (!out.charNowUpdates[fallbackChar.id]) out.charNowUpdates[fallbackChar.id] = {};
+            out.charNowUpdates[fallbackChar.id][String(cf.key || '').trim()] = parsedVal.value;
           }
-          out.nowUpdates[key] = num;
         }
-      } else {
-        out.nowUpdates[key] = rawVal;
       }
     });
   }
@@ -10807,21 +10933,10 @@ function parseAIResponse(rawText) {
       if (!m) return;
       const label = m[1].trim();
       const val = m[2].trim();
-      const cf = customFields.find(function (x) { return x.key.trim() === label; });
+      const cf = matchStatField(customFields, label);
       if (cf) {
-        if (cf.type === 'number') {
-          const numMatch = val.match(/-?\d+(?:\.\d+)?/);
-          if (numMatch) {
-            let num = Number(numMatch[0]);
-            if (!cf.noEnd) {
-              if (cf.startVal !== '' && cf.startVal != null && !isNaN(Number(cf.startVal))) num = Math.max(Number(cf.startVal), num);
-              if (cf.endVal !== '' && cf.endVal != null && !isNaN(Number(cf.endVal))) num = Math.min(Number(cf.endVal), num);
-            }
-            updates[cf.key.trim()] = num;
-          }
-        } else {
-          updates[cf.key.trim()] = val;
-        }
+        const parsedVal = parseFieldVal(cf, val);
+        if (parsedVal.ok) updates[String(cf.key || '').trim()] = parsedVal.value;
         return;
       }
       const nf = allowedNowFields.find(function (x) { return x.label === label || x.label.indexOf(label) >= 0; });
@@ -11876,7 +11991,7 @@ async function launchFirstTurn(opts) {
           '1. 直接開始「第 1 回」，依玩家設定的關係位置與世界觀定調自然切入場景，不要輸出角色確認表。\n' +
           '2. 務必完整填寫 <meta>（合理時間與地點；time 固定用「M月D日 星期X HH:MM」24小時制，如 9月13日 星期三 02:12，不寫年份）與 <now>（填寫所有本局全域狀態欄位，如世界動態、目前局勢／還懸著的事）。\n' +
           '3. 務必輸出 <char_now name="...">：\n' +
-          '   - 為本劇本角色（名單：' + (enabledNames || '無') + '）中本回有出場者，填寫：與你的關係、在做什麼／接下來要做什麼、內心想法、知道／不知道、藏著的事。關係是陌生人或初識時，好感與在意一律從零開始；若設定本來就是交往中、前任、曖昧中或雙向暗戀，就照設定給起點，不要多加一層設定沒寫的親密。\n' +
+          '   - 為本劇本的攻略對象與本回有出場角色（名單：' + (enabledNames || '無') + '），填寫：與你的關係、在做什麼／接下來要做什麼、內心想法、知道／不知道、藏著的事，並務必為該角色在【各角色狀態與認知】裡所有標示為「未設定」的數值欄位（如好感度、信任度、熟悉度、心動值、占有慾、警戒度等）依開局關係推算並填入合理初始數字。關係是陌生人或初識時，好感與在意一律從零開始；若設定本來就是交往中、前任、曖昧中或雙向暗戀，就照設定給起點，不要多加一層設定沒寫的親密。\n' +
           '   - 若第 1 回有自然登場且後續會有戲份的重要新配角（如閨蜜／摯友、情敵／男二等），才可為他輸出 <char_now name="新角色名">（填寫：身分、與你的關係、在做什麼／接下來要做什麼），系統會自動收進「其他 NPC」；路人、店員、司機、助理或「陳老闆」這類功能性角色請勿輸出。\n' +
           '   - 可為 <char_now name="你"> 填寫「目前處境／在忙的事」（僅限劇情內處境，不要寫入雷區或期待）。'
       }
@@ -12401,7 +12516,7 @@ async function rerollFirstTurn() {
       '1. 直接開始「第 1 回」，依玩家設定的關係位置與世界觀定調自然切入場景，不要輸出角色確認表。\n' +
       '2. 務必完整填寫 <meta>（合理時間與地點；time 固定用「M月D日 星期X HH:MM」24小時制，如 9月13日 星期三 02:12，不寫年份）與 <now>（填寫所有本局全域狀態欄位，如世界動態、目前局勢／還懸著的事）。\n' +
       '3. 務必輸出 <char_now name="...">：\n' +
-      '   - 為本劇本角色（名單：' + (enabledNames || '無') + '）中本回有出場者，填寫：與你的關係、在做什麼／接下來要做什麼、內心想法、知道／不知道、藏著的事。關係是陌生人或初識時，好感與在意一律從零開始；若設定本來就是交往中、前任、曖昧中或雙向暗戀，就照設定給起點，不要多加一層設定沒寫的親密。\n' +
+      '   - 為本劇本的攻略對象與本回有出場角色（名單：' + (enabledNames || '無') + '），填寫：與你的關係、在做什麼／接下來要做什麼、內心想法、知道／不知道、藏著的事，並務必為該角色在【各角色狀態與認知】裡所有標示為「未設定」的數值欄位（如好感度、信任度、熟悉度、心動值、占有慾、警戒度等）依開局關係推算並填入合理初始數字。關係是陌生人或初識時，好感與在意一律從零開始；若設定本來就是交往中、前任、曖昧中或雙向暗戀，就照設定給起點，不要多加一層設定沒寫的親密。\n' +
       '   - 若第 1 回有自然登場且後續會有戲份的重要新配角（如閨蜜／摯友、情敵／男二等），才可為他輸出 <char_now name="新角色名">（填寫：身分、與你的關係、在做什麼／接下來要做什麼），系統會自動收進「其他 NPC」；路人、店員、司機、助理或「陳老闆」這類功能性角色請勿輸出。\n' +
       '   - 可為 <char_now name="你"> 填寫「目前處境／在忙的事」（僅限劇情內處境，不要寫入雷區或期待）。' +
       (aiNoteInstruction ? '\n\n' + aiNoteInstruction : '');
@@ -13806,6 +13921,16 @@ case 'init-step':
       break;
 
     /* ---------- API ---------- */
+    case 'api-tutorial-toggle':
+      state.apiTutorialOpen = !isApiTutorialOpen();
+      render();
+      break;
+
+    case 'api-tutorial-tab':
+      state.apiTutorialTab = d.tab === 'relay' ? 'relay' : 'official';
+      render();
+      break;
+
     case 'api-pick-toggle':
       // 本局選單的快速切換：只開關清單，不動「使用中」的來源
       if (!state.sidebarOpen) break;
