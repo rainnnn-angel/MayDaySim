@@ -13336,11 +13336,11 @@ function handleAction(act, el, e) {
      const nextStage = Number(d.stage) || 1;
      const ini = state.init;
      if (nextStage === 2 && !(ini.stage2Questions && ini.stage2Questions.length)) {
-       showToast('請先完成第一階段設定並點擊下方按鈕進入第二階段');
+       if (!ini.stage2Loading) generateStage2();
        break;
      }
      if (nextStage === 3 && !(ini.stage3World && String(ini.stage3World).trim())) {
-       showToast('請先完成第二階段並生成「這個世界」');
+       if (!ini.stage3Loading) generateStage3();
        break;
      }
      if (nextStage === 4 && !ini.adaptDone) {
