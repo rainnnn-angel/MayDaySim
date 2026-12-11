@@ -39,6 +39,7 @@ const ASSETS = Object.assign({ avatars: 'assets/', social: 'assets/social/' }, A
 
 const BUILTIN_ASHIN_BOOK = __copyData(AIRP.BUILTIN_ASHIN_BOOK);
 const BUILTIN_MAYDAY_BOOK = __copyData(AIRP.BUILTIN_MAYDAY_BOOK);
+const BUILTIN_MAYDAY_BOND_BOOK = __copyData(AIRP.BUILTIN_MAYDAY_BOND_BOOK);
 const BUILTIN_ROMANCE_BOOK = __copyData(AIRP.BUILTIN_ROMANCE_BOOK);
 const BUILTIN_MONSTER_BOOK = __copyData(AIRP.BUILTIN_MONSTER_BOOK);
 const BUILTIN_MONSTER_ROMANCE_BOOK = __copyData(AIRP.BUILTIN_MONSTER_ROMANCE_BOOK);
@@ -679,7 +680,7 @@ const aiNoteState = readAiNoteState();
 function compactBuiltinWorldbooks() {
   try {
     var builtinIds = {
-      wb_ashin_char: 1, wb_mayday_world: 1, wb_ashin_romance: 1,
+      wb_ashin_char: 1, wb_mayday_world: 1, wb_mayday_bond: 1, wb_ashin_romance: 1,
       wb_monster_char: 1, wb_monster_romance: 1,
       wb_narrative_craft: 1, wb_language_standard: 1, wb_mayday_material: 1
     };
@@ -2665,6 +2666,7 @@ function applyRunSnapshot(snap, targetScriptId) {
   state.sidebarOpen = false;
   state.unreadTurnRound = 0;
   state.view = 'game';
+  gameVisibleCount = GAME_TURN_INITIAL;
   gameScrollMemory = -1;
   pendingGameScrollRestore = true;
   saveSoon();
@@ -3120,8 +3122,27 @@ function findChar(id) {
   return getMergedChar(getActiveScriptObj(), id) || getBaseChar(id);
 }
 function inferMemberIdFromTitle(title) {
-  const s = String(title || '');
-  const m = MAYDAY_MEMBERS.find(function (x) { return s.indexOf(x.shortName) >= 0 || s.indexOf(x.name) >= 0; });
+  const s = String(title || '').trim();
+  if (!s) return '';
+  const sl = s.toLowerCase();
+  const m = MAYDAY_MEMBERS.find(function (x) {
+    if (x.id && sl === x.id.toLowerCase()) return true;
+    if (x.shortName && s.indexOf(x.shortName) >= 0) return true;
+    if (x.fullName) {
+      if (s.indexOf(x.fullName) >= 0) return true;
+      const realName = x.fullName.replace(/[（(][^）)]*[）)]/g, '').trim();
+      if (realName && s.indexOf(realName) >= 0) return true;
+    }
+    if (Array.isArray(x.nicknames)) {
+      return x.nicknames.some(function (n) {
+        if (!n) return false;
+        return /^[a-z0-9_]+$/i.test(n)
+          ? new RegExp('(?:^|[^a-z0-9_])' + n.toLowerCase() + '(?:$|[^a-z0-9_])').test(sl)
+          : s.indexOf(n) >= 0;
+      });
+    }
+    return false;
+  });
   return m ? m.id : '';
 }
 function getTurnPovs(turn) {
@@ -3460,9 +3481,84 @@ function renderModalHost() {
 }
 
 /* ---------- 主線閱讀位置：離開再回來時，停在上次看到的地方 ---------- */
+const GAME_TURN_INITIAL = 10;
+const GAME_TURN_STEP = 10;
+let gameVisibleCount = GAME_TURN_INITIAL;
+let gameLoadingOlder = false;
+let isRestoringGameScroll = false;
 let gameScrollMemory = -1;
 let pendingGameScrollRestore = false;
 let lastMainScrollTop = 0;
+
+function getVisibleTurnStartIndex() {
+  const total = Array.isArray(state.turns) ? state.turns.length : 0;
+  if (total <= gameVisibleCount) return 0;
+  return Math.max(0, total - gameVisibleCount);
+}
+
+function renderOlderTurnsSentinel(remainingCount) {
+  if (!remainingCount || remainingCount <= 0) return '';
+  return '<button type="button" class="older-turns-sentinel" id="older-turns-sentinel" data-act="load-older-turns">' +
+    '往上捲動自動載入更早的回合（還有 ' + remainingCount + ' 回）' +
+  '</button>';
+}
+
+function loadOlderTurns() {
+  if (state.view !== 'game' || gameLoadingOlder) return;
+  const oldStart = getVisibleTurnStartIndex();
+  if (oldStart <= 0) return;
+  const main = document.getElementById('main');
+  const sc = getGameScroller();
+  if (!main || !sc) return;
+
+  gameLoadingOlder = true;
+  const newStart = Math.max(0, oldStart - GAME_TURN_STEP);
+  gameVisibleCount = state.turns.length - newStart;
+
+  const prevScrollHeight = sc.scrollHeight;
+  const prevScrollTop = sc.scrollTop;
+
+  const temp = document.createElement('div');
+  temp.innerHTML = state.turns
+    .slice(newStart, oldStart)
+    .map((turn, offset) => renderTurn(turn, newStart + offset))
+    .join('');
+
+  const newTurns = Array.from(temp.querySelectorAll('.turn'));
+  const newPapers = Array.from(temp.querySelectorAll('.chat-card, .post-card'));
+
+  const sentinel = document.getElementById('older-turns-sentinel');
+  const frag = document.createDocumentFragment();
+  while (temp.firstChild) frag.appendChild(temp.firstChild);
+
+  if (sentinel && sentinel.parentNode === main) {
+    if (newStart > 0) {
+      sentinel.textContent = '往上捲動自動載入更早的回合（還有 ' + newStart + ' 回）';
+      main.insertBefore(frag, sentinel.nextSibling);
+    } else {
+      main.insertBefore(frag, sentinel);
+      sentinel.remove();
+    }
+  } else {
+    main.insertBefore(frag, main.firstChild);
+  }
+
+  if (state.lightTheme) {
+    syncAutumnGameFramesForNodes(newTurns, newPapers);
+  }
+
+  const delta = sc.scrollHeight - prevScrollHeight;
+  if (delta > 0) {
+    sc.scrollTop = prevScrollTop + delta;
+    gameScrollMemory = sc.scrollTop;
+    lastMainScrollTop = sc.scrollTop;
+  }
+  syncScrollBottomBtn();
+
+  setTimeout(function () {
+    gameLoadingOlder = false;
+  }, 120);
+}
 
 /* 這個版面有時候是中間的 main 在捲，有時候是整份文件在捲；兩種都要判斷 */
 function getGameScroller() {
@@ -3476,20 +3572,36 @@ function scrollGameToBottom() {
   if (!sc) return;
   sc.scrollTop = Math.max(0, sc.scrollHeight - sc.clientHeight);
   lastMainScrollTop = sc.scrollTop;
+  syncScrollBottomBtn();
+}
+
+function syncScrollBottomBtn() {
+  const btn = document.getElementById('scroll-bottom-btn');
+  if (!btn) return;
+  const sc = getGameScroller();
+  if (!sc) {
+    btn.classList.remove('is-visible');
+    return;
+  }
+  const distFromBottom = sc.scrollHeight - sc.clientHeight - sc.scrollTop;
+  btn.classList.toggle('is-visible', distFromBottom > 140);
 }
 
 /* 依固定在底部的行動列實際高度補齊主線底部留白，避免遮住正文或生成思考框 */
 function syncFooterPadding() {
   const m = document.getElementById('main');
-  if (!m) return;
-  if (state.view === 'game') {
-    const f = document.querySelector('.footer');
-    if (f) {
+  const f = document.querySelector('.footer');
+  const btn = document.getElementById('scroll-bottom-btn');
+  if (m) {
+    if (state.view === 'game' && f) {
       m.style.paddingBottom = (f.offsetHeight + 24) + 'px';
-      return;
+    } else {
+      m.style.paddingBottom = '';
     }
   }
-  m.style.paddingBottom = '';
+  if (btn && f) {
+    btn.style.bottom = (f.offsetHeight + 12) + 'px';
+  }
 }
 window.addEventListener('resize', function () {
   if (state.view === 'game') syncFooterPadding();
@@ -3497,18 +3609,883 @@ window.addEventListener('resize', function () {
 
 /* 記住主線捲動位置 */
 window.addEventListener('scroll', function (e) {
-  if (state.view !== 'game' || state.isGenerating) return;
+  if (state.view !== 'game') return;
   const t = e.target;
   const isPage = (t === window) || (t === document) || (t === document.documentElement) || (t === document.body);
   const isMain = !!(t && t.id === 'main');
   if (!isPage && !isMain) return;
   const sc = getGameScroller();
   if (!sc) return;
+  syncScrollBottomBtn();
+  if (state.isGenerating) return;
   gameScrollMemory = sc.scrollTop;
   lastMainScrollTop = sc.scrollTop;
+  if (!pendingGameScrollRestore && !isRestoringGameScroll && sc.scrollTop <= 360 && getVisibleTurnStartIndex() > 0) {
+    loadOlderTurns();
+  }
 }, true);
 
+/* ============================================================
+   淺色美化主題（秋季暖金玻璃／羊皮紙）專用裝飾與渲染工具
+   ============================================================ */
+let autumnFontsReady = false;
+let autumnFontsLocal = false;
+let cleanupAutumnHome = null;
+let cleanupAutumnGameFrames = null;
+let autumnFrameUid = 0;
+let autumnGameRo = null;
+
+const AG_LEAF_SVG = '<svg class="ag-leaf" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.5 4.5c-5.8.2-10.2 2.9-12.3 7.6-.6 1.4-.9 2.9-.9 4.4l-2.3 2.3a.75.75 0 1 0 1.06 1.06l2.3-2.3c1.5 0 3-.3 4.4-.9 4.7-2.1 7.4-6.5 7.6-12.3a.5.5 0 0 0-.5-.5zM8.6 15.4c.5-2.6 2.5-5.6 6.2-7.5-2.8 2.2-4.6 4.7-5.4 7.3-.3.1-.5.1-.8.2z"/></svg>';
+
+const AG_SIDE_THREAD_SVG = '<svg class="ag-side-thread" viewBox="0 0 40 232" fill="none" aria-hidden="true">' +
+  '<defs>' +
+    '<linearGradient id="ag-vine-stem" x1="0%" y1="0%" x2="0%" y2="100%">' +
+      '<stop offset="0%" stop-color="#f0d39d" stop-opacity="0.78"/>' +
+      '<stop offset="50%" stop-color="#d8b680" stop-opacity="0.62"/>' +
+      '<stop offset="100%" stop-color="#ebd09e" stop-opacity="0.52"/>' +
+    '</linearGradient>' +
+    '<linearGradient id="ag-vine-leaf" x1="0%" y1="0%" x2="100%" y2="100%">' +
+      '<stop offset="0%" stop-color="#f6dca9"/>' +
+      '<stop offset="58%" stop-color="#dcb57e"/>' +
+      '<stop offset="100%" stop-color="#b48a58"/>' +
+    '</linearGradient>' +
+    '<radialGradient id="ag-orb-glow" cx="50%" cy="50%" r="50%">' +
+      '<stop offset="0%" stop-color="#fff6de" stop-opacity="0.88"/>' +
+      '<stop offset="22%" stop-color="#f5c97a" stop-opacity="0.48"/>' +
+      '<stop offset="52%" stop-color="#e39c4c" stop-opacity="0.20"/>' +
+      '<stop offset="80%" stop-color="#d4843a" stop-opacity="0.06"/>' +
+      '<stop offset="100%" stop-color="#c9742c" stop-opacity="0"/>' +
+    '</radialGradient>' +
+  '</defs>' +
+  '<path d="M 25 22 C 17 31, 11.5 40, 13 50 C 15.5 68, 30 88, 27 114 C 24 140, 9 156, 11.5 176 C 13.5 189, 17.5 198, 19.5 208" stroke="url(#ag-vine-stem)" stroke-width="0.85" stroke-linecap="round"/>' +
+  '<g>' +
+    '<path d="M 24.8 22.2 C 23.2 15.2, 26 9.8, 31 6.8 C 32.4 13.4, 29.8 19.2, 24.8 22.2 Z" fill="url(#ag-vine-leaf)"/>' +
+    '<path d="M 25.4 21.2 C 27.2 16.8, 28.8 12.8, 30.2 8.8" stroke="#5c4328" stroke-width="0.58" stroke-linecap="round" opacity="0.68"/>' +
+    '<path d="M 24.2 21.6 C 19.6 18.4, 17.6 13.8, 18.6 9.2 C 22.8 11.8, 25.2 16.4, 24.2 21.6 Z" fill="url(#ag-vine-leaf)" opacity="0.94"/>' +
+    '<path d="M 23.6 20.6 C 21.8 17.2, 20.4 14, 19.4 11" stroke="#5c4328" stroke-width="0.52" stroke-linecap="round" opacity="0.62"/>' +
+    '<path d="M 25.4 22.6 C 29.4 19, 33.8 17.2, 37.2 16.2 C 35 21.4, 30.6 24.4, 25.4 22.6 Z" fill="url(#ag-vine-leaf)" opacity="0.90"/>' +
+    '<path d="M 26.4 22.2 C 29.8 20.2, 32.8 18.8, 35.4 17.4" stroke="#5c4328" stroke-width="0.52" stroke-linecap="round" opacity="0.62"/>' +
+  '</g>' +
+  '<g><circle cx="13" cy="50" r="15.5" fill="url(#ag-orb-glow)"/><circle cx="13" cy="50" r="2.2" fill="#fff7e2"/></g>' +
+  '<g><circle cx="27" cy="114" r="15.5" fill="url(#ag-orb-glow)"/><circle cx="27" cy="114" r="2.2" fill="#fff7e2"/></g>' +
+  '<g><circle cx="11.5" cy="176" r="14.5" fill="url(#ag-orb-glow)"/><circle cx="11.5" cy="176" r="2" fill="#fff7e2"/></g>' +
+  '<g>' +
+    '<path d="M 16.4 195.8 C 17.4 190.4, 20.6 186.6, 24 184.6 C 23.8 190, 21 194.4, 16.4 195.8 Z" fill="url(#ag-vine-leaf)" opacity="0.90"/>' +
+    '<path d="M 17.2 194.8 C 19.2 191.6, 21 188.8, 22.8 186.4" stroke="#5c4328" stroke-width="0.5" stroke-linecap="round" opacity="0.62"/>' +
+  '</g>' +
+  '<circle cx="19.8" cy="213.5" r="0.95" fill="#f2d4a2" opacity="0.78"/>' +
+  '<circle cx="20" cy="217.5" r="0.65" fill="#f2d4a2" opacity="0.55"/>' +
+  '<circle cx="20" cy="224.5" r="8" fill="url(#ag-orb-glow)" opacity="0.55"/>' +
+  '<path d="M 20 220 Q 20 224.5 24 224.5 Q 20 224.5 20 229 Q 20 224.5 16 224.5 Q 20 224.5 20 220 Z" fill="#f6dca8"/>' +
+'</svg>';
+
+const AG_CHAT_GROUP_IC = '<svg class="ag-chat-head-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+const AG_CHAT_DM_IC = '<svg class="ag-chat-head-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/></svg>';
+const AG_CHAT_TWIG_L = '<svg class="ag-chat-head-twig-l" viewBox="0 0 28 18" fill="none" aria-hidden="true"><path d="M 2 14 C 9 11, 16 8, 25 4" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/><path d="M 11 10 C 8 6, 10 3, 14 2 C 15 6, 13 9, 11 10 Z" fill="currentColor" opacity="0.65"/><path d="M 17 7 C 19 10, 22 12, 26 11 C 23 8, 20 7, 17 7 Z" fill="currentColor" opacity="0.55"/></svg>';
+const AG_CHAT_TWIG_R = '<svg class="ag-chat-head-twig-r" viewBox="0 0 96 20" fill="none" aria-hidden="true"><path d="M 4 15 C 24 7, 46 6, 68 11 C 78 13, 86 11, 92 7" stroke="currentColor" stroke-width="0.85" stroke-linecap="round"/><path d="M 32 8 C 36 4, 41 3, 45 5 C 41 8, 36 9, 32 8 Z" fill="currentColor" opacity="0.62"/><path d="M 48 8 C 52 12, 57 14, 62 13 C 58 9, 53 7, 48 8 Z" fill="currentColor" opacity="0.58"/><path d="M 66 10 C 70 6, 75 5, 79 6 C 75 9, 71 11, 66 10 Z" fill="currentColor" opacity="0.52"/></svg>';
+const AG_STATIONERY_DECO =
+  '<div class="ag-chat-paper-bg" aria-hidden="true"></div>' +
+  '<div class="ag-stationery-deco" aria-hidden="true">' +
+    '<svg class="ag-parchment-leaf ag-parchment-leaf--bl" viewBox="0 0 92 92" fill="none">' +
+      '<path d="M 22 70 C 13 59, 10 47, 15 36 C 21 44, 27 49, 32 51 C 29 41, 31 29, 40 21 C 43 32, 44 40, 43 46 C 51 40, 62 39, 72 44 C 62 51, 53 55, 46 56 C 53 62, 57 69, 57 78 C 47 74, 38 71, 31 68 Z" fill="#c9ad82" fill-opacity="0.55"/>' +
+      '<path d="M 10 84 C 19 72, 29 60, 44 48 M 32 57 L 19 42 M 36 52 L 39 29 M 40 53 L 62 46 M 37 60 L 52 72" stroke="#5a452d" stroke-width="0.7" stroke-opacity="0.45" stroke-linecap="round"/>' +
+    '</svg>' +
+    '<svg class="ag-parchment-leaf ag-parchment-leaf--br" viewBox="0 0 104 94" fill="none">' +
+      '<path d="M 79 74 C 87 62, 90 49, 85 38 C 78 47, 72 52, 66 54 C 69 43, 66 30, 57 20 C 54 32, 53 41, 54 47 C 45 41, 33 40, 22 45 C 33 52, 42 56, 49 57 C 42 63, 38 71, 39 80 C 49 75, 58 72, 67 69 Z" fill="#cfb488" fill-opacity="0.58"/>' +
+      '<path d="M 92 86 C 80 74, 65 62, 46 49 M 65 59 L 81 44 M 60 54 L 58 28 M 56 55 L 31 47 M 58 62 L 43 75" stroke="#5a452d" stroke-width="0.7" stroke-opacity="0.45" stroke-linecap="round"/>' +
+    '</svg>' +
+  '</div>' +
+  '<div class="ag-chat-paper-svg-slot" aria-hidden="true"></div>';
+
+function buildSidebarCornerSvg(pos) {
+  const id = 'sb-corner-' + pos;
+  return '<svg class="preview-sidebar-corner is-' + pos + '" viewBox="0 0 68 46" fill="none" aria-hidden="true">' +
+    '<defs>' +
+      '<radialGradient id="' + id + '-outer" cx="6" cy="6" r="56" gradientUnits="userSpaceOnUse">' +
+        '<stop offset="0%" stop-color="#ebd0a2" stop-opacity="0.74"/>' +
+        '<stop offset="52%" stop-color="#dec194" stop-opacity="0.46"/>' +
+        '<stop offset="100%" stop-color="#c6a980" stop-opacity="0"/>' +
+      '</radialGradient>' +
+      '<radialGradient id="' + id + '-inner" cx="6" cy="6" r="50" gradientUnits="userSpaceOnUse">' +
+        '<stop offset="0%" stop-color="#dec194" stop-opacity="0.42"/>' +
+        '<stop offset="50%" stop-color="#cfb082" stop-opacity="0.22"/>' +
+        '<stop offset="100%" stop-color="#bda078" stop-opacity="0"/>' +
+      '</radialGradient>' +
+    '</defs>' +
+    '<path d="M 2.2 43 Q 1.0 27 1.5 13 A 11.5 11.5 0 0 0 13 1.5 Q 38 0.7 65 2.5" stroke="url(#' + id + '-outer)" stroke-width="0.95" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path d="M 5.4 39 Q 4.2 26 4.7 15.85 A 14.7 14.7 0 0 0 15.85 4.7 Q 37 3.9 59 5.6" stroke="url(#' + id + '-inner)" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path d="M 4.4 1.3 Q 4.4 4.4 7.5 4.4 Q 4.4 4.4 4.4 7.5 Q 4.4 4.4 1.3 4.4 Q 4.4 4.4 4.4 1.3 Z" fill="#f2d4a2" opacity="0.84"/>' +
+  '</svg>';
+}
+
+const SIDEBAR_SESSION_FRAME =
+  '<div class="preview-sidebar-frame" aria-hidden="true">' +
+    buildSidebarCornerSvg('tl') +
+    buildSidebarCornerSvg('tr') +
+    buildSidebarCornerSvg('br') +
+    buildSidebarCornerSvg('bl') +
+  '</div>';
+
+function sidebarSectionHeading(label, subtitle) {
+  return '<div class="sidebar-section-label">' + label + '<em lang="en">' + subtitle + '</em></div>' +
+    '<svg class="preview-sidebar-branch" viewBox="0 0 340 18" preserveAspectRatio="xMidYMid meet" fill="none" aria-hidden="true">' +
+      '<path d="M2 13C58 7.5 118 8.8 186 11.2C244 13.2 292 10.2 338 8.8" stroke="currentColor" stroke-width="0.72" stroke-linecap="round" opacity="0.68"/>' +
+      '<path d="M240 11.5C245.5 6.2 253.2 3.8 261.2 4.4C255.6 9.8 247.8 12.4 240 11.5Z" fill="currentColor" opacity="0.68"/>' +
+      '<path d="M241.8 11C247.2 8.4 252.6 6.6 258.2 5.3" stroke="#34261b" stroke-width="0.55" stroke-linecap="round" opacity="0.34"/>' +
+    '</svg>';
+}
+
+function renderBookletStoryButton() {
+  if (!state.activeScriptId) return '';
+  return '<button type="button" class="btn settings-header-story' + (state.unreadTurnRound ? ' is-turn-ready' : '') + '" data-act="view-game">' +
+    icon('play') + '<span>主線</span>' +
+    (state.unreadTurnRound ? '<span class="turn-ready-badge">新回合</span>' : '') +
+  '</button>';
+}
+
+function renderBookletTitle(title, subtitle, withLeaf) {
+  const titleLength = Math.max(1, Array.from(title.replace(/&(?:#\d+|#x[\da-f]+|[a-z]+);/gi, '字')).length);
+  return '<h2 class="page-title" style="--page-title-length:' + titleLength + '">' + title + '<em class="settings-booklet-detail" lang="en">' + subtitle + '</em>' +
+    '<svg class="settings-title-curves settings-booklet-detail" viewBox="0 0 250 15" preserveAspectRatio="none" aria-hidden="true">' +
+      (withLeaf
+        ? '<path d="M3 13C27 3 49 2 76 8M177 11C197 13 209 11 221 6C231 2 241 2 247 3" fill="none" stroke="currentColor" stroke-width=".63" opacity=".77"/>' +
+          '<path d="M207 10C209 6 214 4 220 4C216 8 212 10 207 10Z" fill="currentColor" opacity=".64"/>' +
+          '<g class="settings-title-points" fill="currentColor"><circle cx="68" cy="5.6" r="1" opacity=".83"/><circle cx="185" cy="10.9" r=".65" opacity=".61"/></g>'
+        : '<path d="M2 12C20 5 43 4 75 7M180 9C202 11 227 8 247 2" fill="none" stroke="currentColor" stroke-width=".6" opacity=".66"/>') +
+    '</svg></h2>';
+}
+
+function buildAutumnTurnFrameSvg(w, h, idx, stretchToFit) {
+  const W = Math.max(260, Math.round(w));
+  const H = Math.max(120, Math.round(h));
+  const totalH = H + 33;
+  const T = 33.5;
+  const B = totalH - 0.5;
+  const L = 0.5;
+  const R = W - 0.5;
+  const C = W / 2;
+  const g = 4;
+  const Ti = T + g;
+  const Bi = B - g;
+  const Li = L + g;
+  const Ri = R - g;
+  const ro = 15.5;
+  const ri = ro + g;
+  const di = Math.sqrt(ri * ri - g * g);
+  const aw = Math.min(130, Math.max(92, (W - 44) / 2));
+  const k = aw / 130;
+  const c1 = 84 * k;
+  const c2 = 54 * k;
+  const s1 = 9.5;
+  const s2 = 8;
+
+  const outerPath =
+    'M ' + (C + s1).toFixed(2) + ' ' + (T - 25.9).toFixed(2) +
+    ' C ' + (C + c2).toFixed(2) + ' ' + (T - 25.3).toFixed(2) + ', ' + (C + c1).toFixed(2) + ' ' + T + ', ' + (C + aw).toFixed(2) + ' ' + T +
+    ' L ' + (R - ro).toFixed(2) + ' ' + T +
+    ' A ' + ro + ' ' + ro + ' 0 0 0 ' + R + ' ' + (T + ro).toFixed(2) +
+    ' L ' + R + ' ' + (B - ro).toFixed(2) +
+    ' A ' + ro + ' ' + ro + ' 0 0 0 ' + (R - ro).toFixed(2) + ' ' + B +
+    ' L ' + (L + ro).toFixed(2) + ' ' + B +
+    ' A ' + ro + ' ' + ro + ' 0 0 0 ' + L + ' ' + (B - ro).toFixed(2) +
+    ' L ' + L + ' ' + (T + ro).toFixed(2) +
+    ' A ' + ro + ' ' + ro + ' 0 0 0 ' + (L + ro).toFixed(2) + ' ' + T +
+    ' L ' + (C - aw).toFixed(2) + ' ' + T +
+    ' C ' + (C - c1).toFixed(2) + ' ' + T + ', ' + (C - c2).toFixed(2) + ' ' + (T - 25.3).toFixed(2) + ', ' + (C - s1).toFixed(2) + ' ' + (T - 25.9).toFixed(2);
+
+  const innerPath =
+    'M ' + (C + s2).toFixed(2) + ' ' + (Ti - 25.9).toFixed(2) +
+    ' C ' + (C + c2).toFixed(2) + ' ' + (Ti - 25.3).toFixed(2) + ', ' + (C + c1).toFixed(2) + ' ' + Ti + ', ' + (C + aw).toFixed(2) + ' ' + Ti +
+    ' L ' + (R - di).toFixed(2) + ' ' + Ti +
+    ' A ' + ri + ' ' + ri + ' 0 0 0 ' + Ri + ' ' + (T + di).toFixed(2) +
+    ' L ' + Ri + ' ' + (B - di).toFixed(2) +
+    ' A ' + ri + ' ' + ri + ' 0 0 0 ' + (R - di).toFixed(2) + ' ' + Bi +
+    ' L ' + (L + di).toFixed(2) + ' ' + Bi +
+    ' A ' + ri + ' ' + ri + ' 0 0 0 ' + Li + ' ' + (B - di).toFixed(2) +
+    ' L ' + Li + ' ' + (T + di).toFixed(2) +
+    ' A ' + ri + ' ' + ri + ' 0 0 0 ' + (L + di).toFixed(2) + ' ' + Ti +
+    ' L ' + (C - aw).toFixed(2) + ' ' + Ti +
+    ' C ' + (C - c1).toFixed(2) + ' ' + Ti + ', ' + (C - c2).toFixed(2) + ' ' + (Ti - 25.3).toFixed(2) + ', ' + (C - s2).toFixed(2) + ' ' + (Ti - 25.9).toFixed(2);
+
+  function cornerStar(cx, cy) {
+    return '<path d="M ' + cx + ' ' + (cy - 4.4) + ' Q ' + cx + ' ' + cy + ' ' + (cx + 4.4) + ' ' + cy +
+      ' Q ' + cx + ' ' + cy + ' ' + cx + ' ' + (cy + 4.4) + ' Q ' + cx + ' ' + cy + ' ' + (cx - 4.4) + ' ' + cy +
+      ' Q ' + cx + ' ' + cy + ' ' + cx + ' ' + (cy - 4.4) + ' Z" stroke="#f2d4a2" stroke-width="0.95" fill="none"/>';
+  }
+
+  const ox = C - 130;
+  const gid = 'agf' + idx;
+  return '<svg class="ag-frame-svg" viewBox="0 0 ' + W + ' ' + totalH + '"' +
+    (stretchToFit ? ' preserveAspectRatio="none"' : '') + ' fill="none" aria-hidden="true">' +
+    '<defs>' +
+      '<linearGradient id="' + gid + '-outer" x1="0%" y1="0%" x2="100%" y2="0%">' +
+        '<stop offset="0%" stop-color="#c6a980" stop-opacity="0.68"/>' +
+        '<stop offset="32%" stop-color="#e2c495" stop-opacity="0.78"/>' +
+        '<stop offset="50%" stop-color="#f7dfb2" stop-opacity="0.92"/>' +
+        '<stop offset="68%" stop-color="#e2c495" stop-opacity="0.78"/>' +
+        '<stop offset="100%" stop-color="#c6a980" stop-opacity="0.68"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="' + gid + '-inner" x1="0%" y1="0%" x2="100%" y2="0%">' +
+        '<stop offset="0%" stop-color="#bda078" stop-opacity="0.38"/>' +
+        '<stop offset="34%" stop-color="#ddc092" stop-opacity="0.50"/>' +
+        '<stop offset="50%" stop-color="#f0d5a4" stop-opacity="0.66"/>' +
+        '<stop offset="66%" stop-color="#ddc092" stop-opacity="0.50"/>' +
+        '<stop offset="100%" stop-color="#bda078" stop-opacity="0.38"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="' + gid + '-leaf" x1="0%" y1="0%" x2="100%" y2="100%">' +
+        '<stop offset="0%" stop-color="#f6dca9"/>' +
+        '<stop offset="58%" stop-color="#dfba85"/>' +
+        '<stop offset="100%" stop-color="#ba915e"/>' +
+      '</linearGradient>' +
+      '<radialGradient id="' + gid + '-glow" cx="50%" cy="50%" r="50%">' +
+        '<stop offset="0%" stop-color="#fff4d8" stop-opacity="0.82"/>' +
+        '<stop offset="42%" stop-color="#ecc280" stop-opacity="0.36"/>' +
+        '<stop offset="100%" stop-color="#d8964e" stop-opacity="0"/>' +
+      '</radialGradient>' +
+    '</defs>' +
+    '<path d="' + outerPath + '" stroke="url(#' + gid + '-outer)" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>' +
+    '<path d="' + innerPath + '" stroke="url(#' + gid + '-inner)" stroke-width="0.9" stroke-linejoin="round" stroke-linecap="round"/>' +
+    '<path d="M ' + (L + 25.5) + ' ' + (T + 9) + ' A 20 20 0 0 0 ' + (L + 9) + ' ' + (T + 25.5) + '" stroke="rgba(226,208,182,0.46)" stroke-width="0.9" stroke-dasharray="1 2.4" stroke-linecap="round"/>' +
+    cornerStar(5.2, T + 4.7) +
+    cornerStar(W - 5.2, T + 4.7) +
+    cornerStar(W - 5.2, B - 4.7) +
+    cornerStar(5.2, B - 4.7) +
+    '<g transform="translate(' + ox.toFixed(2) + ', 0)">' +
+      '<circle cx="130" cy="7.5" r="13.5" fill="url(#' + gid + '-glow)"/>' +
+      '<path d="M 130 -0.5 Q 130 7.5 137 7.5 Q 130 7.5 130 15.5 Q 130 7.5 123 7.5 Q 130 7.5 130 -0.5 Z" fill="#f7e0b0"/>' +
+      '<path transform="translate(60.5 23.2) rotate(24) scale(0.8 1) rotate(-24) translate(-60.5 -23.2)" d="M 60.5 23.2 C 55.5 16.2, 48.5 13.8, 41.2 14.8 C 44.2 21.6, 51.4 25.2, 60.5 23.2 Z" fill="url(#' + gid + '-leaf)"/>' +
+      '<path transform="translate(60.5 23.2) rotate(24) scale(0.8 1) rotate(-24) translate(-60.5 -23.2)" d="M 59.5 22.8 C 54 19.6, 48.8 17.4, 43.2 15.6" stroke="#5c4328" stroke-width="0.7" stroke-linecap="round" opacity="0.72"/>' +
+      '<path transform="translate(62.2 24.4) rotate(36) scale(0.8 1) rotate(-36) translate(-62.2 -24.4)" d="M 62.2 24.4 C 69.2 25.2, 74.8 29.4, 77.6 35.4 C 70.6 35.2, 64.4 31.2, 62.2 24.4 Z" fill="url(#' + gid + '-leaf)"/>' +
+      '<path transform="translate(62.2 24.4) rotate(36) scale(0.8 1) rotate(-36) translate(-62.2 -24.4)" d="M 63 25 C 67.6 28.2, 71.8 31.2, 75.8 34.2" stroke="#5c4328" stroke-width="0.7" stroke-linecap="round" opacity="0.72"/>' +
+      '<path transform="translate(199.5 23.2) rotate(-24) scale(0.8 1) rotate(24) translate(-199.5 -23.2)" d="M 199.5 23.2 C 204.5 16.2, 211.5 13.8, 218.8 14.8 C 215.8 21.6, 208.6 25.2, 199.5 23.2 Z" fill="url(#' + gid + '-leaf)"/>' +
+      '<path transform="translate(199.5 23.2) rotate(-24) scale(0.8 1) rotate(24) translate(-199.5 -23.2)" d="M 200.5 22.8 C 206 19.6, 211.2 17.4, 216.8 15.6" stroke="#5c4328" stroke-width="0.7" stroke-linecap="round" opacity="0.72"/>' +
+      '<path transform="translate(197.8 24.4) rotate(-36) scale(0.8 1) rotate(36) translate(-197.8 -24.4)" d="M 197.8 24.4 C 190.8 25.2, 185.2 29.4, 182.4 35.4 C 189.4 35.2, 195.6 31.2, 197.8 24.4 Z" fill="url(#' + gid + '-leaf)"/>' +
+      '<path transform="translate(197.8 24.4) rotate(-36) scale(0.8 1) rotate(36) translate(-197.8 -24.4)" d="M 197 25 C 192.4 28.2, 188.2 31.2, 184.2 34.2" stroke="#5c4328" stroke-width="0.7" stroke-linecap="round" opacity="0.72"/>' +
+    '</g>' +
+  '</svg>';
+}
+
+function buildAutumnPaperSvg(w, h, idx, squareOuterCorners) {
+  const W = Math.max(200, Math.round(w));
+  const H = Math.max(110, Math.round(h));
+  const m = 8;
+  const c = 24;
+  const gid = 'agcp' + idx;
+
+  function hash1(n) {
+    const x = Math.sin(n * 127.1 + idx * 311.7 + 19.31) * 43758.5453123;
+    return x - Math.floor(x);
+  }
+  function valueNoise(pos, seed) {
+    const i = Math.floor(pos);
+    const f = pos - i;
+    const u = f * f * (3 - 2 * f);
+    const a = hash1(i + seed * 97.3) * 2 - 1;
+    const b = hash1(i + 1 + seed * 97.3) * 2 - 1;
+    return a + (b - a) * u;
+  }
+  function deckleEdge(x1, y1, x2, y2, nx, ny, seed) {
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const steps = Math.max(18, Math.round(len / 5.5));
+    const pts = [];
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const px = x1 + (x2 - x1) * t;
+      const py = y1 + (y2 - y1) * t;
+      const env = Math.min(1, Math.sin(t * Math.PI) * 3.4 + 0.18);
+      const macro = valueNoise(t * 3.1 + seed * 0.7, seed + 1.1) * 3.6;
+      const meso = valueNoise(t * 10.7 + seed * 1.9, seed + 4.3) * 1.55;
+      const micro = valueNoise(t * 32.0 + seed * 3.7, seed + 9.7) * 0.85;
+      const d = (macro + meso + micro) * env;
+      pts.push([px + nx * d, py + ny * d]);
+    }
+    return pts;
+  }
+
+  const tl = [m + 1.4, m + 1.9];
+  const tr = [W - m - 2.1, m + 1.2];
+  const rightEdge = W - m - 1.3;
+  const bottomEdge = H - m - 1.5;
+  const brTop = [rightEdge, bottomEdge - c];
+  const brBot = [rightEdge - c, bottomEdge];
+  const bl = [m + 1.8, H - m - 1.1];
+
+  const topLeft = squareOuterCorners ? [tl] : [
+    [tl[0] - 0.2, tl[1] + 2.8], [tl[0] + 0.7, tl[1] + 0.6], [tl[0] + 2.6, tl[1] - 0.3]
+  ];
+  const topRight = squareOuterCorners ? [tr] : [
+    [tr[0] - 3.2, tr[1] + 0.4], [tr[0] - 0.5, tr[1] + 1.1], [tr[0] + 0.3, tr[1] + 3.4]
+  ];
+  const bottomLeft = squareOuterCorners ? [bl] : [
+    [bl[0] + 3.0, bl[1] + 0.2], [bl[0] + 0.6, bl[1] - 0.9], [bl[0] - 0.4, bl[1] - 3.6]
+  ];
+  const topStart = topLeft[topLeft.length - 1];
+  const allPts = [topStart]
+    .concat(deckleEdge(topStart[0], topStart[1], topRight[0][0], topRight[0][1], 0, 1, 1.3))
+    .concat(topRight)
+    .concat(deckleEdge(topRight[topRight.length - 1][0], topRight[topRight.length - 1][1], brTop[0], brTop[1], 1, 0, 3.7))
+    .concat([brTop]);
+
+  const creaseCx = (brTop[0] + brBot[0]) / 2 - 0.8;
+  const creaseCy = (brTop[1] + brBot[1]) / 2 - 0.4;
+  const creaseControl = ' Q ' + creaseCx.toFixed(2) + ' ' + creaseCy.toFixed(2) + ', ';
+  const botStartIdx = allPts.length;
+
+  Array.prototype.push.apply(
+    allPts,
+    [brBot]
+      .concat(deckleEdge(brBot[0], brBot[1], bottomLeft[0][0], bottomLeft[0][1], 0, 1, 6.2))
+      .concat(bottomLeft)
+      .concat(deckleEdge(bottomLeft[bottomLeft.length - 1][0], bottomLeft[bottomLeft.length - 1][1], topLeft[0][0], topLeft[0][1], -1, 0, 8.9))
+      .concat(topLeft.slice(0, -1))
+  );
+
+  let paperPath = 'M ' + allPts[0][0].toFixed(2) + ' ' + allPts[0][1].toFixed(2);
+  for (let i = 1; i < allPts.length; i++) {
+    if (i === botStartIdx) {
+      paperPath += creaseControl + allPts[i][0].toFixed(2) + ' ' + allPts[i][1].toFixed(2);
+    } else {
+      paperPath += ' L ' + allPts[i][0].toFixed(2) + ' ' + allPts[i][1].toFixed(2);
+    }
+  }
+  paperPath += ' Z';
+
+  const foldedEdges = 'M ' + brTop[0].toFixed(2) + ' ' + brTop[1].toFixed(2) +
+    ' Q ' + (brTop[0] - c * 0.46).toFixed(2) + ' ' + (brTop[1] + 1.8).toFixed(2) + ', ' +
+      (brBot[0] - 0.8).toFixed(2) + ' ' + (brTop[1] + 0.8).toFixed(2) +
+    ' Q ' + (brBot[0] + 1.5).toFixed(2) + ' ' + (brBot[1] - c * 0.54).toFixed(2) + ', ' +
+      brBot[0].toFixed(2) + ' ' + brBot[1].toFixed(2);
+  const foldPath = foldedEdges + creaseControl + brTop[0].toFixed(2) + ' ' + brTop[1].toFixed(2) + ' Z';
+  const creaseLine = 'M ' + brTop[0].toFixed(2) + ' ' + brTop[1].toFixed(2) + creaseControl + brBot[0].toFixed(2) + ' ' + brBot[1].toFixed(2);
+
+  let fiberDefs = '';
+  let fiberGlints = '';
+  let glintIdx = 0;
+  let cursor = 2 + Math.floor(hash1(13.7) * 6);
+  while (cursor < allPts.length - 5) {
+    const rLen = hash1(cursor * 4.31 + glintIdx * 17.3 + 2.9);
+    const rGap = hash1(cursor * 7.19 + glintIdx * 23.1 + 5.7);
+    const rOp = hash1(cursor * 3.17 + glintIdx * 11.9 + 8.3);
+    const rPeak = hash1(cursor * 5.83 + glintIdx * 13.1 + 1.4);
+    let segLen;
+    if (rLen < 0.35) segLen = 2 + Math.floor(rLen * 7);
+    else if (rLen < 0.78) segLen = 5 + Math.floor((rLen - 0.35) * 14);
+    else segLen = 13 + Math.floor((rLen - 0.78) * 42);
+    const i = cursor;
+    const end = Math.min(allPts.length - 2, i + segLen);
+    const gap = rGap < 0.32
+      ? 2 + Math.floor(rGap * 12)
+      : (rGap < 0.70 ? 7 + Math.floor((rGap - 0.32) * 24) : 18 + Math.floor((rGap - 0.70) * 64));
+    cursor = end + gap;
+    if (end - i < 2) continue;
+    if (i <= botStartIdx + 2 && end >= botStartIdx - 2) continue;
+
+    const segPts = allPts.slice(i, end + 1);
+    const pStart = segPts[0];
+    const pEnd = segPts[segPts.length - 1];
+    const lightBias = 1 - ((pStart[0] / W) * 0.45 + (pStart[1] / H) * 0.35);
+    const op = (0.10 + rOp * 0.24) * (0.62 + lightBias * 0.58);
+    const peakT = 0.26 + rPeak * 0.48;
+    const maxHw = 0.38 + hash1(cursor * 2.71 + 9.1) * 0.34;
+
+    const leftSide = [];
+    const rightSide = [];
+    const n = segPts.length - 1;
+    for (let k = 0; k <= n; k++) {
+      const prev = segPts[Math.max(0, k - 1)];
+      const next = segPts[Math.min(n, k + 1)];
+      const dx = next[0] - prev[0];
+      const dy = next[1] - prev[1];
+      const mag = Math.hypot(dx, dy) || 1;
+      const nx = -dy / mag;
+      const ny = dx / mag;
+      const t = k / n;
+      const shape = t < peakT
+        ? Math.sin((t / peakT) * (Math.PI * 0.5))
+        : Math.sin(((1 - t) / (1 - peakT)) * (Math.PI * 0.5));
+      const hw = maxHw * Math.max(0, shape);
+      leftSide.push([segPts[k][0] + nx * hw, segPts[k][1] + ny * hw]);
+      rightSide.push([segPts[k][0] - nx * hw, segPts[k][1] - ny * hw]);
+    }
+    let d = 'M ' + leftSide[0][0].toFixed(2) + ' ' + leftSide[0][1].toFixed(2);
+    for (let k = 1; k <= n; k++) d += ' L ' + leftSide[k][0].toFixed(2) + ' ' + leftSide[k][1].toFixed(2);
+    for (let k = n - 1; k >= 1; k--) d += ' L ' + rightSide[k][0].toFixed(2) + ' ' + rightSide[k][1].toFixed(2);
+    d += ' Z';
+
+    const fgId = gid + '-fg' + (glintIdx++);
+    const peakPct = Math.round(peakT * 100);
+    fiberDefs +=
+      '<linearGradient id="' + fgId + '" gradientUnits="userSpaceOnUse" x1="' + pStart[0].toFixed(1) + '" y1="' + pStart[1].toFixed(1) + '" x2="' + pEnd[0].toFixed(1) + '" y2="' + pEnd[1].toFixed(1) + '">' +
+        '<stop offset="0%" stop-color="#ebd6b2" stop-opacity="0"/>' +
+        '<stop offset="' + peakPct + '%" stop-color="#f2e0c0" stop-opacity="' + op.toFixed(2) + '"/>' +
+        '<stop offset="100%" stop-color="#ebd6b2" stop-opacity="0"/>' +
+      '</linearGradient>';
+    fiberGlints += '<path d="' + d + '" fill="url(#' + fgId + ')"/>';
+  }
+
+  return '<svg class="ag-chat-paper-svg" viewBox="0 0 ' + W + ' ' + H + '" fill="none" aria-hidden="true">' +
+    '<defs>' +
+      '<clipPath id="' + gid + '-clip"><path d="' + paperPath + '"/></clipPath>' +
+      '<radialGradient id="' + gid + '-c1" cx="50%" cy="50%" r="50%">' +
+        '<stop offset="0%" stop-color="#2e2923" stop-opacity="0.18"/>' +
+        '<stop offset="60%" stop-color="#3a342c" stop-opacity="0.07"/>' +
+        '<stop offset="100%" stop-color="#3a342c" stop-opacity="0"/>' +
+      '</radialGradient>' +
+      '<radialGradient id="' + gid + '-c2" cx="50%" cy="50%" r="50%">' +
+        '<stop offset="0%" stop-color="#2a2520" stop-opacity="0.16"/>' +
+        '<stop offset="62%" stop-color="#363029" stop-opacity="0.06"/>' +
+        '<stop offset="100%" stop-color="#363029" stop-opacity="0"/>' +
+      '</radialGradient>' +
+      fiberDefs +
+      '<filter id="' + gid + '-fiber" x="-4%" y="-4%" width="108%" height="108%" color-interpolation-filters="sRGB">' +
+        '<feGaussianBlur stdDeviation="0.45"/>' +
+      '</filter>' +
+    '</defs>' +
+    '<g clip-path="url(#' + gid + '-clip)">' +
+      '<ellipse cx="' + (m + 18) + '" cy="' + (m + 16) + '" rx="64" ry="48" fill="url(#' + gid + '-c1)"/>' +
+      '<ellipse cx="' + (W - m - 14) + '" cy="' + (m + 20) + '" rx="56" ry="52" fill="url(#' + gid + '-c2)"/>' +
+      '<ellipse cx="' + (m + 22) + '" cy="' + (H - m - 16) + '" rx="72" ry="54" fill="url(#' + gid + '-c1)"/>' +
+    '</g>' +
+    '<g filter="url(#' + gid + '-fiber)">' + fiberGlints + '</g>' +
+    '<path d="' + foldPath + '" fill="var(--ag-paper-detail)" fill-opacity="0.12"/>' +
+    '<path d="' + foldedEdges + '" stroke="var(--ag-paper-detail)" stroke-opacity="0.24" stroke-width="0.75"/>' +
+    '<path d="' + creaseLine + '" stroke="var(--ag-paper-line)" stroke-width="0.75"/>' +
+  '</svg>';
+}
+
+function getAutumnFrameId(el) {
+  if (!el.dataset.agFrameId) el.dataset.agFrameId = String(++autumnFrameUid);
+  return el.dataset.agFrameId;
+}
+
+function syncAutumnTurnFrame(el, preW, preH) {
+  const slot = el.querySelector('.ag-frame-slot');
+  if (!slot) return;
+  const w = typeof preW === 'number' ? preW : el.offsetWidth;
+  const id = getAutumnFrameId(el);
+  if (el.hasAttribute('data-gen-indicator')) {
+    if (w < 40 || slot.dataset.frameSize === String(w)) return;
+    slot.innerHTML =
+      '<div class="ag-stream-frame-cap ag-stream-frame-cap--top">' +
+        buildAutumnTurnFrameSvg(w, 120, id + '-top', true) +
+      '</div>' +
+      '<div class="ag-stream-frame-cap ag-stream-frame-cap--bottom">' +
+        buildAutumnTurnFrameSvg(w, 120, id + '-bottom', true) +
+      '</div>';
+    slot.dataset.frameSize = String(w);
+    return;
+  }
+  const h = typeof preH === 'number' ? preH : el.offsetHeight;
+  if (w < 40 || h < 40) return;
+  const frameSize = w + 'x' + h;
+  if (slot.dataset.frameSize === frameSize) return;
+  slot.innerHTML = buildAutumnTurnFrameSvg(w, h, id);
+  slot.dataset.frameSize = frameSize;
+}
+
+function syncAutumnPaper(el, preW, preH) {
+  const slot = el.querySelector('.ag-chat-paper-svg-slot');
+  if (!slot) return;
+  const w = typeof preW === 'number' ? preW : el.offsetWidth;
+  const h = typeof preH === 'number' ? preH : el.offsetHeight;
+  if (w < 40 || h < 40) return;
+  const paperSize = w + 'x' + h;
+  if (slot.dataset.paperSize === paperSize) return;
+  const id = Number(getAutumnFrameId(el));
+  slot.innerHTML = buildAutumnPaperSvg(w, h, id, el.classList.contains('chat-card'));
+  slot.dataset.paperSize = paperSize;
+  const clipVal = 'url(#agcp' + id + '-clip)';
+  const bg = el.querySelector('.ag-chat-paper-bg');
+  if (bg) {
+    bg.style.webkitClipPath = clipVal;
+    bg.style.clipPath = clipVal;
+  }
+  const head = el.querySelector('.chat-head, .post-bar');
+  if (head) {
+    head.style.webkitClipPath = clipVal;
+    head.style.clipPath = clipVal;
+  }
+}
+
+function syncAutumnGameFramesForNodes(turns, papers) {
+  const turnList = Array.isArray(turns) ? turns : [];
+  const paperList = Array.isArray(papers) ? papers : [];
+  const turnSizes = turnList.map(function (el) {
+    return { el: el, w: el.offsetWidth, h: el.offsetHeight };
+  });
+  const paperSizes = paperList.map(function (el) {
+    return { el: el, w: el.offsetWidth, h: el.offsetHeight };
+  });
+  turnSizes.forEach(function (item) {
+    syncAutumnTurnFrame(item.el, item.w, item.h);
+  });
+  paperSizes.forEach(function (item) {
+    syncAutumnPaper(item.el, item.w, item.h);
+  });
+  if (autumnGameRo) {
+    turnList.forEach(function (el) { autumnGameRo.observe(el); });
+    paperList.forEach(function (el) { autumnGameRo.observe(el); });
+  }
+}
+
+function initAutumnGameFrames() {
+  if (cleanupAutumnGameFrames) cleanupAutumnGameFrames();
+  const turns = Array.from(document.querySelectorAll('.main.autumn-game .turn'));
+  const papers = Array.from(document.querySelectorAll('.main.autumn-game .chat-card, .main.autumn-game .post-card'));
+  if (!turns.length && !papers.length) return;
+  if (typeof ResizeObserver === 'function') {
+    autumnGameRo = new ResizeObserver(function (entries) {
+      entries.forEach(function (entry) {
+        const el = entry.target;
+        if (el.classList.contains('turn')) syncAutumnTurnFrame(el);
+        else if (el.classList.contains('chat-card') || el.classList.contains('post-card')) syncAutumnPaper(el);
+      });
+    });
+  }
+  syncAutumnGameFramesForNodes(turns, papers);
+  cleanupAutumnGameFrames = function () {
+    if (autumnGameRo) {
+      autumnGameRo.disconnect();
+      autumnGameRo = null;
+    }
+    cleanupAutumnGameFrames = null;
+  };
+}
+
+function initAutumnHome() {
+  const shell = document.querySelector('.autumn-home-shell');
+  if (!shell) return;
+
+  let fontDeadline = null;
+  if (!autumnFontsReady) {
+    fontDeadline = setTimeout(function () {
+      autumnFontsReady = true;
+      autumnFontsLocal = true;
+      shell.classList.add('fonts-local');
+      shell.classList.remove('fonts-pending');
+    }, 500);
+    const stage = shell.querySelector('.stage');
+    if (stage) stage.getBoundingClientRect();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(function () {
+        clearTimeout(fontDeadline);
+        autumnFontsReady = true;
+        shell.classList.remove('fonts-pending');
+      });
+    }
+  }
+
+  const layer = shell.querySelector('#layer-polaroids');
+  if (!layer) return;
+  const rear = layer.querySelector('.polaroid-behind');
+  const cornersWrap = layer.querySelector('.polaroid-corners');
+  if (!rear || !cornersWrap) return;
+  const corners = Array.from(cornersWrap.children);
+  const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
+  let frame = 0;
+
+  function updateCutout() {
+    const origin = layer.getBoundingClientRect();
+    const points = corners.map(function (corner) {
+      const rect = corner.getBoundingClientRect();
+      return (rect.left - origin.left) + 'px ' + (rect.top - origin.top) + 'px';
+    });
+    rear.style.clipPath = 'polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ' + points.join(', ') + ', ' + points[0] + ')';
+    layer.classList.toggle('is-glass-ready', Boolean(rear.style.clipPath));
+  }
+
+  function followFrames() {
+    updateCutout();
+    frame = requestAnimationFrame(followFrames);
+  }
+
+  function syncMotion() {
+    cancelAnimationFrame(frame);
+    updateCutout();
+    if (motion.matches) frame = requestAnimationFrame(followFrames);
+  }
+
+  const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(updateCutout) : null;
+  if (resizeObserver) resizeObserver.observe(layer);
+  if (motion && motion.addEventListener) motion.addEventListener('change', syncMotion);
+  syncMotion();
+
+  const lyric = shell.querySelector('.save-lyric');
+  const lyricTimer = lyric ? setInterval(function () {
+    const next = pickRandomLyric(lyric.textContent);
+    if (next) lyric.textContent = next;
+  }, 10000) : null;
+
+  cleanupAutumnHome = function () {
+    clearTimeout(fontDeadline);
+    clearInterval(lyricTimer);
+    cancelAnimationFrame(frame);
+    if (resizeObserver) resizeObserver.disconnect();
+    if (motion && motion.removeEventListener) motion.removeEventListener('change', syncMotion);
+    cleanupAutumnHome = null;
+  };
+}
+
+function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
+  const isTurnReady = !!state.unreadTurnRound;
+  const apiHintHtml = apiReady
+    ? ''
+    : '<button class="autumn-api-hint" type="button" data-act="api-hint-open">' +
+        '<span>尚未設定 API · 前往設定</span>' +
+        '<span class="autumn-api-hint-arrow" aria-hidden="true">→</span>' +
+      '</button>';
+
+  let cardHtml = '';
+  let actionsHtml = '';
+
+  if (hasActive) {
+    const rawTitle = state.simulatorTitle || (activeScript && activeScript.title) || '五月天｜戀愛模擬器';
+    const titleParts = rawTitle.split('｜');
+    const titleName = titleParts[0] || '五月天';
+    const titleSub = titleParts.slice(1).join('｜');
+    const round = currentRound();
+    const castItems = (state.activeProtagonistIds || []).map(function (id) {
+      const m = getMember(id);
+      if (!m) return '';
+      const dotStyle = m.color ? ' style="--member-color:' + esc(m.color) + '"' : '';
+      return '<span class="save-member"><span class="save-member-dot"' + dotStyle + ' aria-hidden="true"></span><span class="save-v">' + esc(m.shortName) + '</span></span>';
+    }).filter(Boolean);
+    const castHtml = castItems.length
+      ? '<span class="save-k">對象</span>' + castItems.join('')
+      : '<span class="save-v">無特定對象</span>';
+    const locationHtml = state.meta.location
+      ? '<div class="save-line save-line--location">' + esc(state.meta.location) + '</div>'
+      : '';
+    const timeHtml = state.meta.time
+      ? '<div class="save-line save-line--time">' + esc(state.meta.time) + '</div>'
+      : '';
+
+    cardHtml = '<section id="layer-save-card" aria-label="目前存檔資訊">' +
+      '<div class="save-tab-label' + (isTurnReady ? ' is-turn-ready' : '') + '">' +
+        (isTurnReady
+          ? '<span class="save-ready-dot" aria-hidden="true"></span><span>新回合已就緒 · 第 ' + esc(round) + ' 回</span>'
+          : '目前存檔 · 第 ' + esc(round) + ' 回') +
+      '</div>' +
+      '<div class="save-card-inner">' +
+        '<div class="save-header">' +
+          '<h1 class="save-title">' +
+            '<span>' + esc(titleName) + '</span>' +
+            '<span class="save-title-sep" aria-hidden="true"' + (titleSub ? '' : ' hidden') + '></span>' +
+            '<span>' + esc(titleSub) + '</span>' +
+          '</h1>' +
+        '</div>' +
+        '<div class="save-ornament" aria-hidden="true">' +
+          '<svg viewBox="0 0 20 20" fill="currentColor">' +
+            '<path d="M7 13C3 10 4 6 5 4c4 2 5 6 2 9Zm3-3c0-4 4-7 8-7-1 4-4 7-8 7Z" />' +
+            '<path d="M3 17q5-7 11-10" fill="none" stroke="currentColor" stroke-width=".8" stroke-linecap="round" />' +
+          '</svg>' +
+        '</div>' +
+        '<div class="save-summary">' +
+          '<img class="save-threads" src="assets/bg/home-save-open-curves.svg" alt="" />' +
+          '<div class="save-line save-line--people">' +
+            '<span><span class="save-k">玩家</span><span class="save-v">' + esc(playerName) + '</span></span>' +
+            '<span class="save-sep" aria-hidden="true"></span>' +
+            castHtml +
+          '</div>' +
+          locationHtml + timeHtml +
+        '</div>' +
+      '</div>' +
+    '</section>';
+
+    actionsHtml = '<div id="layer-actions">' +
+      '<button class="btn-action btn-continue' + (isTurnReady ? ' is-turn-ready' : '') + '" type="button" data-act="view-game">' +
+        '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><polygon points="5.5,3.5 16.5,10 5.5,16.5" /></svg>' +
+        '<span>繼續主線</span>' +
+        (isTurnReady ? '<span class="save-ready-tag">新回合</span>' : '') +
+      '</button>' +
+      '<button class="btn-action btn-restart" type="button" data-act="init-start" data-script-id="' + esc(activeScript.id) + '">' +
+        '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">' +
+          '<path d="M 15.8 9.8 A 5.8 5.8 0 1 1 14.0 5.6" /><polyline points="14.2,2.8 14.5,6.0 11.3,6.0" />' +
+        '</svg>' +
+        '<span>重新開局</span>' +
+      '</button>' +
+      apiHintHtml +
+    '</div>';
+  } else {
+    const titleParts = (state.simulatorTitle || '五月天｜戀愛模擬器').split('｜');
+    const titleName = titleParts[0] || '五月天';
+    const titleSub = titleParts.slice(1).join('｜') || '戀愛模擬器';
+    const emptyApiSlotHtml = '<div class="autumn-api-slot">' +
+      (apiReady
+        ? ''
+        : '<button class="autumn-api-notice-btn" type="button" data-act="api-hint-open">' +
+            '<svg class="autumn-api-notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+              '<circle cx="8" cy="15" r="4"/><path d="m10.85 12.15 7.65-7.65"/><path d="m16 7 2 2"/><path d="m18.5 4.5 2 2"/>' +
+            '</svg>' +
+            '<span>遊玩前請先設定 API</span>' +
+            '<span class="autumn-api-hint-arrow" aria-hidden="true">→</span>' +
+          '</button>') +
+    '</div>';
+
+    cardHtml = '<section id="layer-save-card" aria-label="故事尚未開始">' +
+      '<div class="save-tab-label">故事尚未開始</div>' +
+      '<div class="save-card-inner">' +
+        '<div class="save-header">' +
+          '<h1 class="save-title">' +
+            '<span>' + esc(titleName) + '</span>' +
+            '<span class="save-title-sep" aria-hidden="true"' + (titleSub ? '' : ' hidden') + '></span>' +
+            '<span>' + esc(titleSub) + '</span>' +
+          '</h1>' +
+        '</div>' +
+        '<div class="save-ornament" aria-hidden="true">' +
+          '<svg viewBox="0 0 20 20" fill="currentColor">' +
+            '<path d="M7 13C3 10 4 6 5 4c4 2 5 6 2 9Zm3-3c0-4 4-7 8-7-1 4-4 7-8 7Z" />' +
+            '<path d="M3 17q5-7 11-10" fill="none" stroke="currentColor" stroke-width=".8" stroke-linecap="round" />' +
+          '</svg>' +
+        '</div>' +
+        '<div class="save-summary save-summary--empty">' +
+          '<img class="save-threads" src="assets/bg/home-save-threads.svg" alt="" />' +
+          '<div class="save-line save-line--empty save-line--empty-lead">燈海熄滅之後，</div>' +
+          '<div class="save-line save-line--empty">屬於你們的夜晚才剛開始。</div>' +
+        '</div>' +
+      '</div>' +
+    '</section>' +
+    emptyApiSlotHtml;
+
+    actionsHtml = '<div id="layer-actions" class="is-empty-actions">' +
+      '<button class="btn-action btn-continue" type="button" data-act="view-scripts">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/></svg>' +
+        '<span>選擇劇本</span>' +
+      '</button>' +
+    '</div>';
+  }
+
+  const homeLyric = pickRandomLyric() || '然後呢，一起走吧';
+  const saveRegionHtml = cardHtml + actionsHtml +
+    '<div class="save-footer" aria-hidden="true">' +
+      (apiReady ? '<div class="save-lyric">' + esc(homeLyric) + '</div>' : '') +
+      '<div class="save-eq"><span></span><span></span><span></span><span></span><span></span><span></span></div>' +
+    '</div>';
+
+  const shellClasses = 'autumn-home-shell' +
+    (autumnFontsReady ? '' : ' fonts-pending') +
+    (autumnFontsLocal ? ' fonts-local' : '');
+
+  return '<div class="' + shellClasses + '" id="main">' +
+    '<main class="stage" aria-label="五月天戀愛模擬器主畫面">' +
+      '<div id="layer-bg">' +
+        '<img src="assets/bg/home-autumn-bg-clean.PNG" alt="秋日楓葉暖陽背景" />' +
+        '<div aria-hidden="true">' +
+          '<span class="sunlight-orb" style="--light-x: 1%; --light-y: 9%; --light-size: 19cqw; --light-duration: 18s; --light-delay: -5s; --light-drift: 21px; --light-peak: .23"></span>' +
+          '<span class="sunlight-orb" style="--light-x: 18%; --light-y: 17%; --light-size: 15cqw; --light-color: var(--gold-amber); --light-duration: 16s; --light-delay: -9s; --light-drift: -16px; --light-peak: .19"></span>' +
+          '<span class="sunlight-orb" style="--light-x: 30%; --light-y: 23%; --light-size: 12cqw; --light-duration: 20s; --light-delay: -12s; --light-drift: 15px; --light-peak: .17"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 8%; --light-y: 16%; --light-size: 1px; --light-duration: 13s; --light-delay: -3s; --light-drift: 7px; --light-peak: .72"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 14%; --light-y: 26%; --light-size: 2px; --light-duration: 17s; --light-delay: -11s; --light-drift: -6px; --light-peak: .61"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 21%; --light-y: 13%; --light-size: 1.5px; --light-color: var(--gold-warm); --light-duration: 14s; --light-delay: -8s; --light-drift: 10px; --light-peak: .79"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 27%; --light-y: 28%; --light-size: 1px; --light-duration: 18s; --light-delay: -5s; --light-drift: 4px; --light-peak: .58"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 32%; --light-y: 20%; --light-size: 3px; --light-color: var(--gold-warm); --light-duration: 19s; --light-delay: -12s; --light-drift: 12px; --light-peak: .51"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 38%; --light-y: 29%; --light-size: 1px; --light-duration: 16s; --light-delay: -2s; --light-drift: -8px; --light-peak: .75"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 43%; --light-y: 17%; --light-size: 2px; --light-color: var(--gold-warm); --light-duration: 21s; --light-delay: -15s; --light-drift: 5px; --light-peak: .63"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 54%; --light-y: 24%; --light-size: 1.5px; --light-duration: 20s; --light-delay: -9s; --light-drift: -11px; --light-peak: .56"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 67%; --light-y: 9%; --light-size: 1px; --light-duration: 23s; --light-delay: -14s; --light-drift: 8px; --light-peak: .53"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 91%; --light-y: 19%; --light-size: 2px; --light-color: var(--gold-warm); --light-duration: 18s; --light-delay: -4s; --light-drift: -8px; --light-peak: .52"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 12%; --light-y: 42%; --light-size: 1.5px; --light-duration: 22s; --light-delay: -15s; --light-drift: 9px; --light-peak: .48"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 37%; --light-y: 39%; --light-size: 1px; --light-duration: 16s; --light-delay: -7s; --light-drift: 6px; --light-peak: .60"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 79%; --light-y: 41%; --light-size: 2px; --light-color: var(--gold-warm); --light-duration: 24s; --light-delay: -18s; --light-drift: -10px; --light-peak: .48"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 93%; --light-y: 56%; --light-size: 1px; --light-duration: 19s; --light-delay: -6s; --light-drift: -5px; --light-peak: .62"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 6%; --light-y: 67%; --light-size: 2px; --light-color: var(--gold-warm); --light-duration: 25s; --light-delay: -20s; --light-drift: 8px; --light-peak: .44"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 51%; --light-y: 70%; --light-size: 1px; --light-duration: 20s; --light-delay: -12s; --light-drift: -8px; --light-peak: .47"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 85%; --light-y: 83%; --light-size: 1.5px; --light-duration: 18s; --light-delay: -13s; --light-drift: 6px; --light-peak: .52"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 20%; --light-y: 89%; --light-size: 1px; --light-color: var(--gold-warm); --light-duration: 21s; --light-delay: -3s; --light-drift: -7px; --light-peak: .56"></span>' +
+          '<span class="sunlight-mote" style="--light-x: 64%; --light-y: 96%; --light-size: 2px; --light-color: var(--gold-warm); --light-duration: 23s; --light-delay: -17s; --light-drift: 12px; --light-peak: .43"></span>' +
+        '</div>' +
+      '</div>' +
+      '<div id="layer-atmosphere" aria-hidden="true"></div>' +
+      '<div class="drifting-leaves" aria-hidden="true"><span class="drifting-leaf"></span><span class="drifting-leaf"></span><span class="drifting-leaf"></span></div>' +
+      '<div class="stage-content">' +
+      '<div id="layer-curves" aria-hidden="true">' +
+        '<svg viewBox="0 0 576 1024" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">' +
+          '<defs>' +
+            '<linearGradient id="grad-left-curve" x1="150" y1="138" x2="178" y2="476" gradientUnits="userSpaceOnUse">' +
+              '<stop offset="0%" stop-color="#ffe7c2" stop-opacity="0" />' +
+              '<stop offset="18%" stop-color="#ffe6c0" stop-opacity="0.48" />' +
+              '<stop offset="52%" stop-color="#f7ebd8" stop-opacity="0.42" />' +
+              '<stop offset="86%" stop-color="#f5c998" stop-opacity="0.36" />' +
+              '<stop offset="100%" stop-color="#f5c998" stop-opacity="0" />' +
+            '</linearGradient>' +
+          '</defs>' +
+          '<g id="curve-left-menu">' +
+            '<path d="M 152 142 C 136 172, 108 228, 74 290 C 60 338, 60 374, 78 410 C 98 446, 138 468, 184 476" fill="none" stroke="url(#grad-left-curve)" stroke-width="1.15" />' +
+          '</g>' +
+        '</svg>' +
+        '<span class="menu-node menu-node--script"></span>' +
+        '<span class="menu-node menu-node--character"></span>' +
+        '<span class="menu-node menu-node--settings"></span>' +
+      '</div>' +
+      '<div id="layer-windchime" aria-hidden="true">' +
+        '<svg viewBox="0 0 576 1024" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">' +
+          '<defs><symbol id="chime-raindrop" viewBox="48 748 39 57" overflow="hidden"><image href="assets/bg/IMG_5701.PNG" width="941" height="1671" /></symbol></defs>' +
+          '<g id="chime-strand-left">' +
+            '<line x1="19" y1="0" x2="19" y2="470" stroke="rgba(255, 241, 220, 0.44)" stroke-width="0.9" />' +
+            '<circle cx="19" cy="142" r="1.4" fill="#fff2dc" opacity="0.72" />' +
+            '<circle cx="19" cy="238" r="1.6" fill="#fff2dc" opacity="0.78" />' +
+            '<circle cx="19" cy="336" r="2.0" fill="#fff4e0" opacity="0.86" />' +
+            '<circle cx="19" cy="426" r="1.8" fill="#fff2dc" opacity="0.78" />' +
+            '<use href="#chime-raindrop" x="12.4" y="469" width="13.2" height="19.3" />' +
+          '</g>' +
+          '<g id="chime-strand-mid">' +
+            '<line x1="32" y1="0" x2="32" y2="266" stroke="rgba(255, 241, 220, 0.40)" stroke-width="0.85" />' +
+            '<circle cx="32" cy="146" r="1.3" fill="#fff2dc" opacity="0.68" />' +
+            '<circle cx="32" cy="190" r="1.5" fill="#fff2dc" opacity="0.76" />' +
+            '<circle cx="32" cy="234" r="1.4" fill="#fff2dc" opacity="0.74" />' +
+            '<use href="#chime-raindrop" x="26.2" y="265" width="11.6" height="17" />' +
+          '</g>' +
+        '</svg>' +
+        '<div class="windchime-mobile">' +
+          '<img class="windchime-img windchime-img--glow" src="assets/bg/IMG_5721.PNG" alt="" />' +
+          '<img class="windchime-img windchime-img--back" src="assets/bg/IMG_5723.PNG" alt="" />' +
+          '<img class="windchime-img windchime-img--tag" src="assets/bg/IMG_5722.PNG" alt="" />' +
+          '<img class="windchime-img windchime-img--front" src="assets/bg/IMG_5724.PNG" alt="" />' +
+        '</div>' +
+      '</div>' +
+      '<section id="layer-polaroids" aria-hidden="true">' +
+        '<div class="polaroid polaroid--sunset">' +
+          '<div class="polaroid-photo"><img class="polaroid-photo-img" src="assets/bg/home-polaroid-left.jpg" data-base="assets/bg/home-polaroid-left" onerror="var e=[\'png\',\'PNG\',\'jpg\',\'JPG\',\'jpeg\',\'webp\'],i=+(this.dataset.ei||0);if(i<e.length){this.dataset.ei=i+1;this.src=this.dataset.base+\'.\'+e[i];}else{this.onerror=null;}" alt="" /></div>' +
+          '<span class="polaroid-corners"><span></span><span></span><span></span><span></span></span>' +
+        '</div>' +
+        '<div class="polaroid-behind">' +
+          '<div class="polaroid polaroid--group">' +
+            '<div class="polaroid-photo"><img class="polaroid-photo-img" src="assets/bg/home-polaroid-right.PNG" data-base="assets/bg/home-polaroid-right" onerror="var e=[\'jpg\',\'png\',\'PNG\',\'JPG\',\'jpeg\',\'webp\'],i=+(this.dataset.ei||0);if(i<e.length){this.dataset.ei=i+1;this.src=this.dataset.base+\'.\'+e[i];}else{this.onerror=null;}" alt="" /></div>' +
+          '</div>' +
+        '</div>' +
+      '</section>' +
+      '<header id="layer-header">' +
+        '<div class="header-right">' +
+          '<div class="brand-title">MAYDAY SIMULATOR</div>' +
+          '<div class="brand-version">' + esc(APP_VERSION) + '</div>' +
+          '<div class="brand-dash" aria-hidden="true"></div>' +
+        '</div>' +
+      '</header>' +
+      '<nav id="layer-menu" aria-label="主選單">' +
+        '<button class="menu-item menu-item--script" type="button" data-act="view-scripts">' +
+          '<svg class="menu-icon" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M 3.5 6.5 C 6.2 5.4, 9.8 5.4, 13 7.2 C 16.2 5.4, 19.8 5.4, 22.5 6.5 V 19.5 C 19.8 18.4, 16.2 18.4, 13 20.2 C 9.8 18.4, 6.2 18.4, 3.5 19.5 Z" /><line x1="13" y1="7.2" x2="13" y2="20.2" /></svg>' +
+          '<span class="menu-text"><span class="menu-zh">劇本</span><span class="menu-en">Script</span></span>' +
+        '</button>' +
+        '<button class="menu-item menu-item--character" type="button" data-act="view-characters">' +
+          '<svg class="menu-icon" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.2" cy="9.2" r="3.6" /><path d="M 3.8 20.4 C 3.8 16.8, 6.6 14.4, 10.2 14.4 C 13.8 14.4, 16.6 16.8, 16.6 20.4 Z" /><circle cx="17.2" cy="10.2" r="2.7" /><path d="M 16.6 15.0 C 19.6 15.1, 22.2 17.1, 22.2 20.4 H 17.4" /></svg>' +
+          '<span class="menu-text"><span class="menu-zh">角色</span><span class="menu-en">Character</span></span>' +
+        '</button>' +
+        '<button class="menu-item menu-item--settings" type="button" data-act="view-settings">' +
+          '<svg class="menu-icon" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="13" r="3.4" /><path d="M 11.4 2.5 H 14.6 L 15.2 5.0 C 15.9 5.2, 16.6 5.5, 17.2 5.9 L 19.4 4.5 L 21.6 6.7 L 20.2 8.9 C 20.6 9.5, 20.9 10.2, 21.1 10.9 L 23.5 11.5 V 14.5 L 21.1 15.1 C 20.9 15.8, 20.6 16.5, 20.2 17.1 L 21.6 19.3 L 19.4 21.5 L 17.2 20.1 C 16.6 20.5, 15.9 20.8, 15.2 21.0 L 14.6 23.5 H 11.4 L 10.8 21.0 C 10.1 20.8, 9.4 20.5, 8.8 20.1 L 6.6 21.5 L 4.4 19.3 L 5.8 17.1 C 5.4 16.5, 5.1 15.8, 4.9 15.1 L 2.5 14.5 V 11.5 L 4.9 10.9 C 5.1 10.2, 5.4 9.5, 5.8 8.9 L 4.4 6.7 L 6.6 4.5 L 8.8 5.9 C 9.4 5.5, 10.1 5.2, 10.8 5.0 Z" /></svg>' +
+          '<span class="menu-text"><span class="menu-zh">設定中心</span><span class="menu-en">Settings</span></span>' +
+        '</button>' +
+      '</nav>' +
+      '<div id="layer-save-region"' + (hasActive ? '' : ' class="is-empty-state"') + '>' +
+        saveRegionHtml +
+      '</div>' +
+      '</div>' +
+    '</main>' +
+  '</div>';
+}
+
 function render(resetScroll) {
+  if (cleanupAutumnHome) cleanupAutumnHome();
+  if (cleanupAutumnGameFrames) cleanupAutumnGameFrames();
   // 刻意保留（稽核 MIX-02）：開局問答期間每次重畫都順手存一次草稿，確保中途離開不會丟。
   // 若要改成「畫歸畫、存歸存」，必須把各輸入事件都補上存檔，漏一個就會掉草稿。
   if (state.view === 'init') saveInitDraft();
@@ -3561,34 +4538,63 @@ function render(resetScroll) {
 
   if (pendingGameScrollRestore && state.view === 'game') {
     pendingGameScrollRestore = false;
+    isRestoringGameScroll = true;
     const restoreGameScroll = function () {
       const m = document.getElementById('main');
-      if (!m) return;
+      if (!m) {
+        isRestoringGameScroll = false;
+        return;
+      }
       syncFooterPadding();
       const sc = getGameScroller();
-      if (!sc) return;
+      if (!sc) {
+        isRestoringGameScroll = false;
+        return;
+      }
       const max = Math.max(0, sc.scrollHeight - sc.clientHeight);
       const atBottom = gameScrollMemory < 0 || gameScrollMemory >= max - 80;
       sc.scrollTop = atBottom ? max : Math.min(gameScrollMemory, max);
       lastMainScrollTop = sc.scrollTop;
     };
     restoreGameScroll();
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(restoreGameScroll);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () {
+        restoreGameScroll();
+        isRestoringGameScroll = false;
+      });
+    } else {
+      isRestoringGameScroll = false;
+    }
+  }
+
+  if (state.view === 'home' && state.lightTheme) {
+    initAutumnHome();
+  }
+  if (state.view === 'game' && state.lightTheme) {
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(initAutumnGameFrames);
+    else initAutumnGameFrames();
   }
 
   if (state.view === 'game') {
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(syncFooterPadding);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () {
+        syncFooterPadding();
+        syncScrollBottomBtn();
+      });
+    } else {
+      syncScrollBottomBtn();
+    }
   }
 }
 
 /* ---------- header ---------- */
 function renderHeader() {
-  if (state.view === 'home') return '';
-  const inGame = state.view === 'game';
+  if (state.view !== 'game') return '';
+  const inGame = true;
   const headerTitle = inGame ? state.simulatorTitle : '五月天模擬器';
 
   return '' +
-    '<header class="header">' +
+    '<header class="header' + (inGame && state.lightTheme ? ' autumn-game-header' : '') + '">' +
       '<div class="topbar">' +
         '<button class="icon-btn" data-act="view-home" aria-label="回到五月天模擬器主頁">' + icon('crown') + '</button>' +
         '<div class="brand">' +
@@ -3616,6 +4622,27 @@ function renderHeader() {
 }
 
 function renderMetaBar() {
+  const turns = Array.isArray(state.turns) ? state.turns : [];
+  const curRound = currentRound();
+  const roundControl = turns.length
+    ? '<details class="round-jump" id="round-jump">' +
+        '<summary class="round-pill round-jump-trigger" aria-label="選擇要跳轉的回合">' +
+          '<span># 第 ' + esc(curRound) + ' 回</span>' +
+          '<span class="round-jump-chevron" aria-hidden="true">' + icon('chevronDown') + '</span>' +
+        '</summary>' +
+        '<div class="round-jump-menu" role="listbox" aria-label="跳轉至指定回合">' +
+          turns.map(function (t, idx) {
+            const r = (t && t.round != null) ? t.round : (idx + 1);
+            const sub = [t && t.time, t && t.location].filter(Boolean).join(' · ');
+            return '<button type="button" class="round-jump-option" data-act="jump-to-turn" data-t="' + idx + '" role="option">' +
+              '<span class="round-jump-num">第 ' + esc(r) + ' 回</span>' +
+              (sub ? '<span class="round-jump-sub">' + esc(sub) + '</span>' : '') +
+            '</button>';
+          }).join('') +
+        '</div>' +
+      '</details>'
+    : '<span class="round-pill"># 第 ' + esc(curRound) + ' 回</span>';
+
   return '' +
     '<div class="meta-bar">' +
       '<div class="meta-left">' +
@@ -3623,7 +4650,7 @@ function renderMetaBar() {
         '<span class="sep">•</span>' +
         '<span class="meta-item">' + icon('pin') + '<span>' + esc(state.meta.location) + '</span></span>' +
       '</div>' +
-      '<span class="round-pill"># 第 ' + esc(currentRound()) + ' 回</span>' +
+      roundControl +
     '</div>';
 }
 
@@ -3632,6 +4659,14 @@ function renderMetaBar() {
    ============================================================ */
 
 let homeIntroPlayed = false;
+function renderHomeFeature(action, label, subtitle) {
+  return '<button class="home-feature" type="button" data-act="' + esc(action) + '">' +
+    '<span class="home-feature-text"><span>' + esc(label) + '</span>' +
+      '<span class="home-feature-subtitle" lang="en" aria-hidden="true">' + esc(subtitle) + '</span></span>' +
+    '<span class="home-feature-dot" aria-hidden="true"></span>' +
+  '</button>';
+}
+
 function renderHome() {
   const shouldIntro = !homeIntroPlayed;
   homeIntroPlayed = true;
@@ -3657,6 +4692,10 @@ function renderHome() {
    && String(apiProfile.baseUrl || '').trim()
    && String(apiProfile.apiKey || '').trim()
    && String(apiProfile.model || '').trim());
+
+ if (state.lightTheme) {
+   return renderAutumnHome(hasActive, activeScript, playerName, apiReady);
+ }
  const apiHintHTML = apiReady
    ? ''
    : '<button class="home-api-hint" data-act="api-hint-open">' +
@@ -3726,11 +4765,11 @@ function renderHome() {
 
 function renderCharactersView() {
   const bases = MAYDAY_MEMBERS.map(function (m) { return getBaseChar(m.id); }).filter(Boolean);
-  return '<main class="main settings" id="main"><div class="settings-wrap">' +
+  return '<main class="main settings settings-booklet settings-inner-page" id="main"><div class="settings-wrap">' +
     '<div class="page-head">' +
       backButton('返回主頁', 'view-home') +
-      '<h2 class="page-title">角色本體</h2>' +
-      '<span class="tag">BASE CAST</span>' +
+      renderBookletTitle('角色本體', 'Characters', true) +
+      renderBookletStoryButton() +
     '</div>' +
 
     '<div>' +
@@ -3766,15 +4805,16 @@ function renderGlobalCharDetailView() {
   const mainOwn = String(c.avatarMain || '');
   const mainIsSet = !!mainOwn && !isAutoAvatarValue(c, 'main', mainOwn);
 
-  return '<main class="main settings" id="main"><div class="settings-wrap">' +
+  const memberObj = getMember(c.id);
+  const enSub = memberObj && memberObj.id ? String(memberObj.id).replace(/^char_/, '').replace(/^(.)/, function (s) { return s.toUpperCase(); }) : 'Profile';
+  return '<main class="main settings settings-booklet settings-inner-page" id="main"><div class="settings-wrap">' +
     '<div class="page-head">' +
       backButton('角色列表', 'view-characters') +
-      '<h2 class="page-title">' + esc(c.name) + '</h2>' +
+      renderBookletTitle(esc(c.name), esc(enSub), false) +
       '<div class="row" style="gap:6px;justify-content:flex-end">' +
-        '<span class="tag">BASE</span>' +
         (getBuiltinCharacterSource(c.id) && c.userEdited
           ? '<button class="mini-btn" data-act="char-reset-default">' + icon('rotate') + '<span>還原預設</span></button>'
-          : '') +
+          : renderBookletStoryButton()) +
       '</div>' +
     '</div>' +
 
@@ -3817,10 +4857,10 @@ function renderGlobalCharDetailView() {
 }
 
 function renderScriptsView() {
-  return '<main class="main settings" id="main"><div class="settings-wrap">' +
+  return '<main class="main settings settings-booklet settings-inner-page" id="main"><div class="settings-wrap">' +
     '<div class="page-head">' +
       backButton('返回主頁', 'view-home') +
-      '<h2 class="page-title">劇本</h2>' +
+      renderBookletTitle('劇本', 'Scripts', true) +
       '<button class="btn btn-saves-nav" data-act="view-saves">' + icon('save') + '<span>存檔</span></button>' +
     '</div>' +
 
@@ -3887,9 +4927,9 @@ function renderScriptCard(s) {
 
   return '<div class="script-card ' + (isPlaying ? 'playing' : '') + '">' +
     '<div class="row between" style="align-items:flex-start">' +
-      '<div class="row-wrap">' +
+      '<div class="row-wrap preview-script-heading">' +
         (isPlaying ? '<span class="mini-tag">遊玩中</span>' : (hasSaved ? '<span class="mini-tag subtle">有存檔</span>' : '<span class="tag">未遊玩</span>')) +
-        '<span class="card-title" style="font-size:13.5px">' + esc(s.title) + '</span>' +
+        '<span class="card-title">' + esc(s.title) + '</span>' +
       '</div>' +
       '<div class="row" style="gap:6px">' +
         '<button class="mini-btn" data-act="script-saves-open" data-id="' + esc(s.id) + '">' + icon('save') + '<span>' + esc(saveLabel) + '</span></button>' +
@@ -3981,11 +5021,11 @@ function renderAllSavesView() {
     '</div>';
   }
 
-  return '<main class="main settings" id="main"><div class="settings-wrap">' +
+  return '<main class="main settings settings-booklet settings-inner-page" id="main"><div class="settings-wrap">' +
     '<div class="page-head">' +
       backButton('劇本列表', 'view-scripts') +
-      '<h2 class="page-title">所有存檔</h2>' +
-      '<span class="tag">SAVES</span>' +
+      renderBookletTitle('所有存檔', 'Archives', false) +
+      renderBookletStoryButton() +
     '</div>' +
 
     '<div class="row between" style="gap:10px;align-items:flex-end;flex-wrap:wrap">' +
@@ -4353,7 +5393,7 @@ function renderTxtImportView() {
  if (!ti) { state.view = 'scripts'; return renderScriptsView(); }
 
  if (ti.loading || ti.error) {
-   return '<main class="main settings" id="main"><div class="settings-wrap">' +
+   return '<main class="main settings settings-booklet settings-inner-page" id="main"><div class="settings-wrap">' +
      '<div class="transit-wrap"><div class="transit-card">' +
        '<div class="transit-orb">' + icon(ti.error ? 'alertTriangle' : 'wand') + '</div>' +
        '<div class="mono tiny" style="color:var(--bright);letter-spacing:.1em">' + esc(ti.fileName) + '</div>' +
@@ -4377,7 +5417,7 @@ function renderTxtImportView() {
  const fltOnCount = r.filteredItems.filter(function (f) { return f.include; }).length;
  const scopeLabels = { global: '本局', romance: '可攻略', important: '重要NPC', other: '其他NPC' };
 
- return '<main class="main settings" id="main"><div class="settings-wrap">' +
+ return '<main class="main settings settings-booklet settings-inner-page" id="main"><div class="settings-wrap">' +
    '<div class="page-head">' +
      backButton('返回導入', 'txt-import-cancel') +
      '<h2 class="page-title">審核導入結果</h2>' +
@@ -4746,7 +5786,7 @@ function renderScriptEditView() {
   const longText = Array.isArray(s.longDesc) ? s.longDesc.join('\n\n') : '';
   const isBuiltin = !!getBuiltinScriptSource(s.id);
 
-  return '<main class="main settings" id="main"><div class="settings-wrap">' +
+  return '<main class="main settings settings-booklet settings-inner-page" id="main"><div class="settings-wrap">' +
     '<div class="page-head">' +
       backButton('返回', 'view-scripts') +
       '<h2 class="page-title">編輯劇本</h2>' +
@@ -5016,7 +6056,7 @@ function renderInitView() {
  const script = getScript(ini.scriptId);
 
  if (ini.transitActive) {
-   return '<main class="main settings" id="main"><div class="settings-wrap">' +
+   return '<main class="main settings settings-booklet settings-inner-page" id="main"><div class="settings-wrap">' +
      renderInitTransit(script, ini) +
    '</div></main>';
  }
@@ -5032,7 +6072,7 @@ function renderInitView() {
  else body = renderInitAdaptConfirm(script, ini);
  const busy = !!(ini.stage2Loading || ini.stage3Loading || ini.adaptLoading);
 
- return '<main class="main settings" id="main"><div class="settings-wrap">' +
+ return '<main class="main settings settings-booklet settings-inner-page" id="main"><div class="settings-wrap">' +
    '<div class="page-head">' +
      backButton('劇本列表', 'view-scripts') +
      '<h2 class="page-title">' + esc(script.title) + '・初始化</h2>' +
@@ -5461,11 +6501,33 @@ function renderInitStage3(script, ini) {
    ============================================================ */
 
 let justLaunchedFirstTurn = false;
+let pendingTurnLyric = '';
+let pendingPlayerChoice = null;
+
+function renderChoiceEcho(choice) {
+  return '<div class="choice-echo">' +
+    (choice.tag ? '<span class="choice-tag">' + esc(choice.tag) + '</span>' : '') +
+    esc(choice.text) +
+  '</div>';
+}
+function renderAutumnTurnDecor(round) {
+  return '<div class="ag-frame-fill" aria-hidden="true"></div>' +
+    '<div class="ag-frame-slot" aria-hidden="true"></div>' +
+    '<div class="ag-frame-top"><span class="ag-frame-round"><span class="ag-round-dot" aria-hidden="true"></span><span>第 ' + esc(round) + ' 回</span><span class="ag-round-dot" aria-hidden="true"></span></span></div>' +
+    AG_SIDE_THREAD_SVG;
+}
+
 function renderGame() {
-  return '<main class="main" id="main">' +
-    state.turns.map((turn, i) => renderTurn(turn, i)).join('') +
+  const isAutumnGame = !!state.lightTheme;
+  const startIdx = getVisibleTurnStartIndex();
+  const visibleTurns = state.turns.slice(startIdx);
+  return '<main class="main' + (isAutumnGame ? ' autumn-game' : '') + '" id="main">' +
+    renderOlderTurnsSentinel(startIdx) +
+    visibleTurns.map((turn, offset) => renderTurn(turn, startIdx + offset)).join('') +
     (state.isGenerating
-      ? '<article class="turn" data-gen-indicator><div class="card">' +
+      ? (pendingPlayerChoice ? '<div class="turn-reply">' + renderChoiceEcho(pendingPlayerChoice) + '</div>' : '') +
+        '<article class="turn" data-gen-indicator>' +
+        (isAutumnGame ? renderAutumnTurnDecor(state.turns.length ? currentRound() + 1 : 1) : '<div class="card">') +
           '<div class="gen-status-row">' +
             '<div class="hint" id="gen-stream-hint">' +
               '<span id="gen-stream-text">AI 正在生成下一回…</span>' +
@@ -5474,9 +6536,10 @@ function renderGame() {
             '<button class="gen-cancel-btn" data-act="gen-cancel">取消生成</button>' +
           '</div>' +
           renderStreamThinking() +
-        '</div>' +
+        (isAutumnGame ? '' : '</div>') +
         '<div class="narrative" id="gen-stream-narrative" hidden></div>' +
         '<div id="gen-stream-pov" hidden></div>' +
+        (isAutumnGame && pendingTurnLyric ? '<div class="turn-lyric">' + esc(pendingTurnLyric) + '</div>' : '') +
         '</article>'
       : '') +
   '</main>' + renderFooter();
@@ -5490,6 +6553,7 @@ function scrollGameToGenerating() {
     if (!sc) return;
     sc.scrollTop = Math.max(0, sc.scrollHeight - sc.clientHeight);
     lastMainScrollTop = sc.scrollTop;
+    syncScrollBottomBtn();
   };
   if (typeof requestAnimationFrame === 'function') {
     requestAnimationFrame(function () { requestAnimationFrame(run); });
@@ -5523,6 +6587,7 @@ function scrollGameToTurnStart(idx) {
       ));
     }
     lastMainScrollTop = sc.scrollTop;
+    syncScrollBottomBtn();
   };
   if (typeof requestAnimationFrame === 'function') {
     requestAnimationFrame(function () { requestAnimationFrame(run); });
@@ -5535,8 +6600,8 @@ function getLyricsPool() {
     : [];
 }
 
-function pickRandomLyric() {
-  const list = getLyricsPool();
+function pickRandomLyric(previous) {
+  const list = getLyricsPool().filter((lyric) => lyric !== previous);
   if (!list.length) return '';
   return list[Math.floor(Math.random() * list.length)];
 }
@@ -5574,7 +6639,7 @@ function renderTurn(turn, i) {
     if (isEditingChoice) {
       const opts = Array.isArray(turn.availableChoices) ? turn.availableChoices : [];
       const draft = state.choiceEditDraft || { tag: '', text: '' };
-      choiceHTML = '<div class="card" style="border-color:rgba(var(--bright-rgb),.6);gap:10px">' +
+      choiceHTML = '<div class="card choice-edit-form">' +
         '<div class="row between">' +
           '<span class="card-title" style="color:var(--bright)">修改第 ' + esc(turn.round) + ' 回的玩家行動</span>' +
           '<button class="mini-btn" data-act="choice-edit-cancel">' + icon('close') + '<span>取消</span></button>' +
@@ -5597,23 +6662,23 @@ function renderTurn(turn, i) {
     } else {
       choiceHTML = '<div class="turn-reply" data-turn-idx="' + i + '">' +
         '<button class="mini-btn" data-act="choice-edit-open" data-t="' + i + '" aria-label="修改此回回答並重新生成"' + (state.isGenerating ? ' disabled' : '') + '>' + icon('pen') + '</button>' +
-        '<div class="choice-echo">' +
-          (turn.playerChoice.tag ? '<span class="choice-tag">' + esc(turn.playerChoice.tag) + '</span>' : '') +
-          esc(turn.playerChoice.text) +
-        '</div>' +
+        renderChoiceEcho(turn.playerChoice) +
       '</div>';
     }
   }
 
+  const isAutumnGame = !!state.lightTheme;
   const curtainClass = (justLaunchedFirstTurn && i === 0) ? ' turn-curtain-in' : '';
   if (curtainClass) justLaunchedFirstTurn = false;
+  const autumnDecor = isAutumnGame ? renderAutumnTurnDecor(turn.round) : '';
   return adaptBannerHTML + ((!isEditingChoice && turn.playerChoice) ? choiceHTML : '') +
     '<article class="turn' + curtainClass + '" data-turn-idx="' + i + '">' +
+    autumnDecor +
     '<div class="turn-head">' +
       '<div class="turn-head-main">' +
-        '<div class="turn-title">' +
-          '<span class="turn-round">第 ' + esc(turn.round) + ' 回</span>' +
-        '</div>' +
+        (isAutumnGame
+          ? (sceneParts.length ? '<div class="turn-scene">' + sceneParts.join(' · ') + '</div>' : '<div class="turn-scene"></div>')
+          : '<div class="turn-title"><span class="turn-round">第 ' + esc(turn.round) + ' 回</span></div>') +
         '<div class="turn-actions">' +
         '<button class="mini-btn ' + (turn.isEditing ? 'on' : '') + '" data-act="turn-edit" data-t="' + i + '" aria-label="' + (turn.isEditing ? '完成編輯' : '直接修改此回正文') + '">' +
           icon(turn.isEditing ? 'check' : 'pen') + '<span>' + (turn.isEditing ? '完成' : '編輯') + '</span>' +
@@ -5623,7 +6688,7 @@ function renderTurn(turn, i) {
         '</button>' +
         '</div>' +
       '</div>' +
-      (sceneParts.length ? '<div class="turn-scene">' + sceneParts.join(' · ') + '</div>' : '') +
+      (isAutumnGame ? '' : (sceneParts.length ? '<div class="turn-scene">' + sceneParts.join(' · ') + '</div>' : '')) +
     '</div>' +
     (isEditingChoice ? choiceHTML : '') +
     (turn.reasoning ? renderThinking(turn, i) : '') +
@@ -5659,10 +6724,16 @@ function renderBlock(block) {
   if (block.type === 'chat') {
     const msgs = block.messages || [];
     if (!msgs.length) return '';
+    const isAutumnGame = !!state.lightTheme;
+    const isGroupChat = /[（(]\d+[）)]/.test(block.channel || '');
     return '<div class="chat-card">' +
+      (isAutumnGame ? AG_STATIONERY_DECO : '') +
       '<div class="chat-head">' +
-        '<span class="dot"></span>' +
+        (isAutumnGame
+          ? AG_CHAT_TWIG_L + (isGroupChat ? AG_CHAT_GROUP_IC : AG_CHAT_DM_IC)
+          : '<span class="dot"></span>') +
         '<span class="chat-title">' + esc(block.channel || '訊息紀錄') + '</span>' +
+        (isAutumnGame ? AG_CHAT_TWIG_R : '') +
         (block.timeLabel ? '<span class="chat-time">' + esc(block.timeLabel) + '</span>' : '') +
       '</div>' +
       '<div class="chat-body">' +
@@ -5744,7 +6815,8 @@ function renderPostBlock(block) {
     const replies = stats[1] || (comments.length ? String(comments.length) : '');
     const reposts = stats[2] || '';
     return '<div class="post-card' + (isPrivate ? ' is-private' : '') + '">' +
-      '<div class="post-bar"><span class="post-app">' + IC.th + 'Threads</span>' +
+      (state.lightTheme ? AG_STATIONERY_DECO : '') +
+      '<div class="post-bar"><span class="post-app post-app-threads">' + IC.th + 'Threads</span>' +
         (isPrivate ? '<span class="post-badge">私密</span>' : '') +
       '</div>' +
       '<div class="threads-post">' +
@@ -5798,6 +6870,7 @@ function renderPostBlock(block) {
     : '';
 
   return '<div class="post-card' + (isPrivate ? ' is-private' : '') + '">' +
+    (state.lightTheme ? AG_STATIONERY_DECO : '') +
     '<div class="post-bar">' +
       '<span class="post-app">' + appIcon + esc(app) + '</span>' +
       (isPrivate ? '<span class="post-badge">私密小號</span>' : '') +
@@ -5836,8 +6909,9 @@ function renderPov(turn, i) {
   const collapsed = !!turn.povCollapsed;
   const activeIdx = Math.min(Math.max(0, Number(turn.activePovIdx) || 0), povs.length - 1);
   const current = povs[activeIdx];
+  const curMember = getMember(current.charId);
   const headerTitle = povs.length === 1
-    ? (current.title || (getMember(current.charId) ? '【' + getMember(current.charId).shortName + '視角】' : '【男主視角】'))
+    ? (curMember ? '【' + curMember.shortName + '視角】' : (current.title || '【男主視角】'))
     : '男主視角（' + povs.map(function (p) {
         const m = getMember(p.charId);
         return m ? m.shortName : String(p.title || '角色').replace(/^【|】$/g, '').replace(/視角$/, '');
@@ -5861,7 +6935,9 @@ function renderPov(turn, i) {
   return '<div class="pov">' +
     '<button class="pov-head ' + (collapsed ? 'collapsed' : '') + '" data-act="pov-collapse" data-t="' + i + '">' +
       '<span>' + icon('eye') + '<span>' + esc(headerTitle) + '</span></span>' +
-      icon(collapsed ? 'chevronDown' : 'chevronUp') +
+      (state.lightTheme
+        ? '<span class="ag-pov-right">' + AG_LEAF_SVG + icon(collapsed ? 'chevronDown' : 'chevronUp') + '</span>'
+        : icon(collapsed ? 'chevronDown' : 'chevronUp')) +
     '</button>' +
     bodyHTML +
   '</div>';
@@ -5905,17 +6981,27 @@ function startEditTurn(i) {
         }).join('\n')
       });
     } else {
-      blocks.push({ type: 'text', content: b.content || '' });
+      const text = b.content || '';
+      const last = blocks[blocks.length - 1];
+      if (last && last.type === 'text') {
+        last.content = last.content ? (last.content + '\n\n' + text) : text;
+      } else {
+        blocks.push({ type: 'text', content: text });
+      }
     }
   });
   if (!blocks.length) blocks.push({ type: 'text', content: '' });
 
-  const firstPov = getTurnPovs(turn)[0];
+  const existingPovs = getTurnPovs(turn);
   turn.editBuffer = {
     blocks: blocks,
-    hasPov: !!firstPov,
-    povTitle: firstPov ? (firstPov.title || defaultPovTitle()) : defaultPovTitle(),
-    povText: firstPov ? firstPov.paragraphs.join('\n\n') : ''
+    povs: existingPovs.map(function (p) {
+      return {
+        charId: p.charId || '',
+        title: p.title || defaultPovTitle(),
+        text: (p.paragraphs || []).join('\n\n')
+      };
+    })
   };
   turn.isEditing = true;
 }
@@ -5971,24 +7057,19 @@ function saveEditTurn(i) {
   });
 
   turn.blocks = newBlocks;
-  if (buf.hasPov && String(buf.povText || '').trim()) {
-    const title = (buf.povTitle || '').trim() || defaultPovTitle();
-    const paragraphs = String(buf.povText).split(/\n{2,}/).map((s) => s.trim()).filter(Boolean);
-    const existing = getTurnPovs(turn);
-    if (existing.length > 1) {
-      existing[0].title = title;
-      existing[0].paragraphs = paragraphs;
-      turn.povs = existing;
-    } else {
-      turn.povs = [{
-        charId: (existing[0] && existing[0].charId) || ((state.activeProtagonistIds && state.activeProtagonistIds[0]) || ''),
-        title: title,
-        paragraphs: paragraphs
-      }];
-    }
-    turn.povTitle = title;
-    turn.pov = paragraphs;
-    turn.activePovIdx = 0;
+  const savedPovs = (buf.povs || []).map(function (p) {
+    const paragraphs = String(p && p.text || '').split(/\n{2,}/).map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!paragraphs.length) return null;
+    const title = (p.title || '').trim() || defaultPovTitle();
+    const charId = p.charId || inferMemberIdFromTitle(title) || ((state.activeProtagonistIds && state.activeProtagonistIds[0]) || '');
+    return { charId: charId, title: title, paragraphs: paragraphs };
+  }).filter(Boolean);
+
+  if (savedPovs.length) {
+    turn.povs = savedPovs;
+    turn.povTitle = savedPovs[0].title;
+    turn.pov = savedPovs[0].paragraphs;
+    if ((turn.activePovIdx || 0) >= savedPovs.length) turn.activePovIdx = 0;
   } else {
     turn.povs = [];
     turn.pov = [];
@@ -6008,25 +7089,31 @@ function renderTurnEditor(turn, i) {
   const base = 'turns.' + i + '.editBuffer';
   const blocks = buf.blocks || [];
 
+  const povs = Array.isArray(buf.povs) ? buf.povs : [];
+
   return '<div class="edit-panel">' +
     '<div class="edit-head">' +
       '<span>' + icon('pen') + '單回合完整編輯（依原始順序保留區塊）</span>' +
       '<span class="muted tiny">第 ' + esc(turn.round) + ' 回</span>' +
     '</div>' +
-    '<div class="hint tiny">下方區塊的順序就是正文與聊天室的實際顯示順序；可用 ↑ ↓ 調整。</div>' +
-    blocks.map((b, bi) => {
+    '<div class="hint tiny">連續正文已合併為同一個編輯框（以空行分段）；聊天室與貼文前後會自然分段。可用 ↑ ↓ 調整順序或下方按鈕新增區塊。</div>' +
+    (blocks.length === 0
+      ? '<div class="empty">目前沒有內容區塊，請從下方按鈕新增。</div>'
+      : blocks.map((b, bi) => {
       const bPath = base + '.blocks.' + bi;
       const moveBtns =
         '<span class="row" style="gap:4px">' +
           '<button class="mini-btn" data-act="block-move" data-t="' + i + '" data-b="' + bi + '" data-dir="-1"' + (bi === 0 ? ' disabled' : '') + ' aria-label="上移">↑</button>' +
           '<button class="mini-btn" data-act="block-move" data-t="' + i + '" data-b="' + bi + '" data-dir="1"' + (bi === blocks.length - 1 ? ' disabled' : '') + ' aria-label="下移">↓</button>' +
+          '<button class="icon-del" data-act="block-del" data-t="' + i + '" data-b="' + bi + '" aria-label="刪除此區塊">' + icon('trash') + '</button>' +
         '</span>';
       if (b.type === 'chat') {
         return '<div class="edit-section">' +
           '<div class="edit-section-head">' +
             '<span class="edit-section-title">' + icon('comment') + '聊天室區塊 #' + (bi + 1) + '</span>' +
-            '<span class="row" style="gap:4px">' + moveBtns +
+            '<span class="row" style="gap:4px">' +
               '<button class="btn" data-act="msg-add" data-t="' + i + '" data-b="' + bi + '">' + icon('plus') + '<span>新增訊息</span></button>' +
+              moveBtns +
             '</span>' +
           '</div>' +
           '<div class="row" style="gap:6px">' +
@@ -6039,40 +7126,62 @@ function renderTurnEditor(turn, i) {
         '</div>';
       }
       if (b.type === 'post') {
+        const appVal = b.app || 'X';
         return '<div class="edit-section">' +
           '<div class="edit-section-head">' +
-            '<span class="edit-section-title">' + icon('comment') + '社交媒體貼文 #' + (bi + 1) + '（' + esc(b.app || 'X') + '）</span>' +
-            moveBtns +
+            '<span class="edit-section-title">' + icon('comment') + '社交媒體貼文 #' + (bi + 1) + '</span>' +
+            '<span class="row" style="gap:6px">' +
+              '<select class="select-mini" data-bind="' + bPath + '.app">' +
+                '<option value="X"' + (appVal === 'X' ? ' selected' : '') + '>X</option>' +
+                '<option value="IG"' + (appVal === 'IG' ? ' selected' : '') + '>IG</option>' +
+                '<option value="Threads"' + (appVal === 'Threads' ? ' selected' : '') + '>Threads</option>' +
+              '</select>' +
+              moveBtns +
+            '</span>' +
           '</div>' +
           '<div class="row" style="gap:6px">' +
             '<div class="field grow"><input class="input" data-bind="' + bPath + '.author" placeholder="作者名稱" value="' + esc(b.author) + '"></div>' +
             '<div class="field" style="width:110px"><input class="input" data-bind="' + bPath + '.time" placeholder="時間" value="' + esc(b.time) + '"></div>' +
           '</div>' +
-          '<div class="field"><textarea class="textarea" rows="3" data-bind="' + bPath + '.text" placeholder="貼文正文...">' + esc(b.text) + '</textarea></div>' +
+          '<div class="field"><textarea class="textarea auto-grow" rows="3" data-bind="' + bPath + '.text" placeholder="貼文正文...">' + esc(b.text) + '</textarea></div>' +
           '<div class="field"><textarea class="textarea auto-grow compact-auto" rows="1" data-bind="' + bPath + '.media" placeholder="圖片描述（選填）">' + esc(b.media) + '</textarea></div>' +
-          '<div class="field"><textarea class="textarea" rows="2" data-bind="' + bPath + '.commentsText" placeholder="留言（每行一則，格式：名字（時間）：內容）">' + esc(b.commentsText) + '</textarea></div>' +
+          '<div class="field"><textarea class="textarea auto-grow" rows="2" data-bind="' + bPath + '.commentsText" placeholder="留言（每行一則，格式：名字（時間）：內容）">' + esc(b.commentsText) + '</textarea></div>' +
         '</div>';
       }
+      const lineCount = String(b.content || '').split('\n').length;
+      const textRows = Math.min(18, Math.max(5, lineCount + 1));
       return '<div class="edit-section">' +
         '<div class="edit-section-head">' +
-          '<span class="edit-section-title">' + icon('fileText') + '正文段落 #' + (bi + 1) + '</span>' +
+          '<span class="edit-section-title">' + icon('fileText') + '正文區塊 #' + (bi + 1) + '</span>' +
           moveBtns +
         '</div>' +
-        '<div class="field"><textarea class="textarea" rows="4" data-bind="' + bPath + '.content" placeholder="輸入敘事段落（空白行可再拆段）...">' + esc(b.content) + '</textarea></div>' +
+        '<div class="field"><textarea class="textarea auto-grow" rows="' + textRows + '" data-bind="' + bPath + '.content" placeholder="輸入敘事內容（空白行分段）...">' + esc(b.content) + '</textarea></div>' +
       '</div>';
-    }).join('') +
+    }).join('')) +
+    '<div class="edit-add-bar">' +
+      '<span class="tiny muted">新增區塊：</span>' +
+      '<button class="btn" data-act="block-add" data-t="' + i + '" data-type="text">' + icon('plus') + '<span>正文</span></button>' +
+      '<button class="btn" data-act="block-add" data-t="' + i + '" data-type="chat">' + icon('plus') + '<span>聊天室</span></button>' +
+      '<button class="btn" data-act="block-add" data-t="' + i + '" data-type="post">' + icon('plus') + '<span>社群貼文</span></button>' +
+    '</div>' +
     '<div class="edit-section">' +
       '<div class="edit-section-head">' +
         '<span class="edit-section-title">' + icon('eye') + '角色視角卡片</span>' +
-        (buf.hasPov
-          ? '<button class="btn" data-act="pov-remove" data-t="' + i + '">移除本回視角</button>'
-          : '<button class="btn" data-act="pov-add" data-t="' + i + '">+ 加入視角段落</button>') +
+        '<button class="btn" data-act="pov-add" data-t="' + i + '">' + icon('plus') + '<span>新增視角</span></button>' +
       '</div>' +
-      (getTurnPovs(turn).length > 1 ? '<div class="hint tiny">此處只編輯第一位視角；其他角色視角會保留。</div>' : '') +
-      (buf.hasPov
-        ? '<div class="field"><input class="input" data-bind="' + base + '.povTitle" placeholder="視角標題（例：【怪獸視角】）" value="' + esc(buf.povTitle) + '"></div>' +
-          '<div class="field"><textarea class="textarea" rows="4" data-bind="' + base + '.povText" placeholder="輸入視角內心獨白（以空白行分段）...">' + esc(buf.povText) + '</textarea></div>'
-        : '') +
+      (povs.length === 0
+        ? '<div class="hint tiny">本回目前沒有角色視角，可點右上角「新增視角」。</div>'
+        : povs.map(function (p, pi) {
+            const pPath = base + '.povs.' + pi;
+            return '<div class="edit-pov-item">' +
+              '<div class="row between" style="gap:8px">' +
+                '<span class="tiny muted">視角 #' + (pi + 1) + '</span>' +
+                '<button class="icon-del" data-act="pov-remove" data-t="' + i + '" data-p="' + pi + '" aria-label="移除此視角">' + icon('trash') + '</button>' +
+              '</div>' +
+              '<div class="field"><input class="input" data-bind="' + pPath + '.title" placeholder="視角標題（例：【怪獸視角】）" value="' + esc(p.title) + '"></div>' +
+              '<div class="field"><textarea class="textarea auto-grow" rows="4" data-bind="' + pPath + '.text" placeholder="輸入視角內心獨白（以空白行分段）...">' + esc(p.text) + '</textarea></div>' +
+            '</div>';
+          }).join('')) +
     '</div>' +
     '<div class="row" style="justify-content:flex-end;padding-top:4px">' +
       '<button class="btn" data-act="turn-cancel" data-t="' + i + '">取消</button>' +
@@ -6107,11 +7216,13 @@ function renderMessageEditor(m, ti, bi, mi) {
 function renderChoicesList(cls, busy) {
   const list = Array.isArray(state.choices) ? state.choices : [];
   const sel = state.selectedChoiceKeys || [];
+  const isAutumnGame = !!state.lightTheme;
   return '<div class="' + cls + '">' + list.map((c) => {
     const isSel = sel.indexOf(c.key) >= 0;
     return '<div class="choice-row ' + (isSel ? 'selected' : '') + '">' +
       '<button class="choice-btn" data-act="choice" data-key="' + esc(c.key) + '"' + busy + '>' +
         '<span class="choice-key">' + esc(c.key) + '</span>' +
+        (isAutumnGame ? '<span class="ag-choice-star" aria-hidden="true">✦</span>' : '') +
         '<span class="choice-text">' + esc(c.text) + '</span>' +
       '</button>' +
       '<button class="choice-check" data-act="choice-toggle" data-key="' + esc(c.key) + '" aria-pressed="' + (isSel ? 'true' : 'false') + '"' + busy + '>' +
@@ -6138,12 +7249,14 @@ function renderFooter() {
   const aiNoteRoundCount = getAiNoteRoundCount(aiNoteEntries);
   const aiNoteLabel = aiNoteRoundCount > 0 ? '告訴 AI · ' + aiNoteRoundCount : '告訴 AI';
 
-  return '<footer class="footer' + (showFooterChoices ? ' expanded' : '') + (state.isGenerating ? ' is-busy' : '') + '">' +
+  const isAutumnGame = !!state.lightTheme;
+  return '<footer class="footer' + (showFooterChoices ? ' expanded' : '') + (state.isGenerating ? ' is-busy' : '') + (isAutumnGame ? ' autumn-game-footer' : '') + '">' +
     '<div class="footer-head" data-act="choices-toggle">' +
       '<button class="footer-toggle" data-act="choices-toggle">' +
-        '<span class="dot"></span>' +
+        (isAutumnGame ? '<span class="ag-star" aria-hidden="true">✦</span>' : '<span class="dot"></span>') +
         '<span>選擇你的行動</span>' +
       '</button>' +
+      (isAutumnGame ? '<span class="ag-footer-ornament" aria-hidden="true">' + AG_LEAF_SVG + '</span>' : '') +
       '<button class="mini-btn" data-act="choices-toggle">' + icon(showFooterChoices ? 'chevronDown' : 'chevronUp') + '</button>' +
     '</div>' +
     (showFooterChoices
@@ -6164,7 +7277,10 @@ function renderFooter() {
       '<textarea class="free-input auto-grow" id="free-input" rows="1" data-max-height="132" data-bind="freeText" placeholder="' + esc(placeholder) + '"' + busy + '>' + esc(state.freeText) + '</textarea>' +
       '<button class="free-send" data-act="free-send" aria-label="送出"' + busy + '>' + icon('send') + '</button>' +
     '</div>' +
-  '</footer>';
+  '</footer>' +
+  '<button type="button" class="scroll-bottom-btn' + (isAutumnGame ? ' autumn-scroll-bottom-btn' : '') + '" id="scroll-bottom-btn" data-act="scroll-to-bottom" aria-label="回到最底端">' +
+    '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg>' +
+  '</button>';
 }
 
 /* ---------- 「告訴 AI」互動：不重畫整個畫面，保留輸入焦點與游標 ---------- */
@@ -6517,7 +7633,7 @@ function renderSettings() {
   else if (state.settingsPage === 'lorebook') inner = renderLorebookPage();
   else if (state.settingsPage === 'style') inner = renderStylePage();
   else inner = renderSettingsMenu();
-  return '<main class="main settings" id="main"><div class="settings-wrap">' + inner + '</div></main>';
+  return '<main class="main settings settings-booklet' + (state.settingsPage === 'menu' ? '' : ' settings-inner-page') + '" id="main"><div class="settings-wrap">' + inner + '</div></main>';
 }
 
 /* ---------- 加入主螢幕（獨立 App 模式偵測與安裝觸發） ---------- */
@@ -6639,49 +7755,48 @@ function renderSettingsMenu() {
   const installedApp = isStandaloneApp();
   return '<div class="page-head">' +
       backButton('返回主頁', 'view-home') +
-      '<h2 class="page-title">設定中心</h2>' +
-      '<span class="tag">SETTINGS</span>' +
+      renderBookletTitle('設定中心', 'Settings', true) +
+      renderBookletStoryButton() +
     '</div>' +
     '<div class="settings-nav">' +
-      '<button class="nav-card" data-act="settings-page" data-page="lorebook">' +
+      '<button class="nav-card settings-menu-card" data-act="settings-page" data-page="lorebook">' +
         '<span class="nav-icon">' + icon('bookmark') + '</span>' +
         '<span class="nav-text"><span class="nav-title">世界書</span><span class="nav-desc">共 ' + state.worldbooks.length + ' 本世界書</span></span>' +
         '<span class="nav-arrow">' + icon('chevronRight') + '</span>' +
       '</button>' +
-      '<button class="nav-card" data-act="settings-page" data-page="style">' +
+      '<button class="nav-card settings-menu-card" data-act="settings-page" data-page="style">' +
         '<span class="nav-icon">' + icon('pen') + '</span>' +
         '<span class="nav-text"><span class="nav-title">文風素材</span><span class="nav-desc">' + (inGame ? '本局生效 ' : '已啟用 ') + styleActiveCount + ' / ' + styleList.length + ' 則</span></span>' +
         '<span class="nav-arrow">' + icon('chevronRight') + '</span>' +
       '</button>' +
-      '<button class="nav-card" data-act="settings-page" data-page="api">' +
+      '<button class="nav-card settings-menu-card" data-act="settings-page" data-page="api">' +
         '<span class="nav-icon">' + icon('plug') + '</span>' +
         '<span class="nav-text"><span class="nav-title">API 連線設定</span><span class="nav-desc">' + (activeProfile() ? esc(activeProfile().name) + ' · 共 ' + state.apiProfiles.length + ' 組來源' : '無') + '</span></span>' +
         '<span class="nav-arrow">' + icon('chevronRight') + '</span>' +
       '</button>' +
     '</div>' +
-    // TODO（待續功能）：「淺色美化主題／淺色模式」目前先隱藏入口按鈕，保留所有樣式與邏輯待後續版本繼續開發
-    // '<div class="backup-group" style="margin-top:6px">' +
-    //   '<button class="backup-row backup-row-split" data-act="toggle-light-theme" aria-pressed="' + (state.lightTheme ? 'true' : 'false') + '">' +
-    //     '<span class="settings-toggle-text">' +
-    //       '<span>淺色美化主題</span>' +
-    //       '<span class="settings-toggle-sub">藍月舞台背景 · 霧面毛玻璃介面（試作版）</span>' +
-    //     '</span>' +
-    //     '<span class="switch ' + (state.lightTheme ? 'on' : '') + '" aria-hidden="true"></span>' +
-    //   '</button>' +
-    // '</div>' +
-    '<div class="backup-group" style="margin-top:6px">' +
+    '<div class="backup-group settings-display settings-menu-card">' +
+      '<button class="backup-row backup-row-split" data-act="toggle-light-theme" aria-pressed="' + (state.lightTheme ? 'true' : 'false') + '">' +
+        '<span class="settings-toggle-text">' +
+          '<span class="settings-toggle-title">《后青春期的詩》<span class="settings-toggle-label">主題</span></span>' +
+          '<span class="settings-toggle-sub">然後呢，一起走吧</span>' +
+        '</span>' +
+        '<span class="switch ' + (state.lightTheme ? 'on' : '') + '" aria-hidden="true"></span>' +
+      '</button>' +
+    '</div>' +
+    '<div class="backup-group settings-install settings-menu-card">' +
       '<button class="backup-row backup-row-split" data-act="install-app">' +
         '<span>' + (installedApp ? '已加入主螢幕' : '加入主螢幕') + '</span>' +
         '<span class="backup-row-meta">' + (installedApp ? '獨立 App 模式' : '全螢幕 · 存檔更穩') + '</span>' +
       '</button>' +
     '</div>' +
-    '<div class="stack" style="margin-top:6px">' +
-      '<div class="backup-group">' +
+    '<div class="stack settings-data">' +
+      '<div class="backup-group settings-data-actions settings-menu-card">' +
         '<button class="backup-row accent" data-act="data-export">匯出全部資料</button>' +
         '<label class="backup-row">匯入全部資料' +
           '<input type="file" accept=".json,application/json" data-backup-import style="display:none">' +
         '</label>' +
-        '<button class="backup-row" style="color:var(--danger-text)" data-act="data-clear-all">刪除所有資料</button>' +
+        '<button class="backup-row settings-delete" data-act="data-clear-all">刪除所有資料</button>' +
       '</div>' +
       '<div class="backup-hint">劇本、遊玩進度、人物與頭像、世界書、文風素材與摘要將打包成一個 JSON 檔案；匯出時可選擇是否包含 API 連線設定與金鑰。</div>' +
     '</div>';
@@ -6859,8 +7974,8 @@ function renderStyleListPage() {
 
   return '<div class="page-head">' +
       backButton('設定中心', 'settings-page', ' data-page="menu"') +
-      '<h2 class="page-title">文風素材</h2>' +
-      '<span class="tag">' + (inGame ? '本局生效 ' : '已啟用 ') + activeCount + ' / ' + list.length + '</span>' +
+      renderBookletTitle('文風素材', 'Writing Samples', false) +
+      renderBookletStoryButton() +
     '</div>' +
     '<div class="row between" style="gap:12px;flex-wrap:wrap">' +
       '<div class="wb-tab-hint" style="flex:1;min-width:220px">可同時開啟多則文風素材；內建預設為唯讀不可修改內容，但可自由開關與指定適用劇本。</div>' +
@@ -6885,7 +8000,7 @@ function renderStyleDetailPage() {
 
   return '<div class="page-head">' +
       backButton('文風素材', 'style-back') +
-      '<h2 class="page-title">' + esc(item.title || '未命名文風素材') + '</h2>' +
+      renderBookletTitle(esc(item.title || '未命名文風素材'), 'Writing Sample', false) +
       '<div class="row" style="gap:6px;justify-content:flex-end">' +
         (item.isDefault
           ? '<span class="wb-global-tag">預設唯讀</span>'
@@ -7038,8 +8153,8 @@ function renderApiPage() {
   const idx = profile ? state.apiProfiles.indexOf(profile) : -1;
   return '<div class="page-head">' +
       backButton('設定中心', 'settings-page', ' data-page="menu"') +
-      '<h2 class="page-title">API 連線設定</h2>' +
-      '<span class="tag">API</span>' +
+      renderBookletTitle('API 連線設定', 'API Connections', false) +
+      renderBookletStoryButton() +
     '</div>' +
     renderApiTutorialCard() +
     '<div class="card">' +
@@ -7054,7 +8169,7 @@ function renderApiPage() {
             '<span class="grow"><span class="row" style="gap:6px"><span class="item-name">' + esc(p.name || '未命名 API 來源') + '</span>' +
               (String(p.name || '').indexOf(apiProviderLabel(p)) !== 0 ? '<span class="mini-tag subtle">' + esc(apiProviderLabel(p)) + '</span>' : '') +
               (p.id === state.activeApiId ? '<span class="mini-tag">使用中</span>' : '') + '</span>' +
-              '<span class="item-sub">' + esc(p.model || '未填寫模型') + ' · ' + esc(p.baseUrl || '未填寫 Base URL') + '</span>' +
+              '<span class="item-sub">' + esc(p.model || '未填寫模型') + '</span>' +
             '</span>' +
             (p.id === state.activeApiId
               ? ''
@@ -7296,8 +8411,8 @@ function renderBookListPage() {
 
   return '<div class="page-head">' +
       backButton('設定中心', 'settings-page', ' data-page="menu"') +
-      '<h2 class="page-title">世界書</h2>' +
-      '<span class="tag">' + (activeTab === 'run' ? '本局生效中' : '全域預設') + '</span>' +
+      renderBookletTitle('世界書', 'Lorebooks', false) +
+      renderBookletStoryButton() +
     '</div>' +
     tabsHtml +
     '<div class="row-wrap" style="gap:8px">' +
@@ -7419,7 +8534,7 @@ function renderBookPage() {
   const bi = state.worldbooks.indexOf(book);
   return '<div class="page-head">' +
       backButton('世界書列表', 'wb-back') +
-      '<h2 class="page-title">' + esc(book.title || '未命名世界書') + '</h2>' +
+      renderBookletTitle(esc(book.title || '未命名世界書'), 'Lorebook', false) +
       '<div class="row" style="gap:6px;justify-content:flex-end">' +
         (getBuiltinWorldbookSource(book.id) && book.userEdited
           ? '<button class="btn" data-act="wb-reset-default">' + icon('rotate') + '<span>還原預設</span></button>'
@@ -7434,7 +8549,7 @@ function renderBookPage() {
         : '下方修改書名或條目內容會直接改到全域書庫，同步影響所有使用這本書的存檔。') +
     '</div>' +
     '<div class="card">' +
-      '<div class="field"><label class="label mono" style="color:var(--bright)">Name = Title（世界書名稱）</label><input class="input" data-bind="worldbooks.' + bi + '.title" value="' + esc(book.title) + '"></div>' +
+      '<div class="field"><label class="label">世界書名稱</label><input class="input" data-bind="worldbooks.' + bi + '.title" value="' + esc(book.title) + '"></div>' +
       '<div class="field"><label class="label">Description（簡介備註）</label><textarea class="textarea auto-grow compact-auto" rows="1" data-bind="worldbooks.' + bi + '.description">' + esc(book.description) + '</textarea></div>' +
     '</div>' +
 
@@ -7497,7 +8612,7 @@ function renderEntryPage() {
 
   return '<div class="page-head">' +
       backButton('返回條目列表', 'entry-back') +
-      '<h2 class="page-title" style="color:var(--bright)">編輯條目</h2>' +
+      renderBookletTitle('編輯條目', 'Entry', false) +
       '<button class="btn" data-act="entry-delete" data-id="' + esc(entry.id) + '">' + icon('trash') + '<span>刪除</span></button>' +
     '</div>' +
 
@@ -7603,7 +8718,7 @@ function renderSidebarHead() {
  return '' +
    '<div class="drawer-head-left">' +
      (page === 'menu'
-       ? '<div class="drawer-title">' + icon('menu') + '<span>本局選單</span></div>'
+       ? '<div class="drawer-title">' + icon('menu') + '<span>本局選單</span>' + AG_LEAF_SVG + '</div>'
        : '<button class="drawer-back-btn" data-act="sidebar-page" data-page="' + backTarget + '">' + icon('arrowLeft') + '<span>返回</span></button>' +
          '<div class="drawer-title"><span>' + esc(sidebarSubTitle(page)) + '</span></div>') +
    '</div>' +
@@ -7626,7 +8741,7 @@ function renderSidebar() {
   if (!state.sidebarOpen) return '';
   const page = state.sidebarPage || 'menu';
   return '<div class="overlay" data-act="close-sidebar"></div>' +
-    '<aside class="drawer">' +
+    '<aside class="drawer preview-sidebar' + (page === 'menu' ? ' preview-sidebar-menu' : '') + '">' +
       '<div class="drawer-head">' + renderSidebarHead() + '</div>' +
       '<div class="drawer-body">' + renderSidebarBody(page) + '</div>' +
       '<div class="drawer-foot">' + renderSidebarFoot() + '</div>' +
@@ -7668,6 +8783,7 @@ function renderSidebarHost() {
   const overlay = host.querySelector('.overlay');
   if (overlay) overlay.classList.add('is-open');
   drawer.classList.add('is-open');
+  drawer.classList.toggle('preview-sidebar-menu', (state.sidebarPage || 'menu') === 'menu');
 
   const head = host.querySelector('.drawer-head');
   const body = host.querySelector('.drawer-body');
@@ -7725,10 +8841,10 @@ function renderSidebarMenu() {
  }).filter(Boolean).join('') || '<span class="info-cast-member muted">無特定對象</span>';
 
  return '' +
-   '<div class="info-toggle-card">' +
+   '<div class="info-toggle-card preview-sidebar-session">' + SIDEBAR_SESSION_FRAME +
      '<div class="row between">' +
        '<span class="info-session-title">' + esc(activeScript ? activeScript.title : '戀愛模擬器') + '</span>' +
-       '<span class="round-pill"># 第 ' + esc(currentRound()) + ' 回</span>' +
+       '<span class="round-pill preview-session-round">' + (state.lightTheme ? '第 ' + esc(currentRound()) + ' 回' : '# 第 ' + esc(currentRound()) + ' 回') + '</span>' +
      '</div>' +
      '<div class="info-cast-row">' +
        '<div class="info-cast-list">' + castHTML + '</div>' +
@@ -7742,7 +8858,7 @@ function renderSidebarMenu() {
    '</div>' +
 
    '<div class="sidebar-section">' +
-     '<div class="sidebar-section-label">狀態</div>' +
+     sidebarSectionHeading('狀態', 'Status') +
      '<div class="sidebar-group">' +
        '<button class="sidebar-row" data-act="now-modal-open">' +
          '<span class="sidebar-row-ic">' + icon('compass') + '</span>' +
@@ -7758,7 +8874,7 @@ function renderSidebarMenu() {
    '</div>' +
 
    '<div class="sidebar-section">' +
-     '<div class="sidebar-section-label">紀錄</div>' +
+     sidebarSectionHeading('紀錄', 'Records') +
      '<div class="sidebar-group">' +
        '<button class="sidebar-row" data-act="sidebar-page" data-page="characters">' +
          '<span class="sidebar-row-ic">' + icon('users') + '</span>' +
@@ -7782,7 +8898,7 @@ function renderSidebarMenu() {
    '</div>' +
 
    '<div class="sidebar-section">' +
-     '<div class="sidebar-section-label">連線</div>' +
+     sidebarSectionHeading('連線', 'Connection') +
      '<div class="sidebar-group">' +
        '<div class="api-pick-anchor">' +
          '<button class="sidebar-row" data-act="api-pick-toggle" aria-expanded="' + (state.apiPickOpen ? 'true' : 'false') + '">' +
@@ -9235,6 +10351,7 @@ function paintInitStreamStatus() {
 /* 每次開始生成時呼叫：清空內容、收起思考面板，並在 3 秒內沒有任何進度時說明原因 */
 function startStreamPreview(contextMode) {
   streamContext = contextMode === 'init' ? 'init' : 'game';
+  if (streamContext === 'game') pendingTurnLyric = state.lightTheme ? pickRandomLyric() : '';
   streamRawReasoning = '';
   streamRawContent = '';
   streamChars = 0;
@@ -9263,6 +10380,9 @@ function extractStreamView(raw) {
   let text = String(raw || '');
   text = text.replace(/[＜﹤]/g, '<').replace(/[＞﹥]/g, '>');
   text = text.replace(/^\s*```(?:xml)?\s*\r?\n/i, '');
+  text = stripTagBlocks(text, 'cast_adapt');
+  const stillInPlan = /<plan(?:\s[^>]*)?>/i.test(text) && !/<\/plan>/i.test(text) && !/<\s*(?:meta|narrative)\b/i.test(text);
+  text = extractPlanBlock(text).text;
 
   let narrativeText = '';
   let narrativeClosed = false;
@@ -9296,7 +10416,7 @@ function extractStreamView(raw) {
   }
 
   const povs = [];
-  if (state.showPov) {
+  if (state.showPov && !stillInPlan) {
     const povRe = /<pov(?:\s+([^>]*))?>([\s\S]*?)(?:<\/pov>|$)/gi;
     let pm;
     while ((pm = povRe.exec(text)) !== null) {
@@ -9306,8 +10426,12 @@ function extractStreamView(raw) {
       if (nextTop) pBody = pBody.slice(0, nextTop.index);
       pBody = pBody.replace(/<[^>]*$/, '').trim();
       if (!pBody) continue;
+      const rawPovTitle = readAttr(attrs, 'title') || '';
+      const rawPovCharId = readAttr(attrs, 'charId') || '';
+      const povMemberId = getMember(rawPovCharId) ? rawPovCharId : (inferMemberIdFromTitle(rawPovTitle) || inferMemberIdFromTitle(rawPovCharId));
+      const povMember = getMember(povMemberId);
       povs.push({
-        title: readAttr(attrs, 'title') || '【角色視角】',
+        title: povMember ? ('【' + povMember.shortName + '視角】') : (rawPovTitle || '【角色視角】'),
         paragraphs: pBody.split(/\n{2,}/).map(function (s) { return s.trim(); }).filter(Boolean)
       });
     }
@@ -9372,20 +10496,23 @@ function paintStreamPreview() {
       const html = blocks.map(renderBlock).join('');
       if (html) {
         narEl.hidden = false;
-        narEl.innerHTML = html;
+        if (narEl.dataset.lastHtml !== html) {
+          narEl.innerHTML = html;
+          narEl.dataset.lastHtml = html;
+          grew = true;
+        }
         streamHadNarrative = true;
-        grew = true;
       }
-    } else {
+    } else if (!narEl.hidden) {
       narEl.hidden = true;
       narEl.innerHTML = '';
+      narEl.dataset.lastHtml = '';
     }
   }
 
   if (povEl) {
     if (view.povs.length) {
-      povEl.hidden = false;
-      povEl.innerHTML = view.povs.map(function (p) {
+      const povHtml = view.povs.map(function (p) {
         return '<div class="pov">' +
           '<div class="pov-head"><span>' + icon('eye') + '<span>' + esc(p.title) + '</span></span></div>' +
           '<div class="pov-body">' +
@@ -9393,10 +10520,16 @@ function paintStreamPreview() {
           '</div>' +
         '</div>';
       }).join('');
-      grew = true;
-    } else {
+      povEl.hidden = false;
+      if (povEl.dataset.lastHtml !== povHtml) {
+        povEl.innerHTML = povHtml;
+        povEl.dataset.lastHtml = povHtml;
+        grew = true;
+      }
+    } else if (!povEl.hidden) {
       povEl.hidden = true;
       povEl.innerHTML = '';
+      povEl.dataset.lastHtml = '';
     }
   }
 
@@ -9419,7 +10552,8 @@ function paintStreamPreview() {
   }
 
   if (grew && nearBottom) {
-    scrollGameToGenerating();
+    syncFooterPadding();
+    scrollGameToBottom();
   }
 }
 
@@ -10183,25 +11317,15 @@ function buildSystemPrompt(wbGroups) {
 
   parts.push(
     `### 【本回選項（A–D）】
-與正文同一次輸出。**核心目標：禁止套用固定模板，禁止四條全為懸空純台詞。**
-玩家勾選的那一行會原樣作為行動送入下一回——如果只有台詞，下一回就不知道玩家人在哪、手在幹嘛。
+與正文一同輸出。用半形 A. B. C. D. 各寫一行，每行只放一個玩家當下能採取的行動或說話意圖，選項文字以 8–16 字為目標。
+用簡短動詞片語交代要做什麼。若選項是說話或傳訊息，只概述對象與重點，將實際措辭留到玩家選定後的下一回正文。
+選中的一行會原樣送入下一回，因此要保留理解行動所需的對象或物件。四個方向要有實質差異，並貼合剛發生的事和目前的關係。
 
-**硬性格式**
-1. 固定 4 行，半形 A. B. C. D. 開頭；每條 10–36 字，最多兩小句，只呈現一個主要反應。台詞可以短，字數留給動作。
-2. 不必每條都用「你」開頭；直接以動作或狀態起手更自然。只寫玩家能做的事，不預寫結果、對方反應或未知資訊。
-3. 至少三條包含具體動作、身體重心或與場景物品的互動，台詞接在動作後面（最多一條可為純台詞，僅限當下只適合直接開口時）。
-4. 陌生或初識階段保持自然克制，不為製造戲劇性而過度主動。
-5. 選項要能直接接回正文，玩家不需要再補設定。
-
-**生成原則**
-- **從場景長出來（反模板）：** 緊扣剛發生的對話、眼前物品與空間位置，不套用「一問一答一動一退」的固定配方，也不要連續多條用「回：」「問：」「傳一句：」起手。同樣都是回訊息或接話，也可以透過不同的語氣、節奏與小動作拉出差異。
-- **動作先落地，情緒不貼標籤：** 先寫身體怎麼動或手在幹嘛，再接自然口語；也可以話說完才發現手還在做事。用具體反應（打了字又刪掉、停下筷子、把視線移開）替代「緊張地、猶豫地、興奮地」等副詞標籤，避開「挑眉、勾唇、頓了頓」等網文套路。要讓人看見畫面，不是一串步驟說明（打開手機、點開訊息、輸入文字）。
-- **四條要有實質差異：** 呈現不同的態度、距離感或互動方向（靠近、停手、換話題、延續手邊的事、沉默），不硬塞無意義的滑手機／已讀操作。動作也要不一樣，不要四條都是「把東西遞過去」。
-
-**形狀對照（❌ 禁忌 vs ✅ 標準）**
-❌ A. 「是尾音那邊，兩個字黏在一起，聽起來像一個字。」（四條都長這樣＝只有台詞）
-✅ A. 把耳機往他那邊推一點：「是尾音那邊，兩個字黏在一起，聽起來像一個字。」
-✅ B. 沒接話，低頭把歌單翻回上一首，手指停在第三行。`
+寫法示例：
+A. 指給他看哪杯是無糖的
+B. 收走桌上空掉的杯架
+C. 問剛才那段是不是唱完了
+D. 把歌單翻回上一首`
   );
 
   // [Bottom 2] 寫作前規劃（精簡四點，移至尾端緊貼輸出格式，玩家看不到這一段）
@@ -10227,9 +11351,10 @@ function buildSystemPrompt(wbGroups) {
     '</meta>\n\n' +
     '<narrative>\n' +
     '本回正文敘事，以空行分段。\n' +
-    '若劇情中自然出現手機或群組訊息，可在對應段落位置插入 <chat> 標籤（若無訊息則不要出現）：\n' +
+    '若劇情中自然出現手機或群組訊息，可在對應段落位置插入 <chat> 標籤（若無訊息則不要出現）；每則訊息可於發送者後括號標註時間，玩家方已讀時一併標註「已讀」（群組可寫「已讀人數」）：\n' +
     '<chat channel="聊天室或對象名稱" time="HH:MM">\n' +
-    '發送者名稱：訊息內容\n' +
+    '發送者名稱（HH:MM）：訊息內容\n' +
+    '你（已讀 HH:MM）：訊息內容\n' +
     '</chat>\n' +
     '若劇情自然出現社交媒體貼文或動態，可在對應段落位置插入 <post> 標籤（若無則不要出現）：\n' +
     '<post app="X|Instagram|Threads" author="顯示名" handle="@帳號" time="HH:MM" private="true|false" media="（選填）圖片描述" stats="讚,留言,轉發">\n' +
@@ -10241,10 +11366,10 @@ function buildSystemPrompt(wbGroups) {
     '</pov>\n\n' +
     (multiPov ? '（多位角色時，重複 <pov> 區塊；只寫本回在場、有互動或接收到與玩家相關新資訊的角色。）\n\n' : '') +
     '<choices>\n' +
-    'A. 你的動作或狀態＋一句話（貼合此刻場景）\n' +
-    'B. 你的動作或狀態＋一句話\n' +
-    'C. 你的動作或狀態＋一句話\n' +
-    'D. 你的動作或狀態＋一句話\n' +
+    'A. 行動或說話意圖的短描述\n' +
+    'B. 行動或說話意圖的短描述\n' +
+    'C. 行動或說話意圖的短描述\n' +
+    'D. 行動或說話意圖的短描述\n' +
     '</choices>\n\n' +
     '<now>\n' +
     '僅列出本回有變動的「本局全域狀態」欄位，每行一項，格式為「欄位名: 新值」（已過去的小插曲請換掉或填「無」，不要一直留著）。全域數值欄位請直接填更新後的數字；個別角色底下的數值請寫在該角色的 <char_now> 裡。\n' +
@@ -10476,7 +11601,7 @@ function buildMessages(newUserText, aiNoteEntries) {
         turnParts.push(b.content);
       } else if (b.type === 'chat' && Array.isArray(b.messages) && b.messages.length) {
         const chatLines = b.messages.map(function (m) {
-          return msgName(m) + '：' + (m.text || '');
+          return msgName(m) + (m.meta ? '（' + m.meta + '）' : '') + '：' + (m.text || '');
         }).join('\n');
         turnParts.push('<chat channel="' + (b.channel || '訊息紀錄') + '"' + (b.timeLabel ? ' time="' + b.timeLabel + '"' : '') + '>\n' + chatLines + '\n</chat>');
       } else if (b.type === 'post') {
@@ -10510,7 +11635,7 @@ function buildMessages(newUserText, aiNoteEntries) {
 
   const formatGuard = [
     '【本回輸出順序與防走鐘快檢】',
-    '1. 輸出順序（缺一算錯）：<plan> 四點規劃 → <meta> → <narrative> → <pov>（' + (state.showPov ? '視角開啟，務必輸出' : '本局視角關閉，不要輸出') + '）→ <choices>（正好四行 A–D，每行都要有動作）→ <now>／<char_now>（有變動才寫）。',
+    '1. 輸出順序（缺一算錯）：<plan> 四點規劃 → <meta> → <narrative> → <pov>（' + (state.showPov ? '視角開啟，務必輸出' : '本局視角關閉，不要輸出') + '）→ <choices>（正好四行 A–D，每行是一個行動或說話意圖的短描述）→ <now>／<char_now>（有變動才寫）。',
     '2. 格式底線：標籤外不寫說明或程式碼框；正文不放日期、地點標題或選項；<meta> 的 time 固定用「M月D日 星期X HH:MM」（24小時制，不寫年份，同局不換格式）。',
     '3. 文風與紅線（長對話防走鐘）：全程台灣繁體口語（禁簡體字、錯引號與信息／視頻／質量／立馬等中國用語）；旁白禁書面套語與油膩詞；禁叫「信宏／尚翊」兩字；正文與 <pov> 皆嚴禁用「她」指玩家，一律寫「你」；不代操大決定、嚴守認知邊界；結尾停在具體動作或台詞，不問「你會怎麼做」。'
   ].join('\n');
@@ -10580,10 +11705,14 @@ function matchCharacterByName(name) {
   if (exact) return exact;
   const cleanId = clean.replace(/^@/, '').toLowerCase();
   const member = MAYDAY_MEMBERS.find(function (m) {
+    const realName = m.fullName ? m.fullName.replace(/[（(][^）)]*[）)]/g, '').trim() : '';
     return m.shortName === clean ||
       m.fullName === clean ||
+      (realName && realName === clean) ||
       (m.socialId && m.socialId.toLowerCase() === cleanId) ||
-      (m.nicknames && m.nicknames.indexOf(clean) >= 0);
+      (m.nicknames && m.nicknames.some(function (n) {
+        return n === clean || n.toLowerCase() === cleanId;
+      }));
   });
   if (member) {
     return pool.find(function (c) { return c.id === member.id; }) || null;
@@ -10638,12 +11767,28 @@ function parseNarrativeBlocks(narrativeText) {
       inner.split(/\r?\n/).forEach(function (line) {
         const trimmed = line.trim();
         if (!trimmed) return;
-        const noTs = trimmed.replace(/^\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s+/, '');
-        const sep = noTs.match(/^([^:：]{1,24})[:：]\s*(.+)$/);
+        const tsMatch = trimmed.match(/^\[?(\d{1,2}:\d{2})(?::\d{2})?\]?\s+(.+)$/);
+        const leadingTs = tsMatch ? tsMatch[1] : '';
+        const noTs = tsMatch ? tsMatch[2] : trimmed;
+        const sep = noTs.match(/^([^:：\(（]{1,24})(?:[\(（]([^\)）]{1,24})[\)）])?\s*[:：]\s*(.+)$/);
         if (sep) {
-          const senderRaw = sep[1].trim();
+          let senderRaw = sep[1].trim();
+          let metaRaw = leadingTs;
+          const parenVal = (sep[2] || '').trim();
+          if (parenVal) {
+            if (/(?:\d{1,2}:\d{2}|已讀|未讀|Read|AM|PM|上午|下午|凌晨|晚上|早上)/i.test(parenVal)) {
+              metaRaw = parenVal;
+            } else {
+              senderRaw += '（' + parenVal + '）';
+            }
+          }
+          const metaNorm = metaRaw
+            ? metaRaw.replace(/已讀\s+(\d+)/g, '已讀$1').replace(/^(\d{1,2}:\d{2})\s+(已讀\d*)$/, '$2 $1').trim()
+            : '';
           const ch = matchCharacterByName(senderRaw);
-          messages.push({ characterId: ch ? ch.id : '', sender: ch ? ch.name : senderRaw, text: sep[2].trim() });
+          const msgObj = { characterId: ch ? ch.id : '', sender: ch ? ch.name : senderRaw, text: sep[3].trim() };
+          if (metaNorm) msgObj.meta = metaNorm;
+          messages.push(msgObj);
         } else if (messages.length) {
           messages[messages.length - 1].text += '\n' + trimmed;
         }
@@ -10765,9 +11910,13 @@ function parseAIResponse(rawText) {
     const attrs = povMatch[1] || '';
     const body = povMatch[2].trim();
     if (!body) continue;
+    const rawCharId = readAttr(attrs, 'charId');
+    const rawTitle = readAttr(attrs, 'title');
+    const matchedId = getMember(rawCharId) ? rawCharId : (inferMemberIdFromTitle(rawTitle) || inferMemberIdFromTitle(rawCharId) || rawCharId);
+    const matchedMember = getMember(matchedId);
     out.povs.push({
-      charId: readAttr(attrs, 'charId'),
-      title: readAttr(attrs, 'title') || '【角色視角】',
+      charId: matchedId,
+      title: matchedMember ? ('【' + matchedMember.shortName + '視角】') : (rawTitle || '【角色視角】'),
       paragraphs: body.split(/\n{2,}/).map(function (s) { return s.trim(); }).filter(Boolean)
     });
   }
@@ -11790,7 +12939,7 @@ function buildTurnRecord(opts) {
     reasoningCollapsed: true,
     plan: typeof parsed.plan === 'string' ? parsed.plan : '',
     model: result.model || '',
-    lyric: pickRandomLyric()
+    lyric: pendingTurnLyric || pickRandomLyric()
   };
   // 只有「之後每一回」會帶這兩個（重骰時用來復原）
   if ('beforeSnap' in o) {
@@ -11802,6 +12951,7 @@ function buildTurnRecord(opts) {
 
 async function launchFirstTurn(opts) {
   if (state.isGenerating) return false;
+  gameVisibleCount = GAME_TURN_INITIAL;
   gameScrollMemory = -1;
   pendingGameScrollRestore = true;
   const ini = state.init;
@@ -11929,6 +13079,7 @@ async function launchFirstTurn(opts) {
   state.isGenerating = true;
   state.unreadTurnRound = 0;
   acquireScreenWakeLock();
+  pendingTurnLyric = state.lightTheme ? pickRandomLyric() : '';
   render(true);
   startStreamPreview('init');
 
@@ -12306,6 +13457,7 @@ async function sendPlayerAction(tag, text) {
   if (state.isGenerating) return false;
   const cleanText = String(text || '').trim();
   if (!cleanText) return false;
+  const playerChoice = { tag: tag, text: cleanText };
 
   const activeScript = getActiveScriptObj();
   const activeCast = activeScript ? ensureScriptCast(activeScript) : null;
@@ -12331,6 +13483,7 @@ async function sendPlayerAction(tag, text) {
   state.choicesAutoSuppressed = false;
   acquireScreenWakeLock();
   startStreamPreview();
+  pendingPlayerChoice = playerChoice;
   render();
   scrollGameToGenerating();
 
@@ -12377,10 +13530,11 @@ async function sendPlayerAction(tag, text) {
       parsed: parsed,
       result: result,
       round: state.turns.length ? currentRound() + 1 : 1,
-      playerChoice: { tag: tag, text: cleanText },
+      playerChoice: playerChoice,
       beforeSnap: beforeSnap,
       availableChoices: availableChoices
     }));
+    gameVisibleCount += 1;
     activeRunSaveOverride = null;
     upsertAutoSave();
     saveSoon();
@@ -12415,6 +13569,7 @@ async function sendPlayerAction(tag, text) {
     return false;
   } finally {
     const streamedLive = !!streamHadNarrative;
+    pendingPlayerChoice = null;
     stopStreamPreviewTimers();
     if (activeGenAbort === genCtrl) activeGenAbort = null;
     state.isGenerating = false;
@@ -12972,12 +14127,49 @@ function handleAction(act, el, e) {
       break;
 
     case 'view-game':
+      if (state.view === 'home') {
+        gameVisibleCount = GAME_TURN_INITIAL;
+        gameScrollMemory = -1;
+      }
       state.view = 'game';
       state.unreadTurnRound = 0;
       state.editingTitle = false;
       pendingGameScrollRestore = true;
       render(true);
       break;
+
+    case 'load-older-turns':
+      loadOlderTurns();
+      break;
+
+    case 'jump-to-turn': {
+      const ti = Number(d.t);
+      const jumpEl = document.getElementById('round-jump');
+      if (jumpEl) jumpEl.open = false;
+      if (isNaN(ti) || ti < 0 || ti >= state.turns.length) break;
+      if (ti < getVisibleTurnStartIndex()) {
+        gameVisibleCount = state.turns.length - ti + 2;
+        render();
+      }
+      scrollGameToTurnStart(ti);
+      break;
+    }
+
+    case 'scroll-to-bottom': {
+      const sc = getGameScroller();
+      if (!sc) break;
+      const targetTop = Math.max(0, sc.scrollHeight - sc.clientHeight);
+      const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (typeof sc.scrollTo === 'function') {
+        sc.scrollTo({ top: targetTop, behavior: reduceMotion ? 'auto' : 'smooth' });
+      } else {
+        sc.scrollTop = targetTop;
+      }
+      gameScrollMemory = targetTop;
+      lastMainScrollTop = targetTop;
+      syncScrollBottomBtn();
+      break;
+    }
 
     case 'view-scripts':
       state.view = 'scripts';
@@ -13116,6 +14308,10 @@ function handleAction(act, el, e) {
       const ti = Number(d.t);
       state.searchOpen = false;
       state.view = 'game';
+      if (ti >= 0 && ti < state.turns.length) {
+        const needed = state.turns.length - ti + 2;
+        if (needed > gameVisibleCount) gameVisibleCount = needed;
+      }
       render(true);
       const target = document.querySelector('article.turn[data-turn-idx="' + ti + '"]');
       const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -14590,19 +15786,66 @@ case 'init-step':
       break;
     }
 
+    case 'block-add': {
+      const turn = state.turns[Number(d.t)];
+      const blocks = turn && turn.editBuffer && turn.editBuffer.blocks;
+      if (!Array.isArray(blocks)) return;
+      const type = d.type || 'text';
+      if (type === 'chat') {
+        const other = state.characters.find((c) => !c.isPlayer) || state.characters[0];
+        blocks.push({
+          type: 'chat',
+          channel: '訊息紀錄',
+          timeLabel: '',
+          messages: [{
+            characterId: other ? other.id : 'char_player',
+            fallbackName: other ? other.name : '角色',
+            text: ''
+          }]
+        });
+      } else if (type === 'post') {
+        const protag = getMember((state.activeProtagonistIds && state.activeProtagonistIds[0]) || '');
+        blocks.push({
+          type: 'post',
+          app: 'X',
+          author: protag ? protag.shortName : '匿名',
+          handle: '',
+          time: '',
+          isPrivate: false,
+          media: '',
+          stats: [],
+          text: '',
+          commentsText: ''
+        });
+      } else {
+        blocks.push({ type: 'text', content: '' });
+      }
+      render();
+      break;
+    }
+
+    case 'block-del': {
+      const turn = state.turns[Number(d.t)];
+      const blocks = turn && turn.editBuffer && turn.editBuffer.blocks;
+      if (!Array.isArray(blocks)) return;
+      blocks.splice(Number(d.b), 1);
+      render();
+      break;
+    }
+
     case 'pov-add': {
       const turn = state.turns[Number(d.t)];
       if (!turn || !turn.editBuffer) return;
-      turn.editBuffer.hasPov = true;
-      if (!turn.editBuffer.povTitle) turn.editBuffer.povTitle = defaultPovTitle();
+      if (!Array.isArray(turn.editBuffer.povs)) turn.editBuffer.povs = [];
+      turn.editBuffer.povs.push({ charId: '', title: defaultPovTitle(), text: '' });
       render();
       break;
     }
 
     case 'pov-remove': {
       const turn = state.turns[Number(d.t)];
-      if (!turn || !turn.editBuffer) return;
-      turn.editBuffer.hasPov = false;
+      if (!turn || !turn.editBuffer || !Array.isArray(turn.editBuffer.povs)) return;
+      turn.editBuffer.povs.splice(Number(d.p), 1);
       render();
       break;
     }
@@ -14931,7 +16174,51 @@ document.addEventListener('click', function (e) {
 
 /* 點模型清單以外的地方就收起（Model ID 那一列算「清單的控制項」，點它不算外面）。
    這裡只把浮層拿掉、不重畫整頁，才不會讓剛點到的輸入框掉焦點。 */
+function getCurrentReadingTurnIdx() {
+  const turns = Array.isArray(state.turns) ? state.turns : [];
+  if (!turns.length) return -1;
+  const sc = getGameScroller();
+  if (sc && sc.scrollHeight - sc.clientHeight - sc.scrollTop <= 80) {
+    return turns.length - 1;
+  }
+  const header = document.querySelector('.header');
+  const anchorY = (header ? header.getBoundingClientRect().bottom : 0) + 120;
+  const cards = document.querySelectorAll('article.turn[data-turn-idx]');
+  let bestIdx = turns.length - 1;
+  let found = false;
+  cards.forEach(function (card) {
+    const rect = card.getBoundingClientRect();
+    const idx = Number(card.getAttribute('data-turn-idx'));
+    if (isNaN(idx)) return;
+    if (!found) { bestIdx = idx; found = true; }
+    if (rect.top <= anchorY) bestIdx = idx;
+  });
+  return bestIdx;
+}
+
+document.addEventListener('toggle', function (e) {
+  const el = e.target;
+  if (!el || el.id !== 'round-jump' || !el.open) return;
+  const menu = el.querySelector('.round-jump-menu');
+  if (!menu) return;
+  const curIdx = getCurrentReadingTurnIdx();
+  const options = menu.querySelectorAll('.round-jump-option');
+  let activeOpt = null;
+  options.forEach(function (opt) {
+    const match = Number(opt.getAttribute('data-t')) === curIdx;
+    opt.classList.toggle('is-current', match);
+    if (match) activeOpt = opt;
+  });
+  if (activeOpt) {
+    menu.scrollTop = Math.max(0, activeOpt.offsetTop - (menu.clientHeight - activeOpt.offsetHeight) / 2);
+  }
+}, true);
+
 document.addEventListener('click', function (e) {
+  const roundJump = document.getElementById('round-jump');
+  if (roundJump && roundJump.open && e.target && e.target.closest && !e.target.closest('#round-jump')) {
+    roundJump.open = false;
+  }
   if (!state.modelPickOpen) return;
   if (!e.target || !e.target.closest) return;
   if (e.target.closest('.model-menu-anchor')) return;
@@ -15309,6 +16596,8 @@ document.addEventListener('keydown', function (e) {
       renderSidebarHost();
       return;
     }
+    const roundJump = document.getElementById('round-jump');
+    if (roundJump && roundJump.open) { roundJump.open = false; return; }
     if (state.modelPickOpen) {
       state.modelPickOpen = false;
       state.modelQuery = '';

@@ -1,0 +1,4410 @@
+/* ============================================================
+   light-theme.css — 淺色美化主題（秋季暖金玻璃／羊皮紙樣式）
+   僅於 :root[data-appearance="light"] 或 .autumn-home-shell 啟用
+   完全不影響深色模式（styles.css）
+   ============================================================ */
+
+.app:has(.autumn-home-shell) {
+  max-width: 560px;
+  border: 0;
+  background: #141715;
+}
+/* 秋季首頁已有自己的背景和光影（僅作用於淺色模式首頁，不影響深色模式）。 */
+:root[data-appearance="light"] .app:has(.autumn-home-shell)::before,
+:root[data-appearance="light"] .app:has(.autumn-home-shell)::after {
+  content: none;
+}
+
+/* ==================== 淺色模式秋季首頁（自包含樣式，僅限 .autumn-home-shell 內） ==================== */
+.autumn-home-shell {
+  --font-serif-tc: 'Noto Serif TC', 'Songti TC', 'PMingLiU', Georgia, serif;
+  --font-serif-en: 'Cormorant Garamond', 'Noto Serif TC', Georgia, serif;
+  --font-num: 'Lora', 'Noto Serif TC', system-ui, sans-serif;
+
+  --ink-bright: #dcd0bc;
+  --ink-lit: #eee0c8;
+  --ink-main: #cbbda6;
+  --ink-soft: rgba(208, 194, 172, 0.82);
+  --ink-muted: rgba(198, 184, 162, 0.72);
+  --ink-icon: rgba(218, 198, 170, 0.84);
+  --ink-dark: #4f3422;
+
+  --gold-warm: #e6c394;
+  --gold-amber: #e29e58;
+  --coral-heart: #e2624a;
+  --badge-start: #f2cfa9;
+  --badge-end: #e2ae84;
+
+  --divider-line: rgba(226, 208, 182, 0.34);
+  --frame-rim: rgb(216 195 165 / 72%);
+  --frame-border-width: 1.5px;
+  --frame-glass: rgb(233 220 199 / 25%);
+  --frame-foreground-mat: #ae9b82;
+  --frame-glow: rgb(216 195 165 / 14%);
+  --frame-glint: rgb(255 243 219 / 95%);
+  --frame-glint-warm: rgb(255 202 144 / 53%);
+  --frame-shadow: rgb(29 25 21 / 18%);
+
+  width: 100%;
+  min-height: 100dvh;
+  background: #141715;
+  color: var(--ink-main);
+  font-family: var(--font-serif-tc);
+  -webkit-font-smoothing: antialiased;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.autumn-home-shell.fonts-pending :is(#layer-header, #layer-menu, #layer-save-region, .autumn-feature-space) {
+  visibility: hidden;
+}
+
+.autumn-home-shell.fonts-local {
+  --font-serif-tc: 'Songti TC', 'PMingLiU', Georgia, serif;
+  --font-serif-en: Georgia, serif;
+  --font-num: system-ui, -apple-system, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+}
+
+:where(.autumn-home-shell) * {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.autumn-home-shell .stage {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: #232a24;
+  box-shadow: 0 0 64px rgba(0, 0, 0, 0.55);
+  user-select: none;
+  container-type: inline-size;
+}
+
+.autumn-home-shell .stage-content {
+  --group-photo-top: 13.5%;
+  --group-photo-width: min(25cqw, 19dvh);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  margin-inline: auto;
+  container-type: inline-size;
+}
+
+@media (max-width: 480px) {
+  .autumn-home-shell .stage {
+    box-shadow: none;
+  }
+}
+
+.autumn-home-shell #layer-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.autumn-home-shell #layer-bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  transform-origin: 38% 34%;
+  display: block;
+}
+
+.autumn-home-shell .sunlight-orb,
+.autumn-home-shell .sunlight-mote {
+  position: absolute;
+  left: var(--light-x);
+  top: var(--light-y);
+  width: var(--light-size);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.autumn-home-shell .sunlight-orb {
+  background: var(--light-color, var(--gold-warm));
+  filter: blur(clamp(13px, 4cqw, 22px));
+  mix-blend-mode: screen;
+  opacity: .12;
+}
+
+.autumn-home-shell .sunlight-mote {
+  background: var(--light-color, var(--ink-lit));
+  opacity: 0;
+}
+
+@keyframes sunlight-orb-drift {
+  0% { opacity: .10; translate: 0 0; }
+  52% { opacity: var(--light-peak); }
+  100% { opacity: .12; translate: var(--light-drift) -13px; }
+}
+
+@keyframes sunlight-mote-drift {
+  0% { opacity: 0; translate: 0 0; }
+  24% { opacity: .20; }
+  48% { opacity: var(--light-peak); }
+  68% { opacity: .12; }
+  81% { opacity: calc(var(--light-peak) * .52); }
+  100% { opacity: 0; translate: var(--light-drift) -26px; }
+}
+
+.autumn-home-shell .drifting-leaves {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.autumn-home-shell .drifting-leaf {
+  position: absolute;
+  top: var(--leaf-top);
+  left: var(--leaf-left);
+  width: var(--leaf-size);
+  aspect-ratio: 1.12;
+  opacity: 0;
+  filter: blur(1.5px);
+}
+
+.autumn-home-shell .drifting-leaf::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(145deg, var(--gold-warm), var(--leaf-color) 66%);
+  clip-path: polygon(49% 2%, 56% 18%, 54% 28%, 67% 16%, 66% 30%, 75% 27%, 69% 46%, 88% 39%, 84% 49%, 99% 48%, 84% 62%, 88% 68%, 69% 73%, 75% 82%, 56% 79%, 55% 98%, 51% 98%, 51% 79%, 31% 85%, 35% 75%, 15% 73%, 19% 65%, 2% 54%, 16% 53%, 11% 43%, 31% 49%, 23% 29%, 35% 35%, 33% 20%, 46% 32%, 43% 18%);
+}
+
+.autumn-home-shell .drifting-leaf:nth-child(1) {
+  --leaf-top: 11%;
+  --leaf-left: 102%;
+  --leaf-size: 6cqw;
+  --leaf-drift: -24cqw;
+  --leaf-fall: 39cqw;
+  --leaf-color: var(--coral-heart);
+  --leaf-delay: 3s;
+}
+
+.autumn-home-shell .drifting-leaf:nth-child(2) {
+  --leaf-top: 46%;
+  --leaf-left: -7%;
+  --leaf-size: 7cqw;
+  --leaf-drift: 21cqw;
+  --leaf-fall: 42cqw;
+  --leaf-color: var(--gold-amber);
+  --leaf-delay: 14s;
+}
+
+.autumn-home-shell .drifting-leaf:nth-child(3) {
+  --leaf-top: 69%;
+  --leaf-left: 101%;
+  --leaf-size: 8.5cqw;
+  --leaf-drift: -32cqw;
+  --leaf-fall: 40cqw;
+  --leaf-color: var(--coral-heart);
+  --leaf-delay: 26s;
+}
+
+@keyframes autumn-breathe {
+  from { transform: scale(1); }
+  to { transform: scale(1.075); }
+}
+
+@keyframes autumn-leaf-drift {
+  0% { opacity: 0; transform: translate(0, 0) rotate(-22deg); }
+  8% { opacity: 0.48; }
+  21% { opacity: 0.42; }
+  30%, 100% { opacity: 0; transform: translate(var(--leaf-drift), var(--leaf-fall)) rotate(34deg); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .autumn-home-shell #layer-bg img { animation: autumn-breathe 15s ease-in-out infinite alternate; }
+  .autumn-home-shell .sunlight-orb { animation: sunlight-orb-drift var(--light-duration) ease-in-out var(--light-delay) infinite alternate; }
+  .autumn-home-shell .sunlight-mote { animation: sunlight-mote-drift var(--light-duration) linear var(--light-delay) infinite; }
+  .autumn-home-shell .drifting-leaves { display: block; }
+  .autumn-home-shell .drifting-leaf { animation: autumn-leaf-drift 36s linear var(--leaf-delay) infinite; }
+}
+
+.autumn-home-shell #layer-atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(58% 34% at 0% 4%, rgba(255, 216, 168, 0.16) 0%, transparent 72%),
+    radial-gradient(48% 28% at 4% 66%, rgba(255, 198, 148, 0.14) 0%, transparent 70%);
+}
+
+.autumn-home-shell #layer-curves {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.autumn-home-shell #layer-curves svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.autumn-home-shell #layer-windchime {
+  --windchime-cycle: 12s ease-in-out -3s infinite;
+  --windchime-spread: clamp(0px, calc((100cqw - 500px) / 45), 4px);
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 500px;
+  height: 830px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.autumn-home-shell #layer-windchime svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.autumn-home-shell #chime-strand-left {
+  translate: var(--windchime-spread) 0;
+}
+
+.autumn-home-shell #chime-strand-mid {
+  translate: calc(var(--windchime-spread) * 2) 0;
+}
+
+.autumn-home-shell .windchime-mobile {
+  --windchime-anchor: 14.2%;
+  --windchime-tag-joint: 17.5%;
+  position: absolute;
+  top: 0;
+  left: calc(11.6% + var(--windchime-spread) * 3);
+  width: 58%;
+  aspect-ratio: 941 / 1671;
+  translate: calc(-1 * var(--windchime-anchor)) 0;
+  transform-origin: var(--windchime-anchor) 0;
+}
+
+.autumn-home-shell .windchime-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  filter: brightness(1.16);
+}
+
+.autumn-home-shell .windchime-img--glow {
+  z-index: 1;
+  mix-blend-mode: plus-lighter;
+  filter: brightness(1.22) drop-shadow(0 0 14px rgba(255, 214, 162, 0.55));
+}
+
+.autumn-home-shell .windchime-img--back {
+  z-index: 2;
+}
+
+.autumn-home-shell .windchime-img--tag {
+  z-index: 3;
+  transform-origin: var(--windchime-anchor) var(--windchime-tag-joint);
+}
+
+.autumn-home-shell .windchime-img--front {
+  z-index: 4;
+}
+
+@keyframes windchime-sway {
+  from, to { transform: rotate(-2deg); }
+  50% { transform: rotate(2deg); }
+}
+
+@keyframes windchime-tag-sway {
+  from, to { transform: rotate(-3.5deg); }
+  50% { transform: rotate(4deg); }
+}
+
+@keyframes droplet-sway {
+  from, to { transform: rotate(calc(-1 * var(--droplet-angle))); }
+  50% { transform: rotate(var(--droplet-angle)); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .autumn-home-shell .windchime-mobile {
+    animation: windchime-sway var(--windchime-cycle);
+  }
+
+  .autumn-home-shell .windchime-img--tag {
+    animation: windchime-tag-sway 9s ease-in-out -2.1s infinite;
+  }
+
+  .autumn-home-shell #chime-strand-left,
+  .autumn-home-shell #chime-strand-mid {
+    animation: droplet-sway var(--windchime-cycle);
+  }
+
+  .autumn-home-shell #chime-strand-left {
+    --droplet-angle: 1.3deg;
+    transform-origin: 19px 0;
+    animation-timing-function: cubic-bezier(0.60, 0, 0.79, 1);
+  }
+
+  .autumn-home-shell #chime-strand-mid {
+    --droplet-angle: 1.8deg;
+    transform-origin: 32px 0;
+    animation-timing-function: cubic-bezier(0.60, 0, 0.45, 1);
+  }
+}
+
+.autumn-home-shell #layer-polaroids {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.autumn-home-shell .polaroid-behind {
+  position: absolute;
+  inset: 0;
+}
+
+.autumn-home-shell .polaroid-corners {
+  position: absolute;
+  inset: calc(-1 * var(--frame-border-width));
+  visibility: hidden;
+}
+
+.autumn-home-shell .polaroid-corners > span { position: absolute; }
+.autumn-home-shell .polaroid-corners > :nth-child(1) { top: 0; left: 0; }
+.autumn-home-shell .polaroid-corners > :nth-child(2) { top: 0; right: 0; }
+.autumn-home-shell .polaroid-corners > :nth-child(3) { bottom: 0; right: 0; }
+.autumn-home-shell .polaroid-corners > :nth-child(4) { bottom: 0; left: 0; }
+
+.autumn-home-shell .polaroid {
+  position: absolute;
+  background: var(--frame-glass);
+  border: var(--frame-border-width) solid var(--frame-rim);
+  border-radius: 1px;
+  padding: clamp(4px, 1.1cqw, 5px);
+  box-shadow: 0 5px 15px var(--frame-shadow), 0 0 7px var(--frame-glow);
+}
+
+.autumn-home-shell .polaroid::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 31% 4% at 13% 0%, var(--frame-glint), var(--frame-glint-warm) 45%, transparent),
+    radial-gradient(ellipse 36% 5% at var(--frame-lower-glint, 24%) 100%, var(--frame-glint), var(--frame-glint-warm) 40%, transparent);
+  filter: drop-shadow(0 0 3px var(--frame-glint-warm));
+}
+
+.autumn-home-shell .polaroid-photo {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+.autumn-home-shell .polaroid-photo-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: contrast(0.96) saturate(0.95) sepia(0.10);
+}
+
+.autumn-home-shell .polaroid--sunset {
+  --polaroid-drift: -3px;
+  z-index: 1;
+  background: var(--frame-foreground-mat);
+  left: 42.8%;
+  top: 17%;
+  width: min(27.8%, 19dvh);
+  transform: rotate(-6deg);
+}
+
+.autumn-home-shell #layer-polaroids.is-glass-ready .polaroid--sunset {
+  background: var(--frame-glass);
+}
+
+.autumn-home-shell .polaroid--sunset .polaroid-photo {
+  aspect-ratio: 1018 / 1440;
+}
+
+.autumn-home-shell .polaroid--group {
+  --polaroid-drift: 3px;
+  --frame-lower-glint: 78%;
+  left: 67.1%;
+  top: var(--group-photo-top);
+  width: var(--group-photo-width);
+  transform: rotate(5deg);
+}
+
+.autumn-home-shell .polaroid--group .polaroid-photo {
+  aspect-ratio: 1058 / 1036;
+}
+
+.autumn-home-shell #layer-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 8;
+  padding: 4.1% 5.2% 0 5.7%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+}
+
+.autumn-home-shell .header-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.autumn-home-shell .brand-title {
+  margin-top: 3cqw;
+  font-family: var(--font-serif-en);
+  font-size: 2.2cqw;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  line-height: 1.25;
+  color: var(--ink-bright);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
+}
+
+.autumn-home-shell .brand-version {
+  margin-top: 0.8cqw;
+  font-family: var(--font-num);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-size: 2.15cqw;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  color: rgba(208, 195, 174, 0.78);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+}
+
+.autumn-home-shell .brand-dash {
+  margin-top: 1.8cqw;
+  width: 2.0cqw;
+  height: 1px;
+  background: rgba(238, 226, 208, 0.45);
+}
+
+.autumn-home-shell #layer-menu {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+
+.autumn-home-shell .menu-item {
+  position: absolute;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 2.0cqw;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  color: var(--ink-bright);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.autumn-home-shell .menu-item--script {
+  left: 25.4%;
+  top: 17.2%;
+}
+
+.autumn-home-shell .menu-item--character {
+  left: 16.3%;
+  top: 26.7%;
+}
+
+.autumn-home-shell .menu-item--settings {
+  left: 15.8%;
+  top: 36.7%;
+}
+
+.autumn-home-shell .menu-icon {
+  width: 5.0cqw;
+  height: 5.0cqw;
+  flex-shrink: 0;
+  margin-top: 0.35cqw;
+  color: var(--ink-icon);
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.22));
+}
+
+.autumn-home-shell .menu-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.18;
+}
+
+.autumn-home-shell .menu-zh {
+  font-family: var(--font-serif-tc);
+  font-size: min(3.45cqw, 2.45dvh);
+  font-weight: 300;
+  letter-spacing: 0.14em;
+  color: var(--ink-lit);
+  text-shadow: 0 1px 8px rgba(24, 20, 16, 0.28);
+}
+
+.autumn-home-shell .menu-en {
+  margin-top: 0.7cqw;
+  font-family: var(--font-serif-en);
+  font-style: italic;
+  font-size: min(2.25cqw, 1.65dvh);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: rgba(206, 192, 170, 0.72);
+  text-shadow: 0 1px 4px rgba(24, 20, 16, 0.24);
+}
+
+.autumn-home-shell #layer-save-region {
+  position: absolute;
+  inset: 45% auto 0 50%;
+  z-index: 6;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: min(100%, 66dvh);
+  translate: -50% 0;
+  padding-top: min(5cqw, 4dvh);
+  padding-bottom: 2.5dvh;
+  container-type: inline-size;
+}
+
+.autumn-home-shell #layer-save-card {
+  position: relative;
+  width: 100%;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.autumn-home-shell .save-tab-label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5cqw;
+  text-align: center;
+  padding-left: 0.34em;
+  margin-bottom: 1.5cqw;
+  font-size: 2.15cqw;
+  font-weight: 400;
+  letter-spacing: 0.34em;
+  color: var(--ink-soft);
+  opacity: 0.82;
+  text-shadow: 0 1px 6px rgba(15, 18, 22, 0.45);
+}
+
+.autumn-home-shell #layer-save-region:not(.is-empty-state) .save-tab-label:not(.is-turn-ready) {
+  color: var(--ink-lit);
+  opacity: 1;
+  font-weight: 500;
+  text-shadow: none;
+}
+
+.autumn-home-shell .save-tab-label.is-turn-ready {
+  color: var(--gold-warm);
+  opacity: 1;
+  text-shadow: 0 0 12px rgba(230, 195, 148, 0.42), 0 1px 6px rgba(15, 18, 22, 0.5);
+}
+
+.autumn-home-shell .save-ready-dot {
+  width: 1.25cqw;
+  height: 1.25cqw;
+  border-radius: 50%;
+  background: var(--gold-warm);
+  box-shadow: 0 0 8px var(--gold-warm), 0 0 14px rgba(226, 158, 88, 0.65);
+  flex: none;
+  margin-left: -0.34em;
+}
+
+@keyframes autumn-ready-pulse {
+  0%, 100% { opacity: 0.72; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.18); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .autumn-home-shell .save-ready-dot {
+    animation: autumn-ready-pulse 2.6s ease-in-out infinite;
+  }
+}
+
+.autumn-home-shell .save-card-inner {
+  position: relative;
+  margin: 0 11%;
+  pointer-events: auto;
+}
+
+.autumn-home-shell .save-header {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.autumn-home-shell .save-ornament {
+  display: flex;
+  align-items: center;
+  gap: 1.8cqw;
+  margin: 1.25cqw auto 1cqw;
+  color: var(--gold-warm);
+  font-size: 3.2cqw;
+  line-height: 1;
+}
+
+.autumn-home-shell .save-ornament::before,
+.autumn-home-shell .save-ornament::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--divider-line));
+}
+
+.autumn-home-shell .save-ornament::after { transform: scaleX(-1); }
+
+.autumn-home-shell #layer-save-region:not(.is-empty-state) .save-ornament {
+  width: 52%;
+}
+
+.autumn-home-shell #layer-save-region:not(.is-empty-state) .save-ornament::before,
+.autumn-home-shell #layer-save-region:not(.is-empty-state) .save-ornament::after {
+  opacity: 0.78;
+}
+
+.autumn-home-shell .save-ornament svg {
+  width: 2.7cqw;
+  height: 2.7cqw;
+  flex: none;
+  color: var(--ink-lit);
+  filter: drop-shadow(0 0 2px var(--gold-warm)) drop-shadow(0 0 5px var(--frame-glint-warm));
+}
+
+.autumn-home-shell .save-title {
+  font-size: 4.0cqw;
+  font-weight: 300;
+  letter-spacing: 0.1em;
+  padding-left: 0.1em;
+  color: var(--ink-lit);
+  text-shadow: 0 1px 8px rgba(18, 16, 12, 0.26);
+  display: flex;
+  align-items: center;
+  gap: 1.8cqw;
+  white-space: nowrap;
+}
+
+.autumn-home-shell .save-title-sep {
+  width: 1px;
+  height: 3.9cqw;
+  background: rgba(242, 228, 208, 0.42);
+  transform: translateY(0.15cqw);
+}
+
+.autumn-home-shell #layer-save-region:not(.is-empty-state) .save-title {
+  font-size: clamp(14px, min(4.45cqw, 3.1dvh), 25px);
+}
+
+.autumn-home-shell .save-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.2cqw;
+}
+
+.autumn-home-shell .save-lyric {
+  font-family: var(--font-serif-tc);
+  font-size: 2.35cqw;
+  font-weight: 300;
+  letter-spacing: 0.24em;
+  padding-left: 0.24em;
+  color: var(--ink-main);
+  opacity: 0.92;
+  text-align: center;
+  text-shadow: 0 1px 10px rgba(14, 14, 12, 0.62);
+}
+
+.autumn-home-shell .save-eq {
+  display: inline-flex;
+  align-self: center;
+  align-items: flex-end;
+  gap: 0.9cqw;
+  height: 3.0cqw;
+  opacity: 0.72;
+}
+
+.autumn-home-shell .save-eq span {
+  width: 0.46cqw;
+  border-radius: 99px;
+  background: linear-gradient(180deg, rgba(244, 224, 198, 0.88), rgba(224, 186, 148, 0.72));
+}
+
+.autumn-home-shell .save-eq span:nth-child(1) { height: 0.85cqw; }
+.autumn-home-shell .save-eq span:nth-child(2) { height: 1.65cqw; }
+.autumn-home-shell .save-eq span:nth-child(3) { height: 2.55cqw; }
+.autumn-home-shell .save-eq span:nth-child(4) { height: 3.2cqw; }
+.autumn-home-shell .save-eq span:nth-child(5) { height: 2.15cqw; }
+.autumn-home-shell .save-eq span:nth-child(6) { height: 0.95cqw; }
+
+.autumn-home-shell .save-summary {
+  position: relative;
+  width: fit-content;
+  min-width: 64%;
+  max-width: 96%;
+  margin: 2.8cqw auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.7cqw;
+  padding: 3.6cqw 7.6cqw 4.1cqw;
+  text-align: center;
+}
+
+.autumn-home-shell .save-threads {
+  position: absolute;
+  inset: -4% -4% -6%;
+  width: 108%;
+  height: 110%;
+  pointer-events: none;
+}
+
+.autumn-home-shell .save-summary:not(.save-summary--empty) {
+  width: 100%;
+  max-width: 100%;
+  margin-top: min(2.4cqw, 1.55dvh);
+  padding: min(2cqw, 1.25dvh) 7cqw min(3cqw, 1.9dvh);
+  gap: min(1.25cqw, 0.8dvh);
+}
+
+.autumn-home-shell .save-summary:not(.save-summary--empty) .save-threads {
+  inset: -3% -1% auto;
+  width: 102%;
+  height: 106%;
+}
+
+.autumn-home-shell .save-line {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55em;
+  line-height: 1.45;
+  letter-spacing: 0.08em;
+  padding-left: 0.08em;
+  text-shadow: 0 1px 6px rgba(18, 16, 12, 0.34);
+}
+
+.autumn-home-shell .save-line--people {
+  font-size: clamp(11px, 2.75cqw, 15px);
+  font-weight: 300;
+  color: var(--ink-bright);
+}
+
+.autumn-home-shell .save-line--location,
+.autumn-home-shell .save-line--time {
+  font-size: clamp(10px, 2.35cqw, 13px);
+  font-weight: 300;
+  color: var(--ink-main);
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 8px rgba(14, 14, 12, 0.55);
+}
+
+.autumn-home-shell .save-line--time {
+  font-size: clamp(10px, 2.15cqw, 12px);
+  color: var(--ink-soft);
+}
+
+.autumn-home-shell .save-line--location {
+  color: color-mix(in srgb, var(--ink-main) 65%, var(--ink-bright));
+}
+
+.autumn-home-shell #layer-save-region.is-empty-state {
+  justify-content: flex-start;
+  padding-top: min(5cqw, 4dvh);
+}
+
+.autumn-home-shell .save-summary--empty {
+  width: 86%;
+  min-width: 86%;
+  margin-top: 2.4cqw;
+  padding: 4.0cqw 5.5cqw 3.8cqw;
+  gap: 1.0cqw;
+}
+
+.autumn-home-shell #layer-save-region.is-empty-state:has(.autumn-api-slot:empty) .save-summary--empty {
+  margin-top: 8.5cqw;
+}
+
+.autumn-home-shell .save-line--empty {
+  font-size: 2.45cqw;
+  font-weight: 300;
+  letter-spacing: 0.14em;
+  padding-left: 0.14em;
+  color: var(--ink-lit);
+  opacity: 0.92;
+  text-shadow: 0 1px 10px rgba(14, 14, 12, 0.52);
+}
+
+.autumn-home-shell .save-line--empty-lead {
+  padding-left: 0.5em;
+}
+
+.autumn-home-shell .save-k {
+  color: var(--ink-soft);
+  opacity: 0.95;
+  margin-right: 0.15em;
+}
+
+.autumn-home-shell .save-v {
+  color: color-mix(in srgb, var(--ink-bright) 78%, var(--ink-lit));
+  font-weight: 400;
+}
+
+.autumn-home-shell .save-member {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+}
+
+.autumn-home-shell :is(.save-sep, .save-member-dot) {
+  width: 0.95cqw;
+  height: 0.95cqw;
+  border-radius: 50%;
+  opacity: 0.85;
+  flex: none;
+}
+
+.autumn-home-shell .save-sep {
+  background: var(--ink-soft);
+}
+
+.autumn-home-shell .save-line--people > .save-k {
+  margin-right: 0;
+}
+
+.autumn-home-shell .save-member-dot {
+  --member-muted: color-mix(in srgb, var(--member-color, var(--gold-warm)) 52%, #c99a7a);
+  background: var(--member-muted);
+  box-shadow: 0 0 5px color-mix(in srgb, var(--member-muted) 65%, transparent);
+}
+
+.autumn-home-shell #layer-actions {
+  position: relative;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2.6cqw;
+  pointer-events: none;
+}
+
+.autumn-home-shell #layer-save-region:not(.is-empty-state) {
+  justify-content: flex-start;
+}
+
+.autumn-home-shell #layer-save-region:not(.is-empty-state) #layer-actions {
+  margin-top: min(6cqw, 3.5dvh);
+}
+
+.autumn-home-shell #layer-save-region:not(.is-empty-state) .save-footer {
+  margin-top: auto;
+}
+
+.autumn-home-shell .autumn-feature-space {
+  position: absolute;
+  z-index: 7;
+  inset-block-start: calc(var(--group-photo-top) + var(--group-photo-width) + clamp(8px, 2.2cqw, 14px));
+  inset-inline-end: calc(4% + clamp(2px, 12cqw - 36px, 12px));
+}
+
+.autumn-home-shell .home-feature {
+  --home-feature-text: var(--ink-lit);
+  --home-feature-accent: var(--gold-warm);
+  --home-feature-serif: var(--font-serif-en);
+  --home-feature-size: clamp(15px, 3.7cqw, 19px);
+  padding-inline: 8px;
+  font-family: var(--font-serif-tc);
+  text-shadow: 0 1px 8px var(--ag-espresso);
+}
+
+.autumn-home-shell .home-feature-dot { order: -1; }
+.autumn-home-shell .home-feature-text { text-align: start; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .autumn-home-shell .home-feature:not(:hover, :focus-visible) .home-feature-dot {
+    animation: home-feature-breathe 5.6s ease-in-out infinite;
+  }
+}
+
+@keyframes home-feature-breathe {
+  50% { filter: brightness(1.12); }
+}
+
+.autumn-home-shell .save-ready-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.9cqw;
+  margin-left: 0.4cqw;
+  color: var(--gold-warm);
+  font-size: 2.15cqw;
+  font-weight: 300;
+  letter-spacing: 0.16em;
+  line-height: 1;
+  text-shadow: 0 0 10px rgba(230, 195, 148, 0.45);
+}
+
+.autumn-home-shell .save-ready-tag::before {
+  content: '✦';
+  font-size: 1.65cqw;
+  opacity: 0.88;
+}
+
+.autumn-home-shell .btn-continue.is-turn-ready::before,
+.autumn-home-shell .btn-continue.is-turn-ready::after {
+  background: linear-gradient(to right, transparent, rgba(230, 195, 148, 0.85));
+}
+
+.autumn-home-shell .autumn-api-hint {
+  position: relative;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55cqw;
+  padding: 0.55cqw 1.4cqw;
+  border: 0;
+  background: transparent;
+  color: var(--gold-warm);
+  opacity: 0.72;
+  font-family: var(--font-serif-tc);
+  font-size: 2.15cqw;
+  font-weight: 300;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  text-shadow: 0 1px 6px rgba(15, 18, 22, 0.48);
+  transition: opacity 280ms ease, color 240ms ease, text-shadow 280ms ease;
+}
+
+.autumn-home-shell .btn-restart + .autumn-api-hint {
+  margin-top: 0.8cqw;
+}
+
+.autumn-home-shell .autumn-api-hint:is(:hover, :active, :focus-visible) {
+  opacity: 1;
+  mix-blend-mode: plus-lighter;
+  color: #fff6e6;
+  text-shadow: 0 0 0.55em var(--gold-warm), 0 0 1.15em rgba(230, 195, 148, 0.52);
+}
+
+.autumn-home-shell .autumn-api-hint-arrow {
+  display: inline-block;
+  margin-right: -0.14em;
+  transition: transform 220ms ease;
+}
+
+.autumn-home-shell .autumn-api-hint:is(:hover, :focus-visible) .autumn-api-hint-arrow {
+  transform: translateX(0.45cqw);
+}
+
+.autumn-home-shell .autumn-api-slot {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.autumn-home-shell #layer-actions.is-empty-actions {
+  margin-bottom: 3cqw;
+}
+
+.autumn-home-shell .autumn-api-notice-btn {
+  position: relative;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1cqw;
+  padding: 0.7cqw 1.6cqw;
+  border: 0;
+  background: transparent;
+  color: #f3dcb5;
+  font-family: var(--font-serif-tc);
+  font-size: 2.4cqw;
+  font-weight: 300;
+  letter-spacing: 0.13em;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  text-shadow: 0 0 10px rgba(230, 195, 148, 0.28), 0 1px 8px rgba(14, 14, 12, 0.54);
+  transition: color 240ms ease, text-shadow 240ms ease;
+}
+
+.autumn-home-shell .autumn-api-notice-icon {
+  width: 2.35cqw;
+  height: 2.35cqw;
+  flex: none;
+  color: var(--gold-warm);
+  opacity: 0.94;
+  filter: drop-shadow(0 0 4px rgba(230, 195, 148, 0.36));
+  transition: color 240ms ease, filter 240ms ease;
+}
+
+.autumn-home-shell .autumn-api-notice-btn:is(:hover, :active, :focus-visible) {
+  mix-blend-mode: plus-lighter;
+  color: #fff6e6;
+  text-shadow: 0 0 0.55em var(--gold-warm), 0 0 1.15em rgba(230, 195, 148, 0.55);
+}
+
+.autumn-home-shell .autumn-api-notice-btn:is(:hover, :active, :focus-visible) .autumn-api-notice-icon {
+  color: #fff6e6;
+  filter: drop-shadow(0 0 0.48em var(--gold-warm));
+}
+
+.autumn-home-shell .autumn-api-notice-btn .autumn-api-hint-arrow {
+  margin-right: -0.13em;
+}
+
+.autumn-home-shell .autumn-api-notice-btn:is(:hover, :focus-visible) .autumn-api-hint-arrow {
+  transform: translateX(0.45cqw);
+}
+
+.autumn-home-shell .btn-action {
+  position: relative;
+  pointer-events: auto;
+  background: transparent;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.8cqw;
+  cursor: pointer;
+  font-family: var(--font-serif-tc);
+  font-weight: 300;
+  color: var(--ink-bright);
+}
+
+.autumn-home-shell .btn-action span {
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.autumn-home-shell .btn-action svg {
+  width: 2.7cqw;
+  height: 2.7cqw;
+  flex-shrink: 0;
+  color: var(--ink-icon);
+}
+
+.autumn-home-shell .btn-continue {
+  font-size: 4.0cqw;
+  font-weight: 400;
+  letter-spacing: 0.22em;
+  color: #f6ede0;
+  gap: 2.1cqw;
+  padding: 1.1cqw 0;
+  text-shadow: 0 0 16px rgba(230, 195, 148, 0.38), 0 1px 8px rgba(15, 18, 22, 0.55);
+}
+
+.autumn-home-shell .btn-continue span {
+  margin-right: -0.22em;
+}
+
+.autumn-home-shell .btn-continue::before,
+.autumn-home-shell .btn-continue::after {
+  content: '';
+  width: 11cqw;
+  height: 1px;
+  background: linear-gradient(to right, transparent, rgba(230, 195, 148, 0.58));
+  pointer-events: none;
+  transition: background 280ms ease;
+}
+
+.autumn-home-shell .btn-continue::after {
+  margin-inline-start: 5.1cqw;
+  transform: scaleX(-1);
+}
+
+.autumn-home-shell .btn-continue:is(:hover, :active, :focus-visible)::before,
+.autumn-home-shell .btn-continue:is(:hover, :active, :focus-visible)::after {
+  background: linear-gradient(to right, transparent, var(--gold-warm));
+}
+
+.autumn-home-shell .btn-continue svg {
+  width: 3.0cqw;
+  height: 3.0cqw;
+  color: var(--gold-warm);
+  filter: drop-shadow(0 0 5px rgba(230, 195, 148, 0.42));
+}
+
+.autumn-home-shell .btn-restart {
+  font-size: 2.7cqw;
+  letter-spacing: 0.16em;
+  color: var(--ink-main);
+  opacity: 0.68;
+  gap: 1.4cqw;
+  padding: 0.6cqw 1.6cqw;
+  padding-inline-end: 5.2cqw;
+  text-shadow: 0 1px 6px rgba(15, 18, 22, 0.45);
+  transition: opacity 280ms ease, text-shadow 280ms ease;
+}
+
+.autumn-home-shell .btn-restart span {
+  margin-right: -0.16em;
+}
+
+.autumn-home-shell .btn-restart:is(:hover, :active, :focus-visible) {
+  opacity: 1;
+}
+
+.autumn-home-shell .btn-restart svg {
+  width: 2.2cqw;
+  height: 2.2cqw;
+  translate: 0 0.1cqw;
+}
+
+.autumn-home-shell .menu-node,
+.autumn-home-shell .home-feature .home-feature-dot {
+  background: var(--ink-lit);
+  box-shadow: 0 0 5px 1px var(--badge-start), 0 0 12px 4px var(--gold-warm);
+}
+
+.autumn-home-shell .home-feature:is(:hover, :focus-visible) .home-feature-dot {
+  filter: brightness(1.22);
+}
+
+.autumn-home-shell .menu-node {
+  position: absolute;
+  width: clamp(4px, 1.18cqw, 8px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  translate: -50% -50%;
+  pointer-events: auto;
+  opacity: 1;
+  transition: filter 240ms ease, transform 240ms ease;
+}
+
+.autumn-home-shell .menu-node--script { left: 21.86%; top: 18.76%; }
+.autumn-home-shell .menu-node--character { left: 12.85%; top: 28.32%; }
+.autumn-home-shell .menu-node--settings { left: 12.27%; top: 38.35%; }
+
+.autumn-home-shell .menu-item,
+.autumn-home-shell .menu-icon,
+.autumn-home-shell .menu-zh,
+.autumn-home-shell .menu-en {
+  transition: color 240ms ease, text-shadow 240ms ease, filter 240ms ease;
+}
+
+.autumn-home-shell .menu-item:is(:hover, :active, :focus-visible),
+.autumn-home-shell .btn-action:is(:hover, :active, :focus-visible) {
+  mix-blend-mode: plus-lighter;
+}
+
+.autumn-home-shell .menu-item:is(:hover, :active, :focus-visible) .menu-zh,
+.autumn-home-shell .menu-item:is(:hover, :active, :focus-visible) .menu-en,
+.autumn-home-shell .btn-action:is(:hover, :active, :focus-visible) {
+  color: #fff6e6;
+  text-shadow: 0 0 0.55em var(--gold-warm), 0 0 1.15em rgba(230, 195, 148, 0.52);
+}
+
+.autumn-home-shell .menu-item:is(:hover, :active, :focus-visible) .menu-icon {
+  color: var(--gold-warm);
+  filter: drop-shadow(0 0 0.55em var(--gold-warm)) drop-shadow(0 0 1em rgba(230, 195, 148, 0.45));
+}
+
+.autumn-home-shell .menu-node:is(:hover, :active),
+.autumn-home-shell .stage:has(.menu-item--script:is(:hover, :active, :focus-visible)) .menu-node--script,
+.autumn-home-shell .stage:has(.menu-item--character:is(:hover, :active, :focus-visible)) .menu-node--character,
+.autumn-home-shell .stage:has(.menu-item--settings:is(:hover, :active, :focus-visible)) .menu-node--settings {
+  opacity: 1;
+  animation: none;
+  transform: scale(1.28);
+  filter: brightness(1.22);
+}
+
+.autumn-home-shell .btn-action:active {
+  text-shadow: 0 0 0.45em var(--gold-warm), 0 0 0.95em var(--gold-warm);
+}
+
+.autumn-home-shell .btn-action:is(:hover, :active, :focus-visible) svg {
+  color: var(--gold-warm);
+  filter: drop-shadow(0 0 0.48em var(--gold-warm));
+}
+
+@keyframes menu-node-pulse {
+  from, to { transform: scale(1); }
+  50% { transform: scale(1.1); }
+}
+
+@keyframes save-equalizer-rise {
+  0%, 100% { transform: scaleY(0.78); }
+  52% { transform: scaleY(1); }
+  76% { transform: scaleY(0.88); }
+}
+
+@keyframes polaroid-float {
+  from, to { translate: 0 3px; scale: 1; }
+  50% { translate: var(--polaroid-drift) -5px; scale: 1.025; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .autumn-home-shell .menu-node {
+    animation: menu-node-pulse 6s ease-in-out infinite;
+    transition: filter 300ms ease;
+  }
+
+  .autumn-home-shell .menu-node:nth-of-type(2n) { animation-delay: -1.4s; }
+  .autumn-home-shell .menu-node:nth-of-type(3n) { animation-delay: -2.6s; }
+
+  .autumn-home-shell .menu-item,
+  .autumn-home-shell .btn-action {
+    transition: text-shadow 280ms ease;
+  }
+
+  .autumn-home-shell .btn-action svg {
+    transition: color 280ms ease, filter 280ms ease;
+  }
+
+  .autumn-home-shell .save-eq span {
+    transform-origin: center bottom;
+    animation: save-equalizer-rise 3.8s ease-in-out infinite;
+  }
+
+  .autumn-home-shell .save-eq span:nth-child(2n) { animation-delay: -1.1s; }
+  .autumn-home-shell .save-eq span:nth-child(3n) { animation-delay: -2.3s; }
+
+  .autumn-home-shell .polaroid--sunset { animation: polaroid-float 12s ease-in-out -2s infinite; }
+  .autumn-home-shell .polaroid--group { animation: polaroid-float 15s ease-in-out -8s infinite; }
+}
+
+/* ==================== 淺色模式秋季主線劇情頁（僅作用於主線預覽，不影響其他頁） ==================== */
+:root[data-appearance="light"]:has(:is(.autumn-home-shell, .main.autumn-game, .main.settings)),
+:root[data-appearance="light"]:has(:is(.autumn-home-shell, .main.autumn-game, .main.settings)) body {
+  background: #141715;
+}
+
+:root[data-appearance="light"] {
+  --ag-serif-tc: 'Noto Serif TC', 'Songti TC', 'PMingLiU', Georgia, serif;
+  --ag-serif-en: 'Cormorant Garamond', 'Noto Serif TC', Georgia, serif;
+  --ag-num-font: 'Lora', 'Noto Serif TC', system-ui, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  --ag-ink-lit: #f2e6d0;
+  --ag-ink-main: #e4d6be;
+  --ag-ink-soft: rgba(226, 212, 190, 0.78);
+  --ag-ink-muted: rgba(210, 194, 168, 0.58);
+  --ag-gold: #e6c394;
+  --ag-gold-bright: #f2d4a2;
+  --ag-gold-line: rgba(226, 208, 182, 0.34);
+  --ag-gold-line-strong: rgba(226, 208, 182, 0.56);
+  --ag-smoke: rgba(22, 29, 25, 0.62);
+  --ag-smoke-deep: rgba(16, 22, 19, 0.76);
+  --ag-text-shadow: 0 1px 4px color-mix(in srgb, var(--ag-smoke-deep) 30%, transparent);
+  --ag-parchment: #e2d3b8;
+  --ag-espresso: #34261b;
+  --ag-paper-detail: #4e3b28;
+  --ag-paper-line: color-mix(in srgb, var(--ag-paper-detail) 27%, transparent);
+}
+
+:root[data-appearance="light"] .app:has(.main.autumn-game),
+:root[data-appearance="light"] .app:has(.main.settings) {
+  box-shadow: 0 0 64px rgba(0, 0, 0, 0.58);
+  color: var(--ag-ink-main);
+  font-family: var(--ag-serif-tc);
+}
+
+:root[data-appearance="light"] .app:has(.main.autumn-game) {
+  border-inline: none;
+}
+
+:root[data-appearance="light"] .app:has(.main.settings) {
+  border-inline-color: rgba(226, 208, 182, 0.16);
+}
+
+:root[data-appearance="light"] .app:has(:is(.main.autumn-game, .main.settings))::before {
+  background: url("assets/bg/home-autumn-bg-clean.PNG") center top / cover no-repeat;
+  opacity: 1;
+}
+
+:root[data-appearance="light"] .app:has(:is(.main.autumn-game, .main.settings))::after {
+  background:
+    radial-gradient(64% 40% at 0% 4%, rgba(255, 216, 162, 0.24) 0%, transparent 72%),
+    radial-gradient(52% 32% at 2% 62%, rgba(255, 198, 144, 0.16) 0%, transparent 70%);
+  animation: none;
+  opacity: 1;
+}
+
+/* 頂欄沿用共用版面，只在這裡套用秋季配色與陰影。 */
+:root[data-appearance="light"] .header.autumn-game-header {
+  background: linear-gradient(180deg, rgba(18, 24, 20, 0.34) 0%, rgba(18, 24, 20, 0.14) 100%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 1px solid rgba(226, 208, 182, 0.22);
+  font-family: var(--ag-serif-tc);
+}
+:root[data-appearance="light"] .header.autumn-game-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+:root[data-appearance="light"] .app:has(.main.autumn-game) .header.autumn-game-header {
+  /* 讓底色蓋到邊緣，內側保留 1px 與深色頂欄對齊。 */
+  padding-inline: 1px;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--ag-espresso) 36%, transparent),
+    color-mix(in srgb, var(--ag-espresso) 22%, transparent));
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .icon-btn {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--ag-ink-main);
+  transition: color 180ms ease;
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .topbar > .icon-btn {
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .icon-btn:hover {
+  background: transparent;
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .title-btn span {
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-weight: 500;
+  text-shadow: var(--ag-text-shadow);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .title-btn:hover span {
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .title-btn .ic {
+  color: var(--ag-ink-muted);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .title-input {
+  background: rgba(18, 24, 20, 0.72);
+  border: 1px solid var(--ag-gold-line-strong);
+  border-radius: 6px;
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .meta-bar {
+  background: transparent;
+  border-top-color: color-mix(in srgb, var(--ag-gold-line) 65%, transparent);
+  color: var(--ag-ink-soft);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .meta-left {
+  color: var(--ag-ink-lit);
+  text-shadow: var(--ag-text-shadow);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .meta-item .ic {
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .topbar > .icon-btn .ic,
+:root[data-appearance="light"] .header.autumn-game-header .meta-item .ic {
+  opacity: .9;
+  filter: drop-shadow(var(--ag-text-shadow));
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .meta-bar .sep {
+  color: var(--ag-gold-line-strong);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .round-pill {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ag-ink-soft);
+  font-family: inherit;
+}
+
+/* 主線捲動區 */
+:root[data-appearance="light"] .main.autumn-game {
+  padding: 18px 14px 180px;
+  gap: 20px;
+}
+
+/* 世界觀適配提示條（AI 判定） */
+:root[data-appearance="light"] .main.autumn-game .adapt-banner {
+  background: rgba(22, 29, 25, 0.56);
+  border: 1px solid var(--ag-gold-line);
+  color: var(--ag-ink-main);
+  box-shadow: none;
+  backdrop-filter: blur(6px);
+}
+
+:root[data-appearance="light"] .main.autumn-game .adapt-banner:hover {
+  background: rgba(22, 29, 25, 0.70);
+  border-color: var(--ag-gold-line-strong);
+}
+
+:root[data-appearance="light"] .main.autumn-game .adapt-banner .ic,
+:root[data-appearance="light"] .main.autumn-game .adapt-banner strong {
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .main.autumn-game .adapt-badge {
+  background: rgba(230, 195, 148, 0.16);
+  border: 1px solid var(--ag-gold-line);
+  color: var(--ag-ink-lit);
+}
+
+/* 玩家上一輪回覆 */
+:root[data-appearance="light"] .main.autumn-game .turn-reply {
+  margin: 18px 0 54px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-reply .mini-btn {
+  background: transparent;
+  border: none;
+  color: var(--ag-ink-soft);
+  padding: 6px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-reply .mini-btn .ic {
+  width: 15px;
+  height: 15px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-reply .mini-btn:hover {
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .main.autumn-game .choice-echo {
+  background: rgba(22, 29, 25, 0.20);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--ag-gold-line-strong);
+  border-radius: 12px;
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-size: 13px;
+  line-height: 1.65;
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] .main.autumn-game .choice-tag {
+  background: transparent;
+  border: none;
+  color: var(--ag-gold-bright);
+  font-family: var(--ag-serif-en);
+  font-style: italic;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 0 4px 0 0;
+}
+
+/* 回合卡片：純透明底＋左右對稱留白（36px），讓正文與卡片完全置中 */
+:root[data-appearance="light"] .main.autumn-game .turn {
+  position: relative;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 40px 36px 22px 36px;
+  margin-top: 28px;
+  overflow: visible;
+}
+
+/* 沒有玩家回覆隔開時，為往上凸出的拱門留出空間。 */
+:root[data-appearance="light"] .main.autumn-game .turn + .turn {
+  margin-top: 40px;
+}
+
+/* 框內單一連續霧面底色（含頂部流線拱門＋四個 16px 內凹角，同一層模糊完全無接縫） */
+.ag-frame-fill {
+  position: absolute;
+  top: -27px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: rgba(18, 24, 20, 0.16);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  -webkit-mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 28'%3E%3Cpath d='M0 28 C46 28 76 1.5 130 1.5 C184 1.5 214 28 260 28 Z' fill='%23000'/%3E%3C/svg%3E") 50% 0 / 260px 28px no-repeat,
+    radial-gradient(circle 16px at 0 0, transparent 98%, #000 100%) 0 27px / 51% calc(51% - 13.5px) no-repeat,
+    radial-gradient(circle 16px at 100% 0, transparent 98%, #000 100%) 100% 27px / 51% calc(51% - 13.5px) no-repeat,
+    radial-gradient(circle 16px at 0 100%, transparent 98%, #000 100%) 0 100% / 51% calc(51% - 13.5px) no-repeat,
+    radial-gradient(circle 16px at 100% 100%, transparent 98%, #000 100%) 100% 100% / 51% calc(51% - 13.5px) no-repeat;
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 28'%3E%3Cpath d='M0 28 C46 28 76 1.5 130 1.5 C184 1.5 214 28 260 28 Z' fill='%23000'/%3E%3C/svg%3E") 50% 0 / 260px 28px no-repeat,
+    radial-gradient(circle 16px at 0 0, transparent 98%, #000 100%) 0 27px / 51% calc(51% - 13.5px) no-repeat,
+    radial-gradient(circle 16px at 100% 0, transparent 98%, #000 100%) 100% 27px / 51% calc(51% - 13.5px) no-repeat,
+    radial-gradient(circle 16px at 0 100%, transparent 98%, #000 100%) 0 100% / 51% calc(51% - 13.5px) no-repeat,
+    radial-gradient(circle 16px at 100% 100%, transparent 98%, #000 100%) 100% 100% / 51% calc(51% - 13.5px) no-repeat;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn > :not(.ag-frame-fill):not(.ag-frame-slot):not(.ag-frame-top):not(.ag-side-thread) {
+  position: relative;
+  z-index: 1;
+}
+
+/* 單一連續雕花雙線金框 SVG（整合四邊、四個同心內凹角、四角星芒與頂部拱門，完全零接縫） */
+.ag-frame-slot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ag-frame-svg {
+  position: absolute;
+  top: -33px;
+  left: 0;
+  width: 100%;
+  height: calc(100% + 33px);
+  pointer-events: none;
+  overflow: visible;
+  background: transparent;
+}
+
+/* 串流時上下雕花維持固定高度，側邊直線隨回合伸長。 */
+.ag-stream-frame-cap {
+  position: absolute;
+  inset-inline: 0;
+  height: 153px;
+}
+
+.ag-stream-frame-cap--top {
+  top: -33px;
+  clip-path: inset(-8px 0 96px);
+}
+
+.ag-stream-frame-cap--bottom {
+  bottom: 0;
+  clip-path: inset(130px 0 0);
+}
+
+.ag-stream-frame-cap .ag-frame-svg {
+  top: 0;
+  height: 100%;
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] .ag-frame-slot::before,
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] .ag-frame-slot::after {
+  content: '';
+  position: absolute;
+  inset: 24px 0 23px;
+  border-inline: 1px solid color-mix(in srgb, var(--ag-gold) 60%, transparent);
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] .ag-frame-slot::after {
+  inset-inline: 4px;
+  border-color: var(--ag-gold-line);
+}
+
+/* 頂部中央「第 X 回」標題定位層 */
+.ag-frame-top {
+  position: absolute;
+  top: -22px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  background: transparent;
+  z-index: 3;
+}
+
+.ag-frame-round {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  background: transparent;
+  font-family: var(--ag-serif-tc);
+  font-size: 17.5px;
+  font-weight: 400;
+  letter-spacing: 3px;
+  padding-left: 3px;
+  color: #f4e8d2;
+  text-shadow: 0 1px 12px rgba(10, 14, 11, 0.72), 0 0 18px rgba(10, 14, 11, 0.42);
+  white-space: nowrap;
+}
+
+.ag-round-dot {
+  width: 2.5px;
+  height: 2.5px;
+  border-radius: 50%;
+  background: rgba(236, 214, 178, 0.78);
+  flex: 0 0 auto;
+}
+
+.ag-leaf {
+  width: 14px;
+  height: 14px;
+  color: var(--ag-gold-bright);
+  flex: 0 0 auto;
+  filter: drop-shadow(0 0 4px rgba(230, 195, 148, 0.45));
+}
+
+.ag-leaf--flip {
+  transform: scaleX(-1);
+}
+
+/* 左側邊緣金絲花藤＋嫩葉＋三顆微光螢火點（自然 S 曲線，收進左側 36px 留白內） */
+.ag-side-thread {
+  position: absolute;
+  left: 3px;
+  top: 52px;
+  width: 34px;
+  height: 232px;
+  overflow: visible;
+  background: transparent;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 回合頂部資訊列 */
+:root[data-appearance="light"] .main.autumn-game .turn-head {
+  padding: 4px 0 16px;
+  margin-bottom: 18px;
+  background: linear-gradient(90deg, transparent, rgba(226, 208, 182, 0.42) 20%, rgba(226, 208, 182, 0.42) 80%, transparent) left bottom / 100% 1px no-repeat;
+  border-bottom: none;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-head::after {
+  color: var(--ag-gold);
+  font-size: 9px;
+  text-shadow: 0 0 6px rgba(230, 195, 148, 0.6);
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-head-main {
+  align-items: center;
+  gap: 8px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-scene {
+  color: var(--ag-ink-soft);
+  font-family: var(--ag-serif-tc);
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  margin-top: 2px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-actions {
+  gap: 8px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-actions .mini-btn {
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  color: var(--ag-ink-soft);
+  font-family: var(--ag-serif-tc);
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-actions .mini-btn:hover {
+  background: transparent;
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-actions .mini-btn .ic {
+  width: 12px;
+  height: 12px;
+  color: var(--ag-gold);
+}
+
+/* 思考過程（低調細線版） */
+:root[data-appearance="light"] .main.autumn-game .think {
+  background: rgba(16, 22, 18, 0.14);
+  border: 1px solid rgba(226, 208, 182, 0.24);
+  border-radius: 6px;
+  margin-bottom: 14px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .think-head {
+  background: transparent;
+  color: var(--ag-ink-soft);
+  font-family: var(--ag-serif-tc);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .think-head .ic {
+  color: var(--ag-gold);
+}
+
+:root[data-appearance="light"] .main.autumn-game .think-body {
+  color: var(--ag-ink-muted);
+  font-family: var(--ag-serif-tc);
+  font-size: 12.5px;
+  line-height: 1.75;
+  border-top: 1px solid rgba(226, 208, 182, 0.16);
+}
+
+/* 等待正文時只顯示暖色提示，正文出現後再展開回合金框 */
+:root[data-appearance="light"] .main.autumn-game .turn[data-gen-indicator]:has(#gen-stream-narrative[hidden]) {
+  padding: 12px 16px;
+  margin-top: 12px;
+  background: color-mix(in srgb, var(--ag-ink-main) 9%, transparent);
+  border: 1px solid var(--ag-gold-line);
+  border-radius: var(--r-sm);
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-reply:has(+ .turn[data-gen-indicator] #gen-stream-narrative[hidden]) {
+  margin-bottom: 0;
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator]:has(#gen-stream-narrative[hidden])
+  > :is(.ag-frame-fill, .ag-frame-slot, .ag-frame-top, .ag-side-thread, .turn-lyric) {
+  display: none;
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] > .turn-lyric {
+  flex: none;
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator]:has(#gen-stream-narrative:not([hidden])) {
+  min-height: 120px;
+  clip-path: inset(-40px -8px 0);
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator]:has(#gen-stream-narrative:not([hidden])) .gen-status-row {
+  justify-content: flex-end;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--ag-gold-line);
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator]:has(#gen-stream-narrative:not([hidden])) #gen-stream-hint {
+  display: none;
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] #gen-think:not([hidden]) {
+  margin-top: 10px;
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] :is(.hint, .gen-cancel-btn) {
+  color: var(--ag-ink-main);
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] .gen-cancel-btn:is(:hover, :focus-visible) {
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] .ag-side-thread {
+  height: min(232px, calc(100% - 60px));
+}
+
+/* 故事正文：暖米色宋體，舒適閱讀 */
+:root[data-appearance="light"] .main.autumn-game .narrative {
+  color: var(--ag-ink-main);
+  font-family: var(--ag-serif-tc);
+  font-size: 14.5px;
+  line-height: 1.92;
+  letter-spacing: 0.03em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .narrative > p {
+  color: var(--ag-ink-main);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+}
+
+/* 內嵌聊天室：復古秋季信箋頁（多尺度手撕毛邊、間歇纖維微光、邊角局部泛舊、自然捲曲右下紙角；保留原有配色、紙紋與訊息設計） */
+:root[data-appearance="light"] .main.autumn-game .chat-card {
+  position: relative;
+  margin: 18px 0;
+  padding: 8px 8px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: none;
+  overflow: visible;
+  font-family: var(--ag-serif-tc);
+  color: var(--ag-espresso);
+}
+
+/* 有機剪裁的紙張底層（與動態 SVG 紙緣同步剪裁，呈現柔和暖杏米褐手工紙色調，去黃更溫潤） */
+.ag-chat-paper-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 80% 68% at 24% 30%, rgba(244, 206, 178, 0.20) 0%, transparent 72%),
+    linear-gradient(165deg, rgba(224, 184, 152, 0.24) 0%, rgba(208, 168, 138, 0.24) 54%, rgba(192, 152, 124, 0.26) 100%);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+/* 真實淺暖牛皮紙纖維層（拉高對比與不透明度，讓紙漿斑駁與纖維肌理更明顯） */
+.ag-chat-paper-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: url("assets/bg/chat-parchment-paper-light.jpg") center / cover no-repeat;
+  opacity: 0.62;
+  filter: hue-rotate(-8deg) saturate(0.98) contrast(1.42);
+  mix-blend-mode: normal;
+}
+
+/* 細緻手工紙凹凸顆粒浮雕層（加強近看時的紙張粗細肌理感，無拼貼接縫） */
+.ag-chat-paper-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch' result='n'/%3E%3CfeDiffuseLighting in='n' lighting-color='%23fff6ea' surfaceScale='1.65'%3E%3CfeDistantLight azimuth='45' elevation='58'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  opacity: 0.28;
+  mix-blend-mode: overlay;
+}
+
+/* 動態 SVG 紙張輪廓層：含邊緣泛舊暈染、微弱不規則紙緣高光與自然捲曲右下角 */
+.ag-chat-paper-svg-slot {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: visible;
+  filter: drop-shadow(0 6px 16px rgba(14, 11, 8, 0.22));
+}
+
+.ag-chat-paper-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* 底部淡楓葉拓印 */
+.ag-stationery-deco {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+}
+
+.ag-parchment-leaf {
+  position: absolute;
+  bottom: 12px;
+  pointer-events: none;
+  user-select: none;
+  mix-blend-mode: soft-light;
+}
+
+.ag-parchment-leaf--bl {
+  left: 14px;
+  width: 56px;
+  height: 56px;
+  opacity: 0.34;
+}
+
+.ag-parchment-leaf--br {
+  right: 20px;
+  bottom: 18px;
+  width: 68px;
+  height: 64px;
+  opacity: 0.36;
+}
+
+/* 聊天頂欄：柔和微暗橫帶、細底線、群組圖示與葉蔓裝飾 */
+:root[data-appearance="light"] .main.autumn-game .chat-head {
+  position: relative;
+  z-index: 2;
+  margin: -8px -8px 0;
+  background: linear-gradient(180deg, rgba(68, 54, 38, 0.14) 0%, rgba(78, 62, 44, 0.08) 100%);
+  border-bottom: 1px solid var(--ag-paper-line);
+  padding: 20px 28px 12px 26px;
+  gap: 8px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .chat-head .dot {
+  display: none;
+}
+
+.ag-chat-head-ic {
+  width: 15px;
+  height: 15px;
+  color: var(--ag-paper-detail);
+  flex: 0 0 auto;
+}
+
+.ag-chat-head-twig-l {
+  width: 24px;
+  height: 16px;
+  color: var(--ag-paper-detail);
+  opacity: 0.55;
+  flex: 0 0 auto;
+  margin-right: 4px;
+}
+
+.ag-chat-head-twig-r {
+  width: 86px;
+  height: 18px;
+  color: var(--ag-paper-detail);
+  opacity: 0.5;
+  flex: 0 1 auto;
+  margin-left: auto;
+  margin-right: 10px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .chat-title {
+  color: var(--ag-espresso);
+  font-family: var(--ag-serif-tc);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .chat-time {
+  margin-left: 0;
+  color: var(--ag-paper-detail);
+  font-family: var(--ag-num-font);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .chat-body {
+  --chat-avatar-size: 38px;
+  --chat-avatar-gap: 10px;
+  position: relative;
+  z-index: 2;
+  padding: 18px 22px 26px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .msg {
+  margin-top: 7px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .msg.first {
+  margin-top: 16px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .msg.first:first-child {
+  margin-top: 0;
+}
+
+:root[data-appearance="light"] .main.autumn-game .msg-name {
+  margin: 0 0 5px calc(var(--chat-avatar-size) + var(--chat-avatar-gap));
+  color: var(--ag-espresso);
+  font-family: var(--ag-serif-tc);
+  font-weight: 400;
+  letter-spacing: 0.06em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .msg-row {
+  gap: var(--chat-avatar-gap);
+  max-width: 92%;
+}
+
+:root[data-appearance="light"] .main.autumn-game .chat-body .avatar {
+  width: var(--chat-avatar-size);
+  height: var(--chat-avatar-size);
+  border: 1px solid rgba(222, 198, 160, 0.50);
+  background: rgba(58, 46, 34, 0.55);
+  color: #f0dfc2;
+  box-shadow: 0 2px 6px rgba(18, 13, 8, 0.20);
+}
+
+/* 沿用深色模式的氣泡圓角，保留秋季紙面配色。 */
+:root[data-appearance="light"] .main.autumn-game .bubble {
+  --r-xs: 4px;
+  --r-xl: 12px;
+  font-family: var(--ag-serif-tc);
+  font-weight: 500;
+  line-height: 1.72;
+  letter-spacing: 0.03em;
+  color: var(--ag-espresso);
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] .main.autumn-game .bubble-other {
+  background: color-mix(in srgb, var(--ag-paper-detail) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ag-paper-detail) 14%, transparent);
+}
+
+:root[data-appearance="light"] .main.autumn-game .bubble-me {
+  background: color-mix(in srgb, var(--ag-paper-detail) 15%, transparent);
+  border: 1px solid var(--ag-paper-line);
+}
+
+:root[data-appearance="light"] .main.autumn-game .msg-meta {
+  color: var(--ag-paper-detail);
+  font-family: var(--ag-num-font);
+  font-weight: 400;
+  line-height: 1.38;
+  letter-spacing: 0.03em;
+  padding-bottom: 2px;
+}
+
+/* 內嵌社群貼文（IG / Threads / X）：套用與聊天室一致的復古秋季信箋紙張質感 */
+:root[data-appearance="light"] .main.autumn-game .post-card {
+  --obsidian: rgba(44, 34, 24, 0.22);
+  --obsidian-rgb: 44, 34, 24;
+  --surface: transparent;
+  --surface-rgb: 154, 132, 106;
+  --surface-hover: rgba(62, 48, 34, 0.14);
+  --border: rgba(232, 210, 174, 0.26);
+  --border-rgb: 232, 210, 174;
+  --border-light: rgba(236, 218, 186, 0.34);
+  --text: var(--ag-espresso);
+  --muted: var(--ag-paper-detail);
+  --soft: var(--ag-paper-detail);
+  --cobalt-rgb: 230, 195, 148;
+  --bright: var(--ag-espresso);
+  --bright-rgb: 244, 216, 168;
+  --deep: var(--ag-paper-detail);
+  --royal: rgba(230, 195, 148, 0.22);
+  --royal-rgb: 248, 236, 214;
+  --member: #f2d4a2;
+  --accent: var(--ag-paper-detail);
+
+  position: relative;
+  margin: 18px 0;
+  padding: 8px 8px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  font-family: var(--ag-serif-tc);
+  color: var(--ag-espresso);
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-card.is-private {
+  border: none;
+  background: transparent;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-bar {
+  position: relative;
+  z-index: 2;
+  margin: -8px -8px 0;
+  background: linear-gradient(180deg, rgba(68, 54, 38, 0.14) 0%, rgba(78, 62, 44, 0.08) 100%);
+  border-bottom: 1px solid var(--ag-paper-line);
+  padding: 18px 26px 11px 24px;
+  gap: 8px;
+}
+
+.post-app.post-app-threads .ic {
+  width: 16px;
+  height: 16px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-app {
+  color: var(--ag-espresso);
+  font-family: var(--ag-serif-tc);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-app .ic {
+  width: 18px;
+  height: 18px;
+  color: var(--ag-paper-detail);
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-badge {
+  background: rgba(230, 195, 148, 0.16);
+  border: 1px solid var(--ag-paper-line);
+  color: var(--ag-paper-detail);
+  font-family: var(--ag-serif-tc);
+  letter-spacing: 0.06em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-bar .post-time {
+  margin-left: 0;
+  color: var(--ag-paper-detail);
+  font-family: var(--ag-num-font);
+  letter-spacing: 0.04em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-body {
+  position: relative;
+  z-index: 2;
+  padding: 16px 22px 14px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-avatar {
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(222, 198, 160, 0.50);
+  background: rgba(58, 46, 34, 0.55);
+  color: #f0dfc2;
+  box-shadow: 0 2px 6px rgba(18, 13, 8, 0.18);
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-author-name,
+:root[data-appearance="light"] .main.autumn-game .threads-user {
+  color: var(--ag-espresso);
+  font-weight: 600;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-handle,
+:root[data-appearance="light"] .main.autumn-game .threads-time,
+:root[data-appearance="light"] .main.autumn-game .post-comment-time {
+  color: var(--ag-paper-detail);
+  font-family: var(--ag-num-font);
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-text,
+:root[data-appearance="light"] .main.autumn-game .post-comment-body {
+  color: var(--ag-espresso);
+  font-weight: 500;
+  line-height: 1.72;
+  letter-spacing: 0.025em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-media {
+  background: rgba(62, 48, 34, 0.14);
+  border: 1px solid rgba(236, 218, 186, 0.28);
+  border-radius: 6px;
+  color: var(--ag-espresso);
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-stats,
+:root[data-appearance="light"] .main.autumn-game .threads-actions {
+  color: var(--ag-paper-detail);
+  font-family: var(--ag-num-font);
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+:root[data-appearance="light"] .main.autumn-game :is(.post-stat, .threads-act) .ic {
+  width: 16px;
+  height: 16px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-comments {
+  position: relative;
+  z-index: 2;
+  background: transparent;
+  border-top: 1px solid var(--ag-paper-line);
+  padding: 12px 22px 20px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .threads-post {
+  position: relative;
+  z-index: 2;
+  padding: 16px 22px 14px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .threads-replies {
+  position: relative;
+  z-index: 2;
+  background: transparent;
+  padding: 0 8px 14px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .threads-reply {
+  border-top: 1px solid var(--ag-paper-line);
+  padding: 12px 14px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .threads-reply .post-avatar {
+  width: 36px;
+  height: 36px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .threads-avatar-plus {
+  background: #f5ebd8;
+  color: #3c2c1d;
+  border-color: rgba(110, 90, 68, 0.82);
+}
+:root[data-appearance="light"] .main.autumn-game .threads-avatar-plus::before,
+:root[data-appearance="light"] .main.autumn-game .threads-avatar-plus::after {
+  background: #3c2c1d;
+}
+
+/* 聊天與社群貼文以文字的用途統一字級。 */
+:root[data-appearance="light"] .main.autumn-game :is(.chat-title, .post-app) {
+  font-size: 15px;
+}
+
+:root[data-appearance="light"] .main.autumn-game :is(.chat-body .avatar, .post-avatar) {
+  font-size: 15px;
+}
+
+:root[data-appearance="light"] .main.autumn-game :is(
+  .msg-name, .post-author-name, .post-comment-user,
+  .bubble, .post-text, .post-comment-body, .post-media,
+  .post-stats, .threads-actions
+) {
+  font-size: 14px;
+}
+
+:root[data-appearance="light"] .main.autumn-game :is(
+  .chat-time, .msg-meta, .post-time, .threads-time, .post-comment-time,
+  .post-handle, .post-badge, .post-media-label, .threads-user
+),
+:root[data-appearance="light"] .main.autumn-game .post-card-ig :is(.post-author-name, .post-comment-user) {
+  font-size: 12px;
+}
+
+@media (max-width: 520px) {
+  :root[data-appearance="light"] .main.autumn-game .turn {
+    padding: 36px 22px 20px 26px;
+  }
+}
+
+/* 男主視角：柔和細框與暖棕底色承接回合配色。 */
+:root[data-appearance="light"] .main.autumn-game .pov {
+  --pov-inset: clamp(12px, 3vw, 18px);
+  background: color-mix(in srgb, var(--ag-espresso) 16%, transparent);
+  border: 1px solid rgba(226, 208, 182, 0.24);
+  border-radius: var(--r-xs);
+  overflow: hidden;
+  box-shadow: none;
+  margin-top: 20px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-head {
+  background: color-mix(in srgb, var(--ag-espresso) 24%, transparent);
+  border-bottom: 1px solid rgba(226, 208, 182, 0.18);
+  padding: 10px var(--pov-inset);
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-head.collapsed {
+  border-bottom-color: transparent;
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-head > span > .ic {
+  color: var(--ag-gold);
+}
+
+.ag-pov-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ag-ink-main);
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-tabs {
+  background: transparent;
+  padding: 10px var(--pov-inset) 0;
+  gap: 8px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-tab {
+  background: color-mix(in srgb, var(--ag-ink-main) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ag-ink-lit) 30%, transparent);
+  border-radius: var(--r-sm);
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 11px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-tab:hover:not(.on) {
+  background: color-mix(in srgb, var(--ag-gold) 28%, transparent);
+  border-color: color-mix(in srgb, var(--ag-ink-lit) 48%, transparent);
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-tab.on {
+  background: color-mix(in srgb, var(--ag-gold) 40%, transparent);
+  border-color: var(--ag-gold-bright);
+  color: var(--ag-ink-lit);
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-tab .dot {
+  box-shadow: 0 0 0 1px var(--ag-paper-line);
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-body {
+  padding: 12px var(--pov-inset) 16px;
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-size: 13.8px;
+  line-height: 1.88;
+  letter-spacing: 0.03em;
+}
+
+/* 回合底端歌詞 */
+:root[data-appearance="light"] .main.autumn-game .turn-lyric {
+  margin-top: 14px;
+  padding-top: 14px;
+  background: linear-gradient(90deg, transparent, rgba(226, 208, 182, 0.34) 24%, rgba(226, 208, 182, 0.34) 76%, transparent) left top / 100% 1px no-repeat;
+  font-family: var(--ag-serif-tc);
+  font-style: italic;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: var(--ag-ink-soft);
+}
+
+/* 底部行動列（參考第三張選項圖）：輕透暖底＋細金線＋選中亮金膠囊框＋圓圈勾選 */
+:root[data-appearance="light"] .footer.autumn-game-footer {
+  --ag-footer-control-center: 45px;
+  background: linear-gradient(180deg, rgba(18, 24, 20, 0.32) 0%, rgba(16, 21, 18, 0.54) 100%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(226, 208, 182, 0.24);
+  box-shadow: none;
+  font-family: var(--ag-serif-tc);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .footer-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(72px, 1.5fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding-inline-end: calc(var(--ag-footer-control-center) - 16px);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer:not(.expanded) .footer-head {
+  padding-inline-end: calc(var(--ag-footer-control-center) - 16px);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer.expanded .footer-head {
+  border-bottom-color: rgba(226, 208, 182, 0.24);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .footer-toggle {
+  justify-self: start;
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-style: italic;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  gap: 7px;
+  flex: 0 0 auto;
+}
+
+.ag-star {
+  color: var(--ag-gold-bright);
+  font-style: normal;
+  font-size: 11px;
+  line-height: 1;
+  text-shadow: 0 0 8px rgba(230, 195, 148, 0.65);
+}
+
+.ag-footer-ornament {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 24px;
+}
+
+.ag-footer-ornament::before,
+.ag-footer-ornament::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(226, 208, 182, 0.38));
+}
+
+.ag-footer-ornament::after {
+  transform: scaleX(-1);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .footer-head .mini-btn {
+  justify-self: end;
+  background: transparent;
+  border: none;
+  color: var(--ag-ink-soft);
+  width: 32px;
+  justify-content: center;
+  padding: 2px 0;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .footer-head .mini-btn:hover {
+  background: transparent;
+  color: var(--ag-gold-bright);
+}
+
+/* A–D 選項列表 */
+:root[data-appearance="light"] .footer.autumn-game-footer .choices {
+  margin-inline: 12px;
+  padding-inline: 0;
+  border-bottom: 1px solid rgba(226, 208, 182, 0.24);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px;
+  padding-inline-end: calc(var(--ag-footer-control-center) - 12px - 1px - 17px);
+  border-radius: 999px;
+  border: 1px solid transparent;
+  border-bottom: 1px solid rgba(226, 208, 182, 0.14);
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row:last-child {
+  border-bottom-color: transparent;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row:hover {
+  background: rgba(230, 195, 148, 0.06);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row.selected {
+  background: linear-gradient(90deg, rgba(230, 195, 148, 0.14) 0%, rgba(230, 195, 148, 0.08) 100%);
+  border: 1px solid rgba(230, 195, 148, 0.78);
+  box-shadow: 0 0 16px rgba(230, 195, 148, 0.14);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-btn {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding: 7px 6px 7px 12px;
+  color: var(--ag-ink-main);
+  font-family: var(--ag-serif-tc);
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: left;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-btn:hover,
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row.selected .choice-btn {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-text {
+  color: inherit;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-key {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  width: auto;
+  height: auto;
+  padding: 0;
+  color: var(--ag-gold-bright);
+  font-family: var(--ag-serif-en);
+  font-style: italic;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.ag-choice-star {
+  color: var(--ag-gold);
+  font-size: 9px;
+  opacity: 0.85;
+  flex: 0 0 auto;
+  transform: translateY(-1px);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-check {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-check:hover,
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row.selected .choice-check {
+  background: transparent;
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-check .choice-check-label {
+  display: none;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-check .check-box {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(226, 208, 182, 0.56);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-check .check-box .ic {
+  width: 11px;
+  height: 11px;
+  opacity: 0;
+  color: var(--ag-espresso);
+  stroke-width: 2.6;
+  transition: opacity 150ms ease;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row.selected .choice-check .check-box {
+  background: #f0ca86;
+  border-color: #f6dcab;
+  box-shadow: 0 0 10px rgba(240, 202, 134, 0.45);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row.selected .choice-check .check-box .ic {
+  opacity: 1;
+}
+
+/* 底部單一膠囊輸入列（★ 告訴 AI · 1 ｜ 輸入框 ｜ 送出） */
+:root[data-appearance="light"] .footer.autumn-game-footer .free-row {
+  --ag-composer-font-size: 13px;
+  --ag-composer-line-height: 1.5;
+  --ag-composer-first-row: 44px;
+  --ag-composer-start-padding: 10px;
+  background: rgba(20, 26, 22, 0.22);
+  border: 1px solid rgba(226, 208, 182, 0.52);
+  border-radius: 999px;
+  padding: 6px 16px 6px var(--ag-composer-start-padding);
+  padding-inline-end: calc(var(--ag-footer-control-center) - 12px - 1px - 16px);
+  align-items: flex-start;
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .ai-note-anchor {
+  margin-bottom: 0;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .ai-note-btn {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  height: var(--ag-composer-first-row);
+  padding: 0 6px 0 2px;
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-size: var(--ag-composer-font-size);
+  line-height: var(--ag-composer-line-height);
+  letter-spacing: 0.04em;
+  gap: 5px;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .ai-note-btn:hover {
+  background: transparent;
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .ai-note-dot {
+  display: none;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .free-input {
+  background: transparent;
+  border: none;
+  /* 以第一行的行高對齊按鈕，不受輸入框自動增高影響。 */
+  min-height: var(--ag-composer-first-row);
+  padding-block: calc((var(--ag-composer-first-row) - 1.5em) / 2);
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-size: var(--ag-composer-font-size);
+  line-height: var(--ag-composer-line-height);
+  letter-spacing: 0.04em;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .free-input::placeholder {
+  color: var(--ag-ink-muted);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .free-send {
+  background: transparent;
+  border: none;
+  color: var(--ag-gold-bright);
+  width: 32px;
+  height: 32px;
+  margin-top: calc((var(--ag-composer-first-row) - 32px) / 2);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .free-send:hover {
+  background: rgba(230, 195, 148, 0.14);
+  color: #fff3db;
+}
+
+/* 編輯欄位採用與角色視角相近的暖棕霧面。 */
+:root[data-appearance="light"] .main.autumn-game :is(.edit-panel, .choice-edit-form) {
+  --obsidian: color-mix(in srgb, var(--ag-espresso) 24%, transparent);
+  --surface: color-mix(in srgb, var(--ag-gold) 8%, transparent);
+  --surface-hover: color-mix(in srgb, var(--ag-gold) 16%, transparent);
+  --border: var(--ag-gold-line);
+  --border-light: var(--ag-gold-line-strong);
+  --text: var(--ag-ink-lit);
+  --muted: var(--ag-ink-soft);
+  --accent: var(--ag-gold-bright);
+  --bright: var(--ag-gold-bright);
+  color: var(--text);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding-inline: 0;
+}
+
+:root[data-appearance="light"] .main.autumn-game :is(.edit-panel, .choice-edit-form)
+  :is(.input, .textarea, .select-mini, .opt-row) {
+  background: var(--obsidian);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+:root[data-appearance="light"] .main.autumn-game :is(.edit-panel, .choice-edit-form)
+  :is(.input, .textarea)::placeholder {
+  color: var(--muted);
+}
+
+:root[data-appearance="light"] .main.autumn-game .edit-panel
+  :is(.edit-section, .edit-add-bar, .edit-pov-item) {
+  border-top-color: var(--border);
+}
+
+:root[data-appearance="light"] .main.autumn-game .edit-panel :is(.editor-msg, .empty) {
+  background: transparent;
+  border-color: transparent;
+}
+
+:root[data-appearance="light"] .main.autumn-game .edit-panel .badge.me {
+  background: var(--surface-hover);
+  border-color: var(--border-light);
+  color: var(--bright);
+}
+
+:root[data-appearance="light"] .main.autumn-game .choice-edit-form .opt-row:hover {
+  background: color-mix(in srgb, var(--ag-gold) 18%, transparent);
+}
+
+:root[data-appearance="light"] .main.autumn-game .choice-edit-form .opt-row.on {
+  background: color-mix(in srgb, var(--ag-gold) 32%, transparent);
+  border-color: var(--bright);
+}
+
+:root[data-appearance="light"] .main.autumn-game .choice-edit-form .choice-key {
+  background: transparent;
+  border-color: transparent;
+  color: var(--bright);
+}
+
+/* 浮窗開啟時把底部模糊移到獨立底層，讓浮窗也能模糊後方的選項。 */
+:root[data-appearance="light"] .footer.autumn-game-footer:has(.ai-note-popover:not(.hidden)) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer:has(.ai-note-popover:not(.hidden))::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .card.ai-note-popover {
+  --obsidian: color-mix(in srgb, var(--ag-espresso) 24%, transparent);
+  --surface: color-mix(in srgb, var(--ag-ink-main) 10%, transparent);
+  --surface-hover: color-mix(in srgb, var(--ag-gold) 28%, transparent);
+  --border: var(--ag-gold-line);
+  --border-light: var(--ag-gold-line-strong);
+  --text: var(--ag-ink-lit);
+  --muted: var(--ag-ink-soft);
+  --accent: var(--ag-gold);
+  --bright: var(--ag-gold-bright);
+  inset-inline-start: calc(-1px - var(--ag-composer-start-padding));
+  background: color-mix(in srgb, var(--ag-espresso) 36%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-color: var(--border-light);
+  border-radius: var(--r-xs);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--ag-espresso) 30%, transparent);
+  color: var(--text);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer #aiNotePopover :is(.ai-note-item, .ai-note-empty) {
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding-inline: 0;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer #aiNotePopover .ai-note-empty {
+  text-align: start;
+}
+
+:root[data-appearance="light"] .main.autumn-game .edit-panel .editor-msg {
+  border: none;
+  padding-inline: 0;
+}
+
+:root[data-appearance="light"] :is(.main.autumn-game, .footer.autumn-game-footer)
+  :is(.edit-panel, .choice-edit-form, #aiNotePopover)
+  :is(.input, .textarea, .select-mini, .opt-row, .ai-note-textarea, .ai-note-mode-switch, .seg-btn, .ai-note-tag, .btn, .icon-del) {
+  border-radius: var(--r-xs);
+}
+
+:root[data-appearance="light"] :is(.main.autumn-game, .footer.autumn-game-footer)
+  :is(.edit-panel, .choice-edit-form, #aiNotePopover) :is(.input, .textarea, .select-mini, .ai-note-textarea):focus {
+  border-color: var(--bright);
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] :is(.main.autumn-game, .footer.autumn-game-footer)
+  :is(.edit-panel, .choice-edit-form, #aiNotePopover) .btn-primary,
+:root[data-appearance="light"] .footer.autumn-game-footer #aiNotePopover .seg-btn.on {
+  background: var(--surface-hover);
+  border-color: var(--border-light);
+  color: var(--bright);
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] :is(.main.autumn-game, .footer.autumn-game-footer)
+  :is(.edit-panel, .choice-edit-form, #aiNotePopover) .btn-primary:hover,
+:root[data-appearance="light"] .footer.autumn-game-footer #aiNotePopover .seg-btn.on:hover {
+  background: color-mix(in srgb, var(--ag-gold) 38%, transparent);
+  border-color: var(--bright);
+}
+
+:root[data-appearance="light"] :is(.main.autumn-game, .footer.autumn-game-footer)
+  :is(.edit-panel, .choice-edit-form, #aiNotePopover) .btn:not(.btn-primary) {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-appearance="light"] :is(.main.autumn-game, .footer.autumn-game-footer)
+  :is(.edit-panel, .choice-edit-form, #aiNotePopover) .btn:not(.btn-primary):hover {
+  background: var(--surface-hover);
+  border-color: var(--border-light);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer #aiNotePopover
+  :is(.seg-btn:not(.on), .ai-note-item-act):hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer #aiNotePopover .ai-note-tag {
+  background: var(--surface);
+  color: var(--bright);
+  border: 1px solid var(--border);
+}
+
+/* 內頁、側邊欄與彈窗沿用秋季主線的配色 */
+:root[data-appearance="light"] :is(.app:has(.main.settings), #sidebar-host, #modal-host, #toast-host) {
+  --obsidian: var(--ag-smoke-deep);
+  --obsidian-rgb: 16, 22, 19;
+  --midnight: var(--ag-smoke);
+  --midnight-rgb: 22, 29, 25;
+  --surface: var(--ag-smoke);
+  --surface-rgb: 22, 29, 25;
+  --surface-hover: var(--ag-smoke-deep);
+  --text: var(--ag-ink-lit);
+  --soft: var(--ag-ink-main);
+  --muted: var(--ag-ink-soft);
+  --bright: var(--ag-gold-bright);
+  --bright-rgb: 242, 212, 162;
+  --cobalt: var(--ag-gold);
+  --cobalt-rgb: 230, 195, 148;
+  --deep-rgb: 16, 22, 19;
+  --royal-rgb: 230, 195, 148;
+  --border: var(--ag-gold-line);
+  --border-rgb: 226, 208, 182;
+  --border-light: var(--ag-gold-line-strong);
+  --accent: var(--ag-gold);
+  --accent-rgb: 230, 195, 148;
+  --member: var(--ag-gold);
+  color: var(--text);
+  font-family: var(--ag-serif-tc);
+}
+
+:root[data-appearance="light"] :is(.app:has(.main.settings), #sidebar-host, #toast-host) {
+  --warn-text: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .main.settings .page-head {
+  padding-block: 8px 12px;
+  border-bottom: 1px solid var(--ag-gold-line);
+}
+
+:root[data-appearance="light"] :is(.settings-wrap .page-title, .drawer-title, .settings-wrap .card-title, .settings-wrap .nav-title) {
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+}
+
+:root[data-appearance="light"] .main.settings .page-title {
+  font-weight: 500;
+  letter-spacing: .08em;
+}
+
+:root[data-appearance="light"] :is(.main.settings:not(.settings-booklet), #sidebar-host, #modal-host)
+  :is(.card, .script-card, .save-slot-card, .char-card, .nav-card, .backup-group, .import-sim-banner, .now-list, .sidebar-group, .info-toggle-card, .acc-card) {
+  background: var(--ag-smoke);
+  border: 1px solid var(--ag-gold-line);
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] :is(.main.settings:not(.settings-booklet), #sidebar-host, #modal-host)
+  :is(.nav-card:hover, .import-sim-banner:hover, .script-card.playing, .char-card.me) {
+  background: var(--ag-smoke-deep);
+  border-color: var(--ag-gold-line-strong);
+}
+
+:root[data-appearance="light"] :is(.app:has(.main.settings:not(.settings-booklet)), #sidebar-host, #modal-host)
+  :is(.btn, .mini-btn, .opt-pill, .seg-btn, .input, .textarea, .search-input-wrap, .dropzone) {
+  background: var(--ag-smoke);
+  border-color: var(--ag-gold-line);
+  color: var(--ag-ink-lit);
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] :is(.app:has(.main.settings:not(.settings-booklet)), #sidebar-host, #modal-host)
+  :is(.btn-primary, .opt-pill.on, .seg-btn.on) {
+  background: rgba(var(--cobalt-rgb), .18);
+  border-color: var(--ag-gold-line-strong);
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] :is(.app:has(.main.settings:not(.settings-booklet)), #sidebar-host, #modal-host)
+  :is(.btn, .mini-btn, .opt-pill, .seg-btn):hover {
+  border-color: var(--ag-gold-bright);
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] #sidebar-host .overlay {
+  background: rgba(var(--obsidian-rgb), .08);
+}
+
+:root[data-appearance="light"] .modal-backdrop {
+  background: rgba(24, 22, 18, 0.38);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-appearance="light"] :is(.drawer, #toast-host .toast) {
+  background: linear-gradient(150deg, rgba(var(--cobalt-rgb), .1), transparent 52%), var(--ag-smoke-deep);
+  border-color: var(--ag-gold-line);
+  box-shadow: 0 14px 38px rgba(var(--deep-rgb), .58);
+}
+
+/* 淺色模式彈窗：暖白羊皮紙質感（此刻局勢／人物動態／搜尋／退出提醒） */
+:root[data-appearance="light"] :is(#modal-host, #app .modal-backdrop) {
+  --obsidian: #efe4d1;
+  --obsidian-rgb: 239, 228, 209;
+  --midnight: #f6efe2;
+  --midnight-rgb: 246, 239, 226;
+  --surface: rgba(255, 250, 242, 0.64);
+  --surface-rgb: 255, 250, 242;
+  --surface-hover: rgba(255, 252, 246, 0.88);
+  --text: #34261b;
+  --soft: #4e3b28;
+  --muted: #755d44;
+  --bright: #8a6234;
+  --bright-rgb: 138, 98, 52;
+  --cobalt: #b38348;
+  --cobalt-rgb: 179, 131, 72;
+  --border: rgba(130, 102, 68, 0.24);
+  --border-rgb: 130, 102, 68;
+  --border-light: rgba(130, 102, 68, 0.42);
+  --accent: #b38348;
+  --accent-rgb: 179, 131, 72;
+  color: var(--text);
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box {
+  background:
+    linear-gradient(160deg, rgba(252, 246, 236, 0.94), rgba(238, 226, 206, 0.96)),
+    url("assets/bg/chat-parchment-paper-light.jpg") center / cover;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid rgba(154, 122, 82, 0.36);
+  box-shadow: 0 18px 44px rgba(28, 22, 16, 0.28);
+  color: var(--text);
+  text-shadow: none;
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-head,
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-foot {
+  border-color: rgba(130, 102, 68, 0.22);
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box .drawer-title {
+  color: #34261b;
+  font-weight: 500;
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box .drawer-title .ic {
+  color: #9b703c;
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box
+  :is(.now-list, .card, .summary-card, .info-toggle-card, .acc-card, .save-slot-card) {
+  background: rgba(255, 250, 242, 0.56);
+  border: 1px solid rgba(130, 102, 68, 0.22);
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box .now-row + .now-row {
+  border-top-color: rgba(130, 102, 68, 0.16);
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box
+  :is(.now-key, .stat-bar-key, .stat-bar-val, .label, .hint, .tiny, .tiny.muted) {
+  color: #755d44;
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box
+  :is(.now-val, .summary-head, .search-input, .card-title, .save-slot-num) {
+  color: #34261b;
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box .summary-head {
+  background: rgba(255, 250, 242, 0.44);
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box .summary-head:hover {
+  background: rgba(255, 250, 242, 0.78);
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box .stat-track {
+  background: rgba(130, 102, 68, 0.16);
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box .stat-fill {
+  background: linear-gradient(90deg, #c69658, #dfb77d);
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box
+  :is(.btn, .mini-btn, .icon-btn, .opt-pill, .seg-btn, .input, .textarea, .search-input-wrap) {
+  background: rgba(255, 250, 242, 0.74);
+  border: 1px solid rgba(130, 102, 68, 0.28);
+  color: #34261b;
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box
+  :is(.btn, .mini-btn, .icon-btn, .opt-pill, .seg-btn):hover {
+  background: rgba(255, 252, 247, 0.94);
+  border-color: rgba(154, 114, 62, 0.52);
+  color: #34261b;
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box
+  :is(.btn-primary, .opt-pill.on, .seg-btn.on) {
+  background: rgba(196, 152, 92, 0.26);
+  border-color: rgba(164, 118, 60, 0.52);
+  color: #3a2715;
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box .btn-danger {
+  background: rgba(168, 68, 62, 0.11);
+  border-color: rgba(168, 68, 62, 0.36);
+  color: #8c332d;
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box .warn-banner {
+  background: rgba(196, 146, 74, 0.15);
+  border: 1px solid rgba(164, 118, 60, 0.34);
+  color: #4a3522;
+}
+
+:root[data-appearance="light"] :is(#modal-host, #app) .modal-box
+  :is(.tag, .mini-tag, .protag-tag, .round-pill) {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(196, 152, 92, 0.20);
+  border: 1px solid rgba(164, 118, 60, 0.36);
+  color: #6e4d23;
+  font-weight: 500;
+}
+
+:root[data-appearance="light"] .drawer::before {
+  background: radial-gradient(ellipse at top left, rgba(var(--cobalt-rgb), .16), transparent 65%);
+}
+
+:root[data-appearance="light"] :is(.drawer-head, .drawer-foot, .modal-head) {
+  border-color: var(--ag-gold-line);
+}
+
+:root[data-appearance="light"] :is(.drawer, .modal-box) :is(.drawer-title, .drawer-title .ic) {
+  color: var(--ag-gold-bright);
+}
+
+@media (max-width: 420px) {
+  :root[data-appearance="light"] .main.settings .page-head {
+    gap: 6px;
+  }
+
+  :root[data-appearance="light"] .main.settings .page-head .btn {
+    padding-inline: 8px;
+  }
+}
+
+/* 秋季內頁：狀態文字、列表和分類 */
+.preview-profile-role {
+  display: none;
+}
+
+:root[data-appearance="light"] .preview-profile-role {
+  display: inline;
+}
+
+:root[data-appearance="light"] :is(.preview-page-label, .preview-redundant-label, .preview-empty-import) {
+  display: none !important;
+}
+
+:root[data-appearance="light"] .app:has(.main.settings-booklet) > .header {
+  display: none;
+}
+
+:root[data-appearance="light"] .main.settings .page-head > .page-title {
+  grid-column: 2;
+}
+
+:root[data-appearance="light"] #sidebar-host
+  :is(.tag, .mini-tag, .protag-tag, .round-pill) {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--ag-ink-soft);
+  font-weight: 400;
+}
+
+:root[data-appearance="light"] .preview-script-heading {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+:root[data-appearance="light"] .script-card .row > :is(.mini-btn, .trash),
+:root[data-appearance="light"] .main.settings .page-head > .btn,
+:root[data-appearance="light"] #sidebar-host .drawer-exit,
+:root[data-appearance="light"] #modal-host .preview-exit-dialog .modal-foot > .btn:not(.btn-primary):not(.btn-danger) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] #sidebar-host .drawer .sidebar-row-ic {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] #sidebar-host .preview-session-round {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .preview-session-round::before,
+:root[data-appearance="light"] .preview-session-round::after {
+  content: "";
+  width: 2.5px;
+  height: 2.5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+:root[data-appearance="light"] #sidebar-host .stack:has(> .save-slot-card) {
+  gap: 0;
+}
+
+:root[data-appearance="light"] #sidebar-host .save-slot-card {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--ag-gold-line);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 18px 4px;
+}
+
+:root[data-appearance="light"] #sidebar-host .save-slot-head {
+  align-items: center;
+}
+
+:root[data-appearance="light"] #sidebar-host .save-slot-head .save-slot-num {
+  line-height: 1.15;
+  transform: translateY(-1px);
+}
+
+:root[data-appearance="light"] #sidebar-host .save-slot-head .round-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 9px 4px;
+  line-height: 1.15;
+  font-family: var(--ag-serif-tc);
+  border-radius: 6px;
+  background: color-mix(in srgb, #e5d9c5 14%, rgba(20, 26, 22, 0.24));
+  border: 1px solid color-mix(in srgb, #f0e3ce 34%, transparent);
+  color: var(--ag-ink-lit);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+:root[data-appearance="light"] #sidebar-host .save-slot-row2 {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+:root[data-appearance="light"] #sidebar-host .save-slot-row2 .btn {
+  flex: 1 1 0;
+  min-height: 40px;
+  padding: 8px 10px 10px;
+  line-height: 1;
+  background: color-mix(in srgb, #e5d9c5 16%, rgba(20, 26, 22, 0.28));
+  border: 1px solid color-mix(in srgb, #f0e3ce 32%, transparent);
+  border-radius: var(--r-xs);
+  color: var(--ag-ink-lit);
+  font-size: 13px;
+}
+
+:root[data-appearance="light"] #sidebar-host .save-slot-row2 .btn.btn-primary {
+  background: color-mix(in srgb, var(--ag-gold) 26%, rgba(22, 28, 24, 0.34));
+  border-color: color-mix(in srgb, var(--ag-gold-bright) 48%, transparent);
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] #sidebar-host .save-slot-row2 .btn:hover {
+  background: color-mix(in srgb, #e5d9c5 24%, rgba(20, 26, 22, 0.32));
+  border-color: color-mix(in srgb, #f0e3ce 50%, transparent);
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] #sidebar-host .save-slot-row2 .btn.btn-primary:hover {
+  background: color-mix(in srgb, var(--ag-gold) 36%, rgba(22, 28, 24, 0.38));
+  border-color: color-mix(in srgb, var(--ag-gold-bright) 66%, transparent);
+}
+
+:root[data-appearance="light"] :is(.main.settings, #sidebar-host, #modal-host)
+  :is(.preview-profile .field, .preview-profile .hint, .summary-body) {
+  border-top: 1px solid var(--ag-gold-line);
+  padding-top: 10px;
+  margin-top: 8px;
+}
+
+:root[data-appearance="light"] #modal-host .preview-search-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  border-bottom: 1px solid var(--ag-gold-line);
+}
+
+:root[data-appearance="light"] #modal-host .preview-search-scopes .opt-pill {
+  width: auto;
+  padding-inline: 4px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  color: var(--ag-ink-soft);
+}
+
+:root[data-appearance="light"] #modal-host .preview-search-scopes .opt-pill.on {
+  border-bottom-color: var(--ag-gold-bright);
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] #modal-host .modal-body :is(.summary-card, .now-list),
+:root[data-appearance="light"] #modal-host .preview-exit-dialog .warn-banner {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--ag-gold-line);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] #modal-host .preview-exit-dialog .warn-banner {
+  color: var(--ag-ink-main);
+}
+
+/* 設定中心沿用側邊欄的秋楓照片和香檳色線條。 */
+:root:not([data-appearance="light"]) .settings-booklet-detail {
+  display: none;
+}
+
+.settings-booklet :is(.settings-display, .settings-install, .settings-data) {
+  margin-top: 6px;
+}
+
+.settings-booklet .settings-delete {
+  color: var(--danger-text);
+}
+
+:root[data-appearance="light"] .app:has(.main.settings-booklet) {
+  --settings-card-fill: #E5D9C5;
+  --settings-card-border: #F0E3CE;
+  --settings-card-surface: color-mix(in srgb, var(--settings-card-fill) 20%, transparent);
+  --settings-card-outline: color-mix(in srgb, var(--settings-card-border) 30%, transparent);
+  --settings-card-outline-hover: color-mix(in srgb, var(--settings-card-border) 48%, transparent);
+  --settings-card-blur: blur(18px);
+  --settings-champagne: color-mix(in srgb, var(--ag-gold) 55%, var(--ag-ink-main));
+  --settings-rule: color-mix(in srgb, var(--ag-gold-line) 75%, transparent);
+  --settings-separator: linear-gradient(90deg, transparent, var(--settings-rule) 19%, var(--settings-rule) 52%, transparent 98%);
+  --settings-inset: clamp(18px, 5vw, 42px);
+  background: rgb(var(--deep-rgb));
+  border-inline: 0;
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] .app:has(.main.settings-booklet)::before {
+  background: url("assets/bg/home-autumn-bg-clean.PNG") center top / cover no-repeat;
+  filter: blur(4px);
+  clip-path: inset(0);
+}
+
+:root[data-appearance="light"] .app:has(.main.settings-booklet)::after {
+  content: "";
+  background:
+    radial-gradient(62% 38% at 8% 8%, rgba(22, 20, 17, 0.34) 0%, transparent 72%),
+    linear-gradient(180deg, rgba(18, 22, 19, 0.28) 0%, rgba(18, 22, 19, 0.18) 45%, rgba(18, 22, 19, 0.24) 100%);
+  opacity: 1;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet {
+  --settings-subtitle-text: color-mix(in srgb, var(--ag-ink-lit) 88%, transparent);
+  --settings-row-hover: color-mix(in srgb, var(--settings-champagne) 10%, transparent);
+  --settings-panel-bg: var(--settings-card-surface);
+  --settings-panel-line: var(--settings-card-outline);
+  --settings-field-bg: color-mix(in srgb, var(--ag-ink-main) 10%, transparent);
+  --settings-field-line: var(--settings-card-outline);
+  --settings-field-focus: var(--settings-card-outline-hover);
+  --settings-option-bg: color-mix(in srgb, var(--ag-ink-main) 18%, transparent);
+  --settings-option-hover: color-mix(in srgb, var(--ag-gold) 28%, transparent);
+  --settings-option-selected: color-mix(in srgb, var(--ag-gold) 40%, transparent);
+  --settings-option-selected-line: var(--ag-gold-bright);
+  --settings-option-selected-text: white;
+  padding-block: 0 64px;
+  background: transparent;
+  backdrop-filter: none;
+  color: var(--ag-ink-lit);
+  text-shadow: none;
+}
+
+:root[data-appearance="light"] .main.settings.settings-inner-page {
+  font-family: var(--ag-serif-tc);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet :is(.transit-card, .tone-card) {
+  background: var(--settings-panel-bg);
+  border-color: var(--settings-panel-line);
+  border-radius: var(--r-lg);
+}
+
+:root[data-appearance="light"] .settings-booklet .transit-card :is(.think, .init-quote) {
+  background: var(--settings-field-bg);
+}
+
+:root[data-appearance="light"] .settings-booklet .transit-card .think-head:hover {
+  background: var(--settings-option-hover);
+}
+
+:root[data-appearance="light"] .settings-wrap:has(> .stage-bar)
+  :is(.page-head .tag, .stage-pill, .stage-pill:not(.on) .stage-num, .step-tabs, .init-quote) {
+  background: color-mix(in srgb, var(--ag-ink-main) 18%, transparent);
+}
+
+:root[data-appearance="light"] .settings-wrap:has(> .stage-bar)
+  :is(.stage-pill.on, .step-tab.on, .step-tab:hover) {
+  background: color-mix(in srgb, var(--ag-gold) 28%, transparent);
+}
+
+:root[data-appearance="light"] .main.settings.settings-inner-page
+  :is(.card-title, .import-sim-title, .drop-title, .save-slot-num, .sidebar-row-title, .btn, .mini-btn, .trash, .import-sim-trigger) {
+  color: var(--ag-ink-lit);
+  font-weight: 400;
+}
+
+:root[data-appearance="light"] .main.settings.settings-inner-page
+  :is(.card-title, .import-sim-title, .save-slot-num, .sidebar-row-title) {
+  color: #faf3e6;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: .04em;
+}
+
+:root[data-appearance="light"] .main.settings.settings-inner-page :is(.hint, .sidebar-row-sub) {
+  color: var(--settings-subtitle-text);
+  font-size: 13px;
+  line-height: 1.6;
+  font-weight: 400;
+}
+
+:root[data-appearance="light"] .main.settings.settings-inner-page
+  :is(.tiny, .tiny.muted, .label) {
+  color: rgba(218, 204, 182, 0.72);
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 400;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .tiny.muted {
+  color: var(--settings-subtitle-text);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet
+  :is(.mini-tag, .tag:not(.preview-page-label), .round-pill) {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ag-smoke-deep) 24%, transparent);
+  border: 1px solid color-mix(in srgb, var(--settings-card-border) 42%, transparent);
+  color: var(--ag-ink-lit);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-shadow: none;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .mini-tag:not(.subtle) {
+  background: color-mix(in srgb, var(--ag-gold) 52%, var(--ag-smoke-deep));
+  border-color: color-mix(in srgb, var(--ag-gold-bright) 52%, transparent);
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .settings-inner-page .script-list-actions {
+  flex-wrap: wrap;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet:has(.settings-entries) {
+  padding-inline: var(--settings-inset);
+}
+
+:root[data-appearance="light"] .settings-booklet:has(.settings-entries) .settings-wrap {
+  gap: 0;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head {
+  position: relative;
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 54%) minmax(0, 1fr);
+  gap: 4px;
+  padding: clamp(12px, 2.5dvh, 22px) 0 14px;
+  border: 0;
+  background: none;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head > :first-child {
+  grid-column: 1;
+  justify-self: start;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head > :last-child:not(.page-title) {
+  grid-column: 3;
+  justify-self: end;
+  min-width: 0;
+  max-width: 100%;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head > .row:last-child {
+  flex-wrap: wrap;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head > .btn {
+  grid-row: 1;
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  min-height: 0;
+  line-height: 1;
+  padding: 0 12px;
+  gap: 6px;
+  background: var(--settings-card-surface);
+  border: 1px solid var(--settings-card-outline);
+  border-radius: var(--r-xs);
+  box-shadow: none;
+  backdrop-filter: none;
+  color: var(--ag-ink-lit);
+  text-shadow: none;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head > .btn .ic {
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head > :is(.btn-saves-nav, .settings-header-story) {
+  grid-area: 1 / 3;
+  justify-self: end;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head > .btn:hover {
+  background: color-mix(in srgb, var(--settings-card-fill) 26%, transparent);
+  border-color: var(--settings-card-outline-hover);
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .page-title {
+  position: relative;
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: center;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  text-align: center;
+  font-size: min(clamp(16px, 4.2vw, 19px), max(13px, calc(47cqw / var(--page-title-length, 1))));
+  font-weight: 400;
+  line-height: 1.18;
+  letter-spacing: .1em;
+}
+
+:root[data-appearance="light"] .settings-booklet .page-title em {
+  display: block;
+  margin-top: 1px;
+  color: var(--settings-champagne);
+  font: italic 400 11.5px / 1.15 var(--ag-serif-en);
+  letter-spacing: .05em;
+}
+
+:root[data-appearance="light"] .settings-title-curves {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: calc(100% + clamp(74px, 24vw, 144px));
+  height: 12px;
+  transform: translateX(-50%);
+  color: var(--settings-champagne);
+  mask-image: linear-gradient(90deg, transparent, var(--ag-ink-lit) 22%, var(--ag-ink-lit) 83%, transparent);
+  pointer-events: none;
+}
+
+:root[data-appearance="light"] .settings-title-points {
+  filter: drop-shadow(0 0 2px var(--ag-gold-line-strong));
+}
+
+:root[data-appearance="light"] .settings-booklet .ic {
+  color: var(--settings-champagne);
+  stroke-width: 1.15;
+}
+
+:root[data-appearance="light"] .settings-booklet .transit-orb {
+  background: color-mix(in srgb, var(--ag-gold) 25%, rgb(var(--deep-rgb)));
+}
+
+:root[data-appearance="light"] .settings-booklet .transit-orb .ic {
+  color: var(--ag-ink-lit);
+  stroke-width: 1.8;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .backup-row {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet
+  :is(.card, .char-card, .settings-menu-card, .char-base-list, .preview-profile, .script-card, .import-sim-banner, .save-slot-card, .acc-card, .backup-group, .info-toggle-card, .paste-panel, .wb-edit-notice, .api-tutorial-card, .q-card, .transit-card, .tone-card) {
+  -webkit-backdrop-filter: var(--settings-card-blur);
+  backdrop-filter: var(--settings-card-blur);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet
+  :is(.avatar-slots, .list-item, .wb-row, .wb-tabs, .opt-card, .compact-save-row, .save-filter-btn) {
+  background: color-mix(in srgb, var(--settings-card-fill) 12%, transparent);
+  border-color: var(--settings-card-outline);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet :is(.wb-item, .entry-item) {
+  background: var(--settings-panel-bg);
+  border-color: var(--settings-panel-line);
+  border-radius: var(--r-lg);
+  -webkit-backdrop-filter: var(--settings-card-blur);
+  backdrop-filter: var(--settings-card-blur);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet :is(.wb-item, .entry-item):hover {
+  background: color-mix(in srgb, var(--settings-champagne) 10%, var(--settings-panel-bg));
+  border-color: var(--settings-card-outline-hover);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .acc-head {
+  background: transparent;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .acc-head:hover {
+  background: var(--settings-row-hover);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet
+  :is(.fb-card, .seg-ctrl, .style-readonly-box, .count, .strategy-tag, .wb-step-val, .wb-auto) {
+  background: var(--settings-field-bg);
+  border-color: var(--settings-field-line);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .fb-card .opt-chip {
+  background: var(--settings-option-bg);
+  border-color: var(--settings-panel-line);
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet
+  :is(.seg-btn, .icon-move, .wb-pos-btn, .wb-step-btn) {
+  background: var(--settings-option-bg);
+  border-color: var(--settings-panel-line);
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet
+  :is(.seg-btn, .icon-move, .wb-pos-btn, .wb-step-btn):hover:not(:disabled, .on) {
+  background: var(--settings-option-hover);
+  border-color: var(--settings-field-focus);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet
+  :is(.seg-btn.on, .wb-pos-btn.on) {
+  background: var(--settings-option-selected);
+  border-color: var(--settings-option-selected-line);
+  color: var(--settings-option-selected-text);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet
+  :is(.wb-desc, .entry-desc, .count, .strategy-tag) {
+  color: var(--settings-subtitle-text);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .strategy-tag.constant {
+  background: var(--settings-option-hover);
+  border-color: var(--settings-card-outline-hover);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .avatar-row {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--settings-champagne) 22%, transparent);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .avatar-row + .avatar-row {
+  border-top: 1px solid color-mix(in srgb, var(--settings-champagne) 22%, transparent);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet
+  :is(.wb-tab.active, .list-item.on) {
+  background: color-mix(in srgb, var(--settings-champagne) 24%, var(--settings-card-surface));
+  border-color: var(--settings-card-outline-hover);
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .wb-scope-opt[data-act="style-mode"] {
+  --settings-option-selected: color-mix(in srgb, var(--ag-gold) 30%, transparent);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet
+  :is(.wb-tab, .wb-pill:not(.on), .wb-scope-opt:not(.active) .wb-scope-title, .item-name, .wb-edit-notice, .wb-tab-hint, .avatar-row-label) {
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet
+  :is(.wb-scope-opt:not(.active) .wb-scope-desc, .char-avatar-sub, .avatar-slots-head) {
+  color: color-mix(in srgb, var(--ag-ink-lit) 34%, var(--ag-ink-main));
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .save-filter-menu {
+  background: color-mix(in srgb, var(--ag-smoke-deep) 82%, var(--settings-card-fill));
+  border: 1px solid var(--settings-card-outline);
+}
+
+:root[data-appearance="light"] .settings-booklet .settings-menu-card {
+  overflow: hidden;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet
+  :is(.btn, .mini-btn, .trash, .dropzone, .api-use-btn) {
+  background: var(--settings-card-surface);
+  border: 1px solid var(--settings-card-outline);
+  border-radius: var(--r-sm);
+  color: var(--ag-ink-lit);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+:root[data-appearance="light"] .main.settings.settings-inner-page .btn {
+  font-size: 13.5px;
+}
+
+:root[data-appearance="light"] .main.settings.settings-inner-page .mini-btn {
+  font-size: 12.5px;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .script-card .row > .mini-btn {
+  background: transparent;
+  border-color: transparent;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .script-card .row > .mini-btn:hover {
+  background: color-mix(in srgb, var(--settings-card-fill) 22%, transparent);
+  border-color: var(--settings-card-outline);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet
+  :is(.btn, .mini-btn, .trash) .ic {
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .btn.btn-primary {
+  background: color-mix(in srgb, var(--settings-champagne) 24%, var(--settings-card-surface));
+  border-color: color-mix(in srgb, var(--settings-card-border) 50%, transparent);
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .btn.btn-primary:hover {
+  background: color-mix(in srgb, var(--settings-champagne) 34%, var(--settings-card-surface));
+  border-color: color-mix(in srgb, var(--settings-card-border) 66%, transparent);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet :is(.input, .textarea, .select, .select-mini) {
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .script-card .grid2 {
+  padding-top: 10px !important;
+  border-top-color: color-mix(in srgb, var(--settings-champagne) 26%, transparent) !important;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet
+  :is(.btn, .mini-btn, .trash, .dropzone, .import-sim-banner, .api-use-btn):hover {
+  background: color-mix(in srgb, var(--settings-card-fill) 26%, transparent);
+  border-color: var(--settings-card-outline-hover);
+}
+
+:root[data-appearance="light"] .settings-booklet :is(.drop-icon, .import-sim-icon) {
+  background: transparent;
+}
+
+:root[data-appearance="light"] .settings-booklet .char-base-list {
+  overflow: hidden;
+}
+
+:root[data-appearance="light"] .settings-booklet .char-base-list .sidebar-row {
+  padding: 13px 16px;
+  background: transparent;
+}
+
+:root[data-appearance="light"] .settings-booklet .char-base-list .sidebar-row:hover {
+  background-color: var(--settings-row-hover);
+}
+
+:root[data-appearance="light"] .settings-booklet .char-base-list .sidebar-row + .sidebar-row {
+  border-top: 1px solid color-mix(in srgb, var(--settings-champagne) 23%, transparent);
+}
+
+:root[data-appearance="light"] .settings-booklet :is(.nav-card, .backup-row) {
+  position: relative;
+  color: var(--ag-ink-lit);
+  font-weight: 400;
+}
+
+:root[data-appearance="light"] .settings-booklet .backup-row {
+  line-height: 20px;
+}
+
+:root[data-appearance="light"] .settings-booklet .nav-title {
+  font-weight: 400;
+  letter-spacing: .04em;
+}
+
+:root[data-appearance="light"] .settings-booklet :is(.nav-desc, .settings-toggle-sub, .backup-row-meta) {
+  color: color-mix(in srgb, var(--ag-ink-lit) 65%, var(--ag-ink-main));
+  font-weight: 400;
+}
+
+:root[data-appearance="light"] .settings-booklet .settings-install .backup-row-meta {
+  text-align: end;
+  white-space: normal;
+}
+
+:root[data-appearance="light"] .settings-booklet .page-head::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent,
+    color-mix(in srgb, var(--settings-champagne) 62%, transparent) 18% 82%, transparent);
+  pointer-events: none;
+}
+
+:root[data-appearance="light"] .settings-booklet .page-head::after {
+  content: "";
+  position: absolute;
+  top: calc(100% - .5px);
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  background: var(--ag-gold-bright);
+  box-shadow: 0 0 5px var(--ag-gold-line-strong);
+  transform: translate(-50%, -50%) rotate(45deg);
+  pointer-events: none;
+}
+
+:root[data-appearance="light"] .settings-booklet :is(.settings-display, .settings-entries) .switch {
+  flex: 0 0 auto;
+}
+
+:root[data-appearance="light"] .settings-booklet :is(.settings-display, .settings-entries) .switch.on {
+  background: var(--settings-champagne);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .settings-data-actions .backup-row + .backup-row {
+  border-top: 1px solid color-mix(in srgb, var(--settings-champagne) 23%, transparent);
+}
+
+:root[data-appearance="light"] .settings-booklet .settings-data-actions :is(.backup-row, .backup-row .ic) {
+  color: var(--ag-ink-lit);
+  text-shadow: none;
+}
+
+:root[data-appearance="light"] .settings-booklet .settings-data-actions :is(.backup-row:hover, .backup-row:hover .ic) {
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .settings-booklet .settings-data-actions .backup-row.settings-delete {
+  --settings-rose-red: #e06868;
+  color: var(--settings-rose-red);
+  font-weight: 500;
+  text-shadow: none;
+}
+
+:root[data-appearance="light"] .settings-booklet .settings-data-actions .backup-row.settings-delete:hover {
+  color: #f08c8c;
+}
+
+:root[data-appearance="light"] .settings-booklet :is(.nav-card, .backup-row, .page-head > .btn):hover {
+  color: var(--settings-champagne);
+}
+
+:root[data-appearance="light"] .settings-booklet .nav-card.settings-menu-card:hover {
+  background: linear-gradient(var(--settings-row-hover), var(--settings-row-hover)), var(--settings-panel-bg);
+  border-color: var(--settings-card-outline-hover);
+}
+
+:root[data-appearance="light"] .settings-booklet .settings-menu-card .backup-row:hover {
+  background-color: var(--settings-row-hover);
+}
+
+:root[data-appearance="light"] .settings-booklet :is(.nav-card.settings-menu-card, .settings-menu-card .backup-row):focus-visible {
+  outline-color: var(--settings-champagne);
+  outline-offset: -3px;
+}
+
+:root[data-appearance="light"] .settings-booklet :is(.nav-card, .backup-row):hover :is(.nav-title, .nav-arrow .ic) {
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .settings-booklet .backup-hint {
+  color: var(--ag-ink-soft);
+  font-size: 11px;
+}
+
+:root[data-appearance="light"] .settings-booklet .settings-entries {
+  gap: 10px;
+}
+
+:root[data-appearance="light"] .settings-booklet .page-head:has(+ .settings-entries) .settings-title-curves {
+  width: min(270px, calc(100vw - 42px));
+  mask-image: linear-gradient(90deg, transparent, var(--ag-ink-lit) 14%, transparent 25% 75%, var(--ag-ink-lit) 86%, transparent);
+}
+
+@media (max-width: 360px) {
+  :root[data-appearance="light"] .main.settings.settings-booklet .page-head:has(+ .settings-entries) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  :root[data-appearance="light"] .main.settings.settings-booklet .page-head:has(+ .settings-entries) .page-title {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+
+  :root[data-appearance="light"] .main.settings.settings-booklet .page-head:has(+ .settings-entries) > .settings-header-story {
+    grid-area: 1 / 2;
+  }
+}
+
+:root[data-appearance="light"] .settings-booklet .settings-entries .card {
+  position: relative;
+  padding: clamp(14px, 3.5vw, 22px);
+  overflow-wrap: anywhere;
+}
+
+:root[data-appearance="light"] .settings-booklet .settings-entries .card-title {
+  font-size: clamp(14px, 3.6vw, 16px);
+  font-weight: 400;
+  letter-spacing: .04em;
+}
+
+:root[data-appearance="light"] .settings-booklet .settings-entries :is(.hint, .label, .tiny) {
+  color: color-mix(in srgb, var(--ag-ink-lit) 34%, var(--ag-ink-main));
+  font-size: clamp(11px, 2.9vw, 13px);
+}
+
+:root[data-appearance="light"] .settings-booklet .settings-entries .card > .row + :is(.hint, .tiny) {
+  margin-top: 5px;
+}
+
+:root[data-appearance="light"] .settings-booklet .settings-entries .mini-tag {
+  color: var(--settings-champagne);
+}
+
+:root[data-appearance="light"] .settings-booklet .settings-entries .input {
+  min-width: 0;
+  min-height: 36px;
+  padding: 5px 8px;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+:root[data-appearance="light"] .settings-booklet .settings-entries :is(.mini-btn, .btn) {
+  min-height: 40px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* 秋季側邊欄與底部預覽工具共用留白，讓兩個按鈕並排。 */
+:root:not([data-appearance="light"]) :is(.preview-sidebar-frame, .preview-sidebar-branch, .preview-sidebar .sidebar-section-label em, .preview-sidebar .drawer-title .ag-leaf) {
+  display: none;
+}
+
+:root[data-appearance="light"]:has(.preview-sidebar) {
+  --sidebar-inset: clamp(14px, 4vw, 30px);
+  --sidebar-foot-space: clamp(12px, 3.5dvh, 42px);
+  --sidebar-champagne: color-mix(in srgb, var(--ag-ink-main) 76%, var(--ag-gold));
+}
+
+:root[data-appearance="light"] #sidebar-host .overlay {
+  backdrop-filter: blur(4px);
+}
+
+:root[data-appearance="light"] #sidebar-host .preview-sidebar {
+  --sidebar-rule: color-mix(in srgb, var(--ag-gold-line) 42%, transparent);
+  --sidebar-row-height: clamp(38px, 4.4dvh, 49px);
+  width: min(88vw, clamp(350px, 37.2dvh, 510px));
+  overflow: hidden;
+  background: var(--obsidian);
+  backdrop-filter: none;
+  border-color: var(--ag-gold-line);
+  box-shadow: none;
+  text-shadow: var(--ag-text-shadow);
+}
+
+:root[data-appearance="light"] #sidebar-host .preview-sidebar::before {
+  inset: -3px;
+  background: url("assets/bg/sidebar.png") right center / cover no-repeat;
+  filter: blur(1.5px) saturate(.70);
+}
+
+:root[data-appearance="light"] .preview-sidebar .drawer-title::after,
+:root[data-appearance="light"] .preview-sidebar .sidebar-section-label::after {
+  content: none;
+}
+
+:root[data-appearance="light"] .preview-sidebar .drawer-head {
+  position: relative;
+  padding: clamp(10px, 1.6dvh, 18px) calc(var(--sidebar-inset) - 4px) clamp(11px, 1.7dvh, 16px);
+  border: 0;
+  background: linear-gradient(180deg, rgba(16, 22, 19, 0.34) 0%, rgba(16, 22, 19, 0.12) 100%);
+}
+
+:root[data-appearance="light"] .preview-sidebar .drawer-head::after {
+  content: "";
+  position: absolute;
+  left: var(--sidebar-inset);
+  right: var(--sidebar-inset);
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--sidebar-rule) 18%, var(--sidebar-rule) 82%, transparent);
+  pointer-events: none;
+}
+
+:root[data-appearance="light"] .preview-sidebar .drawer-title {
+  gap: clamp(5px, 1.7vw, 12px);
+  color: var(--ag-ink-lit);
+  font-size: clamp(14px, 2.04dvh, 20px);
+  font-weight: 400;
+  letter-spacing: .08em;
+}
+
+:root[data-appearance="light"] .preview-sidebar .ic {
+  stroke-width: 1.15;
+}
+
+:root[data-appearance="light"] .preview-sidebar :is(.drawer-title .ic, .drawer-icon-btn, .drawer-back-btn, .drawer-exit, .sidebar-row-arrow, .sidebar-row-ic) {
+  color: var(--sidebar-champagne);
+}
+
+:root[data-appearance="light"] .preview-sidebar :is(.drawer-title .ic, .drawer-icon-btn .ic) {
+  width: 16px;
+  height: 16px;
+}
+
+:root[data-appearance="light"] .preview-sidebar .drawer-title .ag-leaf {
+  width: 14px;
+  height: 14px;
+  color: var(--sidebar-champagne);
+  opacity: .43;
+}
+
+:root[data-appearance="light"] .preview-sidebar .drawer-body {
+  padding: 14px var(--sidebar-inset) 18px;
+  gap: clamp(18px, 3.1dvh, 35px);
+  min-height: 0;
+  overscroll-behavior-y: contain;
+}
+
+:root[data-appearance="light"] #sidebar-host .preview-sidebar :is(.sidebar-group, .info-toggle-card, .card) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+:root[data-appearance="light"] #sidebar-host .preview-sidebar .sidebar-group {
+  overflow: visible;
+  border-bottom: 0;
+}
+
+:root[data-appearance="light"] #sidebar-host .preview-sidebar .preview-sidebar-session {
+  position: relative;
+  padding: 15px 15px 13px;
+  gap: clamp(6px, .8dvh, 9px);
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+:root[data-appearance="light"] .preview-sidebar .preview-sidebar-session::after {
+  content: none;
+}
+
+:root[data-appearance="light"] .preview-sidebar-frame {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+:root[data-appearance="light"] .preview-sidebar-corner {
+  position: absolute;
+  width: 68px;
+  height: 46px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+:root[data-appearance="light"] .preview-sidebar-corner.is-tl { top: 0; left: 0; }
+:root[data-appearance="light"] .preview-sidebar-corner.is-tr { top: 0; right: 0; transform: scaleX(-1); }
+:root[data-appearance="light"] .preview-sidebar-corner.is-br { bottom: 0; right: 0; transform: scale(-1, -1); }
+:root[data-appearance="light"] .preview-sidebar-corner.is-bl { bottom: 0; left: 0; transform: scaleY(-1); }
+
+:root[data-appearance="light"] .preview-sidebar .info-session-title {
+  padding: 3px clamp(6px, 2.1vw, 12px) 4px;
+  color: var(--ag-espresso);
+  background: linear-gradient(var(--sidebar-rule), var(--sidebar-rule)),
+    url("assets/bg/chat-parchment-paper-light.jpg") center / cover, var(--ag-parchment);
+  clip-path: polygon(1% 3%, 99% 0, 99% 14%, 100% 27%, 99% 39%, 100% 53%, 99% 68%, 100% 81%, 99% 96%, 1% 100%, 1% 86%, 0 72%, 1% 56%, 0 40%, 1% 26%, 0 14%);
+  font-size: clamp(13px, 1.92dvh, 19px);
+  font-weight: 400;
+  letter-spacing: .065em;
+  text-shadow: none;
+}
+
+:root[data-appearance="light"] .preview-sidebar .sidebar-row-title {
+  color: var(--ag-ink-lit);
+  font-size: clamp(12px, 1.59dvh, 16px);
+  font-weight: 300;
+  letter-spacing: .04em;
+}
+
+:root[data-appearance="light"] .preview-sidebar :is(.preview-session-round, .info-cast-member, .info-toggle-label) {
+  color: var(--ag-ink-lit);
+  font-size: clamp(11.5px, 1.35dvh, 13.5px);
+  font-weight: 400;
+  letter-spacing: .035em;
+}
+
+:root[data-appearance="light"] #sidebar-host .preview-sidebar .preview-session-round {
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .preview-sidebar .info-cast-list {
+  gap: 4px clamp(8px, 2vw, 15px);
+}
+
+:root[data-appearance="light"] .preview-sidebar .info-cast-member .dot {
+  width: 6px;
+  height: 6px;
+}
+
+:root[data-appearance="light"] .preview-sidebar :is(.info-reconfig-btn, .sidebar-row-meta) {
+  color: var(--ag-ink-main);
+  font-size: clamp(11px, 1.3dvh, 13px);
+  font-weight: 300;
+}
+
+:root[data-appearance="light"] .preview-sidebar .info-reconfig-btn {
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+
+:root[data-appearance="light"] .preview-sidebar-session :is(.info-reconfig-btn, .info-toggle-row) {
+  min-height: 30px;
+}
+
+:root[data-appearance="light"] .preview-sidebar .info-toggle-row .switch {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 18px;
+}
+
+:root[data-appearance="light"] .preview-sidebar .info-toggle-row .switch::after {
+  width: 12px;
+  height: 12px;
+}
+
+:root[data-appearance="light"] .preview-sidebar .info-toggle-row .switch.on::after {
+  transform: translateX(14px);
+}
+
+:root[data-appearance="light"] .preview-sidebar .info-toggle-row .switch.on {
+  background: var(--sidebar-champagne);
+}
+
+:root[data-appearance="light"] .preview-sidebar .info-toggle-divider {
+  display: none;
+}
+
+:root[data-appearance="light"] .preview-sidebar .info-toggle-divider::after {
+  content: none;
+}
+
+:root[data-appearance="light"] .preview-sidebar .sidebar-section {
+  gap: 0;
+}
+
+:root[data-appearance="light"] .preview-sidebar .sidebar-section-label {
+  align-items: baseline;
+  gap: 10px;
+  padding: 0 4px;
+  color: var(--ag-ink-lit);
+  font-size: clamp(14px, 1.84dvh, 18.5px);
+  font-weight: 400;
+}
+
+:root[data-appearance="light"] .preview-sidebar .sidebar-section-label::before {
+  font-size: .64em;
+  visibility: hidden; /* 保留原本的標題對齊位置。 */
+}
+
+:root[data-appearance="light"] .preview-sidebar .sidebar-section-label em {
+  color: var(--ag-ink-soft);
+  font-family: var(--ag-serif-en);
+  font-size: .78em;
+  letter-spacing: .025em;
+}
+
+:root[data-appearance="light"] .preview-sidebar-branch {
+  align-self: stretch;
+  width: 100%;
+  height: 18px;
+  margin: -3px 0 2px;
+  color: var(--sidebar-champagne);
+  mask-image: linear-gradient(90deg, transparent, var(--ag-ink-lit) 10%, var(--ag-ink-lit) 78%, transparent 98%);
+  pointer-events: none;
+}
+
+:root[data-appearance="light"] .preview-sidebar .sidebar-row {
+  --sidebar-row-pad-x: clamp(3px, 1.7vw, 14px);
+  --sidebar-row-gap: clamp(6px, 1.85vw, 18px);
+  --sidebar-row-ic-w: 28px;
+  position: relative;
+  min-height: var(--sidebar-row-height);
+  padding: 6px var(--sidebar-row-pad-x);
+  gap: var(--sidebar-row-gap);
+}
+
+@media (max-width: 420px) {
+  :root[data-appearance="light"] .preview-sidebar .sidebar-row {
+    --sidebar-row-ic-w: 24px;
+  }
+}
+
+:root[data-appearance="light"] .preview-sidebar .sidebar-row + .sidebar-row {
+  border-top: 0;
+}
+
+:root[data-appearance="light"] .preview-sidebar .sidebar-row + .sidebar-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(var(--sidebar-row-pad-x) + var(--sidebar-row-ic-w) + var(--sidebar-row-gap));
+  right: var(--sidebar-row-pad-x);
+  height: 1px;
+  background: linear-gradient(90deg, var(--sidebar-rule) 0%, var(--sidebar-rule) 82%, transparent 100%);
+  pointer-events: none;
+}
+
+:root[data-appearance="light"] .preview-sidebar .sidebar-row-ic .ic {
+  width: 16px;
+  height: 16px;
+}
+
+:root[data-appearance="light"] .preview-sidebar .sidebar-row-arrow .ic {
+  width: 12px;
+  height: 12px;
+}
+
+:root[data-appearance="light"] .preview-sidebar .api-pick-anchor > .sidebar-row .sidebar-row-main {
+  flex: 1 0 max-content;
+}
+
+:root[data-appearance="light"] .preview-sidebar .sidebar-row-meta-api {
+  min-width: 0;
+}
+
+@keyframes previewApiRollDown {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+:root[data-appearance="light"] .preview-sidebar .drawer-foot .btn {
+  padding: 8px 12px 10px;
+  line-height: 1;
+  background: color-mix(in srgb, #e5d9c5 16%, rgba(20, 26, 22, 0.28));
+  border: 1px solid color-mix(in srgb, #f0e3ce 32%, transparent);
+  border-radius: var(--r-xs);
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .preview-sidebar .drawer-foot .btn.btn-primary {
+  background: color-mix(in srgb, var(--ag-gold) 26%, rgba(22, 28, 24, 0.34));
+  border-color: color-mix(in srgb, var(--ag-gold-bright) 48%, transparent);
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .preview-sidebar .drawer-foot .btn:hover {
+  background: color-mix(in srgb, #e5d9c5 24%, rgba(20, 26, 22, 0.32));
+  border-color: color-mix(in srgb, #f0e3ce 50%, transparent);
+}
+
+:root[data-appearance="light"] .preview-sidebar .api-pick-panel {
+  margin: 4px 0 8px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, #e5d9c5 16%, rgba(20, 26, 22, 0.36));
+  border: 1px solid color-mix(in srgb, #f0e3ce 30%, transparent);
+  backdrop-filter: blur(8px);
+  animation: previewApiRollDown 180ms ease-out both;
+}
+
+:root[data-appearance="light"] .preview-sidebar .api-pick-item {
+  min-height: 44px;
+  padding: 9px 11px;
+  border-radius: var(--r-xs);
+  border: 0;
+  background: transparent;
+  transition: background 140ms ease;
+}
+
+:root[data-appearance="light"] .preview-sidebar .api-pick-item:hover {
+  background: color-mix(in srgb, #e5d9c5 14%, transparent);
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .preview-sidebar .api-pick-item.on {
+  background: color-mix(in srgb, var(--ag-gold) 22%, rgba(22, 28, 24, 0.24));
+}
+
+:root[data-appearance="light"] .preview-sidebar :is(.api-pick-item.on .api-pick-name, .api-pick-check) {
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .preview-sidebar .api-pick-model {
+  color: color-mix(in srgb, var(--ag-ink-lit) 30%, var(--ag-ink-main));
+}
+
+:root[data-appearance="light"] #sidebar-host .preview-sidebar .api-pick-item .mini-tag {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ag-gold) 52%, var(--ag-smoke-deep));
+  border: 1px solid color-mix(in srgb, var(--ag-gold-bright) 50%, transparent);
+  color: var(--ag-ink-lit);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-shadow: none;
+}
+
+:root[data-appearance="light"] .preview-sidebar :is(.sidebar-row, .drawer-icon-btn, .drawer-back-btn, .info-reconfig-btn, .drawer-exit):hover {
+  background: transparent;
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .preview-sidebar .sidebar-row:hover .sidebar-row-title {
+  color: var(--sidebar-champagne);
+}
+
+:root[data-appearance="light"] .preview-sidebar .drawer-foot {
+  flex-shrink: 0;
+  margin-inline: var(--sidebar-inset);
+  padding: var(--sidebar-foot-space) 0;
+  border: 0;
+  background: linear-gradient(90deg, transparent, var(--sidebar-rule) 28%, var(--sidebar-rule) 54%, transparent 92%) top / 100% 1px no-repeat;
+}
+
+:root[data-appearance="light"] .preview-sidebar .drawer-foot .btn.btn-primary:hover {
+  background: color-mix(in srgb, var(--ag-gold) 36%, rgba(22, 28, 24, 0.38));
+  border-color: color-mix(in srgb, var(--ag-gold-bright) 66%, transparent);
+}
+
+:root[data-appearance="light"] #sidebar-host .preview-sidebar .drawer-exit {
+  min-height: 44px;
+  margin: 0;
+  padding: 0 9px;
+  gap: 9px;
+  font-size: clamp(12px, 1.55dvh, 16px);
+  color: var(--ag-ink-lit);
+  border-radius: 0;
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .round-jump-trigger:hover {
+  color: var(--ag-gold-bright);
+  border-color: transparent;
+}
+:root[data-appearance="light"] .header.autumn-game-header .round-jump-menu {
+  background: rgba(24, 24, 24, 0.14);
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+  border: 1px solid var(--ag-gold-line);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+}
+:root[data-appearance="light"] .header.autumn-game-header .round-jump-option {
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  text-shadow: var(--ag-text-shadow);
+}
+:root[data-appearance="light"] .header.autumn-game-header .round-jump-option:hover,
+:root[data-appearance="light"] .header.autumn-game-header .round-jump-option.is-current {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--ag-gold-bright);
+}
+:root[data-appearance="light"] .header.autumn-game-header .round-jump-num {
+  font-family: var(--ag-serif-tc);
+  color: var(--ag-gold-bright);
+}
+:root[data-appearance="light"] .header.autumn-game-header .round-jump-sub {
+  color: var(--ag-ink-soft);
+}
+
+:root[data-appearance="light"] .scroll-bottom-btn.autumn-scroll-bottom-btn {
+  background: rgba(24, 24, 24, 0.14);
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+  border: 1px solid var(--ag-gold-line);
+  color: var(--ag-ink-lit);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+}
+:root[data-appearance="light"] .scroll-bottom-btn.autumn-scroll-bottom-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--ag-gold-line-strong);
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .main.autumn-game .older-turns-sentinel {
+  margin: 4px auto 34px;
+  border-color: var(--ag-gold-line);
+  background: color-mix(in srgb, var(--ag-card-bg, rgba(22, 28, 24, 0.32)) 85%, transparent);
+  color: var(--ag-ink-soft);
+}
+:root[data-appearance="light"] .main.autumn-game .older-turns-sentinel:hover {
+  color: var(--ag-ink-lit);
+  border-color: var(--ag-gold-line-strong);
+}
+
+@media (max-width: 360px) {
+  :root[data-appearance="light"] .preview-sidebar .drawer-icon-btn {
+    width: 34px;
+  }
+}
+
+@media (max-height: 650px) {
+  :root[data-appearance="light"] #sidebar-host .preview-sidebar .preview-sidebar-session {
+    padding-block: 21px 2px;
+    gap: 5px;
+  }
+}

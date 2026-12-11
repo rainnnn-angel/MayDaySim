@@ -14,7 +14,11 @@
 <link rel="icon" type="image/png" href="assets/app-icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/app-icon-192.png">
 <title>五月天模擬器｜沉浸文游</title>
-  <link rel="stylesheet" href="styles.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Lora:wght@400;500;600&family=Noto+Serif+TC:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="light-theme.css">
 </head>
 <body>
 <div id="app" class="app">
@@ -50,6 +54,10 @@
 <script src="character/ming/lorebook.js"></script>
 <script src="character/ming/romance.js"></script>
 <script src="character/ming/style.js"></script>
+<!-- 五月天共用設定（固定知識／五人之間／五月天世界常駐素材；載入後由 data.js 自動組裝） -->
+<script src="mayday/lore.js"></script>
+<script src="mayday/bond.js"></script>
+<script src="mayday/world.js"></script>
 <script src="data.js"></script>
 <script>
 /* ---------- data.js 載入檢查（缺少或語法錯誤時給人看得懂的畫面） ---------- */
