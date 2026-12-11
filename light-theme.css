@@ -260,8 +260,9 @@
   --windchime-spread: clamp(0px, calc((100cqw - 500px) / 45), 4px);
   position: absolute;
   inset: 0 auto auto 0;
-  width: 500px;
-  height: 830px;
+  width: min(100%, 500px);
+  aspect-ratio: 500 / 830;
+  max-height: 100%;
   z-index: 4;
   pointer-events: none;
 }
@@ -732,7 +733,8 @@
   font-size: 2.35cqw;
   font-weight: 300;
   letter-spacing: 0.24em;
-  padding-left: 0.24em;
+  padding-inline: 5cqw;
+  padding-left: calc(5cqw + 0.24em);
   color: var(--ink-main);
   opacity: 0.92;
   text-align: center;
@@ -925,6 +927,16 @@
 
 .autumn-home-shell #layer-save-region:not(.is-empty-state) .save-footer {
   margin-top: auto;
+}
+
+@media (max-aspect-ratio: 11 / 20) {
+  .autumn-home-shell #layer-save-region:not(.is-empty-state) #layer-save-card {
+    margin-top: auto;
+  }
+
+  .autumn-home-shell #layer-save-region:not(.is-empty-state) #layer-actions {
+    margin-top: clamp(24px, 5.2dvh, 44px);
+  }
 }
 
 .autumn-home-shell .autumn-feature-space {
