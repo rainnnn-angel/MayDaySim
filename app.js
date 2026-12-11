@@ -4339,7 +4339,7 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
           '</svg>' +
         '</div>' +
         '<div class="save-summary save-summary--empty">' +
-          '<img class="save-threads" src="assets/bg/home-save-threads.svg" alt="" />' +
+          '<img class="save-threads" src="assets/bg/home-save-open-curves.svg" alt="" />' +
           '<div class="save-line save-line--empty save-line--empty-lead">燈海熄滅之後，</div>' +
           '<div class="save-line save-line--empty">屬於你們的夜晚才剛開始。</div>' +
         '</div>' +

@@ -112,6 +112,7 @@
   object-fit: cover;
   object-position: center top;
   transform-origin: 38% 34%;
+  transform: scale(1.05);
   display: block;
 }
 
@@ -212,8 +213,8 @@
 }
 
 @keyframes autumn-breathe {
-  from { transform: scale(1); }
-  to { transform: scale(1.075); }
+  from { transform: scale(1.05); }
+  to { transform: scale(1.12); }
 }
 
 @keyframes autumn-leaf-drift {
@@ -730,15 +731,19 @@
 
 .autumn-home-shell .save-lyric {
   font-family: var(--font-serif-tc);
-  font-size: 2.35cqw;
+  font-size: clamp(12.5px, 2.85cqw, 14.5px);
   font-weight: 300;
+  line-height: 1.65;
   letter-spacing: 0.24em;
   padding-inline: 5cqw;
   padding-left: calc(5cqw + 0.24em);
   color: var(--ink-main);
   opacity: 0.92;
   text-align: center;
-  text-shadow: 0 1px 10px rgba(14, 14, 12, 0.62);
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  text-shadow: 0 1px 8px rgba(14, 14, 12, 0.45);
 }
 
 .autumn-home-shell .save-eq {
@@ -747,7 +752,7 @@
   align-items: flex-end;
   gap: 0.9cqw;
   height: 3.0cqw;
-  opacity: 0.72;
+  opacity: 0.76;
 }
 
 .autumn-home-shell .save-eq span {
@@ -780,9 +785,9 @@
 
 .autumn-home-shell .save-threads {
   position: absolute;
-  inset: -4% -4% -6%;
-  width: 108%;
-  height: 110%;
+  inset: -3% -1% auto;
+  width: 102%;
+  height: 106%;
   pointer-events: none;
 }
 
@@ -792,12 +797,6 @@
   margin-top: min(2.4cqw, 1.55dvh);
   padding: min(2cqw, 1.25dvh) 7cqw min(3cqw, 1.9dvh);
   gap: min(1.25cqw, 0.8dvh);
-}
-
-.autumn-home-shell .save-summary:not(.save-summary--empty) .save-threads {
-  inset: -3% -1% auto;
-  width: 102%;
-  height: 106%;
 }
 
 .autumn-home-shell .save-line {
@@ -967,6 +966,37 @@
   .autumn-home-shell #layer-save-region.is-empty-state:has(.autumn-api-slot:empty) #layer-actions.is-empty-actions {
     margin-top: 5dvh;
   }
+}
+
+@media (max-width: 640px) {
+  .autumn-home-shell #layer-save-region {
+    padding-bottom: calc(max(5.5dvh, 38px) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .autumn-home-shell .save-footer {
+    gap: 8px;
+  }
+
+  .autumn-home-shell .save-lyric {
+    letter-spacing: 0.16em;
+    padding-left: calc(5cqw + 0.16em);
+  }
+
+  .autumn-home-shell .save-eq {
+    gap: 4.5px;
+    height: 16px;
+  }
+
+  .autumn-home-shell .save-eq span {
+    width: 2.4px;
+  }
+
+  .autumn-home-shell .save-eq span:nth-child(1) { height: 4.5px; }
+  .autumn-home-shell .save-eq span:nth-child(2) { height: 8.5px; }
+  .autumn-home-shell .save-eq span:nth-child(3) { height: 13px; }
+  .autumn-home-shell .save-eq span:nth-child(4) { height: 16px; }
+  .autumn-home-shell .save-eq span:nth-child(5) { height: 11px; }
+  .autumn-home-shell .save-eq span:nth-child(6) { height: 5px; }
 }
 
 .autumn-home-shell .autumn-feature-space {
