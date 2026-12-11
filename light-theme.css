@@ -19,7 +19,6 @@
 .autumn-home-shell {
   --font-serif-tc: 'Noto Serif TC', 'Songti TC', 'PMingLiU', Georgia, serif;
   --font-serif-en: 'Cormorant Garamond', 'Noto Serif TC', Georgia, serif;
-  --font-num: 'Lora', 'Noto Serif TC', system-ui, sans-serif;
 
   --ink-bright: #dcd0bc;
   --ink-lit: #eee0c8;
@@ -36,14 +35,7 @@
   --badge-end: #e2ae84;
 
   --divider-line: rgba(226, 208, 182, 0.34);
-  --frame-rim: rgb(216 195 165 / 72%);
-  --frame-border-width: 1.5px;
-  --frame-glass: rgb(233 220 199 / 25%);
-  --frame-foreground-mat: #ae9b82;
-  --frame-glow: rgb(216 195 165 / 14%);
-  --frame-glint: rgb(255 243 219 / 95%);
-  --frame-glint-warm: rgb(255 202 144 / 53%);
-  --frame-shadow: rgb(29 25 21 / 18%);
+  --nav-light-core: rgb(255 243 219 / 95%);
 
   width: 100%;
   min-height: 100dvh;
@@ -56,14 +48,22 @@
   justify-content: center;
 }
 
-.autumn-home-shell.fonts-pending :is(#layer-header, #layer-menu, #layer-save-region, .autumn-feature-space) {
+.autumn-home-shell.fonts-pending :is(#layer-header, #layer-menu, #layer-memo, #layer-footer) {
   visibility: hidden;
 }
 
 .autumn-home-shell.fonts-local {
   --font-serif-tc: 'Songti TC', 'PMingLiU', Georgia, serif;
   --font-serif-en: Georgia, serif;
-  --font-num: system-ui, -apple-system, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+}
+
+:root[lang="zh-Hans"] .autumn-home-shell {
+  --font-serif-tc: var(--serif);
+  --font-serif-en: 'Cormorant Garamond', var(--serif);
+}
+
+:root[lang="zh-Hans"] .autumn-home-shell.fonts-local {
+  --font-serif-en: Georgia, var(--serif);
 }
 
 :where(.autumn-home-shell) * {
@@ -84,6 +84,8 @@
 }
 
 .autumn-home-shell .stage-content {
+  --lead-photo-left: 42.8%;
+  --lead-photo-width: min(27.8%, 19dvh);
   --group-photo-top: 13.5%;
   --group-photo-width: min(25cqw, 19dvh);
   position: relative;
@@ -113,7 +115,18 @@
   object-position: center top;
   transform-origin: 38% 34%;
   transform: scale(1.05);
+  filter: brightness(0.93) saturate(0.87);
   display: block;
+}
+
+.autumn-home-shell #layer-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('assets/bg/overlay.PNG') center top / cover no-repeat;
+  mix-blend-mode: overlay;
+  opacity: 0.25;
+  transform: scaleX(-1);
 }
 
 .autumn-home-shell .sunlight-orb,
@@ -238,22 +251,9 @@
   z-index: 2;
   pointer-events: none;
   background:
-    radial-gradient(58% 34% at 0% 4%, rgba(255, 216, 168, 0.16) 0%, transparent 72%),
-    radial-gradient(48% 28% at 4% 66%, rgba(255, 198, 148, 0.14) 0%, transparent 70%);
-}
-
-.autumn-home-shell #layer-curves {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-}
-
-.autumn-home-shell #layer-curves svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-  overflow: visible;
+    radial-gradient(55% 39% at 0% 2%, color-mix(in srgb, var(--gold-warm) 23%, transparent), transparent 80%),
+    radial-gradient(64% 36% at 48% 46%, color-mix(in srgb, var(--ag-smoke-deep) 53%, transparent), transparent 96%),
+    radial-gradient(44% 35% at 88% 62%, color-mix(in srgb, var(--ag-smoke-deep) 28%, transparent), transparent 95%);
 }
 
 .autumn-home-shell #layer-windchime {
@@ -373,41 +373,16 @@
   pointer-events: none;
 }
 
-.autumn-home-shell .polaroid-behind {
-  position: absolute;
-  inset: 0;
-}
-
-.autumn-home-shell .polaroid-corners {
-  position: absolute;
-  inset: calc(-1 * var(--frame-border-width));
-  visibility: hidden;
-}
-
-.autumn-home-shell .polaroid-corners > span { position: absolute; }
-.autumn-home-shell .polaroid-corners > :nth-child(1) { top: 0; left: 0; }
-.autumn-home-shell .polaroid-corners > :nth-child(2) { top: 0; right: 0; }
-.autumn-home-shell .polaroid-corners > :nth-child(3) { bottom: 0; right: 0; }
-.autumn-home-shell .polaroid-corners > :nth-child(4) { bottom: 0; left: 0; }
-
 .autumn-home-shell .polaroid {
   position: absolute;
-  background: var(--frame-glass);
-  border: var(--frame-border-width) solid var(--frame-rim);
-  border-radius: 1px;
-  padding: clamp(4px, 1.1cqw, 5px);
-  box-shadow: 0 5px 15px var(--frame-shadow), 0 0 7px var(--frame-glow);
+  padding: clamp(5px, calc(1.1cqw + 1px), 6px);
 }
 
 .autumn-home-shell .polaroid::before {
   content: '';
   position: absolute;
-  inset: -1px;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 31% 4% at 13% 0%, var(--frame-glint), var(--frame-glint-warm) 45%, transparent),
-    radial-gradient(ellipse 36% 5% at var(--frame-lower-glint, 24%) 100%, var(--frame-glint), var(--frame-glint-warm) 40%, transparent);
-  filter: drop-shadow(0 0 3px var(--frame-glint-warm));
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
 }
 
 .autumn-home-shell .polaroid-photo {
@@ -422,21 +397,23 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+  scale: 0.95;
   filter: contrast(0.96) saturate(0.95) sepia(0.10);
 }
 
 .autumn-home-shell .polaroid--sunset {
   --polaroid-drift: -3px;
   z-index: 1;
-  background: var(--frame-foreground-mat);
-  left: 42.8%;
+  left: var(--lead-photo-left);
   top: 17%;
-  width: min(27.8%, 19dvh);
+  width: var(--lead-photo-width);
   transform: rotate(-6deg);
 }
 
-.autumn-home-shell #layer-polaroids.is-glass-ready .polaroid--sunset {
-  background: var(--frame-glass);
+/* 補償兩張相框圖外圍的透明留白，讓實際框邊貼齊照片。 */
+.autumn-home-shell .polaroid--sunset::before {
+  inset: -5.2% -9.3% -5.6% -8.1%;
+  background-image: url('assets/bg/polaroid1.PNG');
 }
 
 .autumn-home-shell .polaroid--sunset .polaroid-photo {
@@ -445,15 +422,30 @@
 
 .autumn-home-shell .polaroid--group {
   --polaroid-drift: 3px;
-  --frame-lower-glint: 78%;
   left: 67.1%;
   top: var(--group-photo-top);
   width: var(--group-photo-width);
   transform: rotate(5deg);
 }
 
+.autumn-home-shell .polaroid--group::before {
+  inset: -6.5% -12.3% -7.2% -8.5%;
+  background-image: url('assets/bg/polaroid2.PNG');
+}
+
 .autumn-home-shell .polaroid--group .polaroid-photo {
   aspect-ratio: 1058 / 1036;
+}
+
+@container (min-width: 430px) {
+  .autumn-home-shell .polaroid--sunset {
+    top: 13%;
+  }
+
+  .autumn-home-shell .polaroid--group {
+    left: min(67.1%, calc(var(--lead-photo-left) + var(--lead-photo-width) - 14px));
+    top: 10.5%;
+  }
 }
 
 .autumn-home-shell #layer-header {
@@ -505,221 +497,460 @@
   background: rgba(238, 226, 208, 0.45);
 }
 
+/* ---------- 記憶牆：左下角實體便條紙（使用既有 assets/bg/memo.PNG） ---------- */
+.autumn-home-shell #layer-memo {
+  position: absolute;
+  left: 3.5%;
+  top: 40%;
+  z-index: 6;
+  width: min(59cqw, 36.5dvh);
+  pointer-events: none;
+}
+
+.autumn-home-shell .memo-sheet {
+  position: relative;
+  width: 100%;
+  container-type: inline-size;
+}
+
+.autumn-home-shell .memo-paper-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+}
+
+.autumn-home-shell .memo-content {
+  --memo-ink-deep: var(--ink-dark);
+  --memo-ink-mid: #5a3c28;
+  --memo-ink-soft: #75553d;
+  --memo-ink-faint: rgba(90, 60, 40, 0.34);
+  position: absolute;
+  top: 28.5%;
+  left: 21%;
+  right: 13.5%;
+  bottom: 19%;
+  transform: rotate(-4.5deg);
+  transform-origin: center center;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  text-align: left;
+  font-family: var(--font-serif-tc);
+  font-variant-numeric: proportional-nums;
+  mix-blend-mode: multiply;
+  /* 在筆畫內加上細微的墨色落差，紙紋仍透得出來。 */
+  filter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E\
+%3Cfilter id='ink' color-interpolation-filters='sRGB'%3E\
+%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='3' seed='7'/%3E\
+%3CfeColorMatrix type='matrix' values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.08 0 0 0 .43' result='grain'/%3E\
+%3CfeGaussianBlur in='SourceGraphic' stdDeviation='.18' result='inkEdge'/%3E\
+%3CfeComposite in='inkEdge' in2='grain' operator='in'/%3E\
+%3C/filter%3E%3C/svg%3E#ink");
+}
+
+.autumn-home-shell .memo-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 2cqw;
+  margin-bottom: 4cqw;
+  font-size: max(10px, 3.95cqw);
+  font-weight: 400;
+  letter-spacing: 0.10em;
+  line-height: 1.3;
+  color: var(--memo-ink-soft);
+}
+
+.autumn-home-shell .memo-status.is-turn-ready {
+  color: #7c441c;
+  font-weight: 500;
+}
+
+.autumn-home-shell .memo-ready-dot {
+  width: 2.2cqw;
+  height: 2.2cqw;
+  border-radius: 50%;
+  background: #b8682c;
+  flex: none;
+}
+
+@keyframes autumn-ready-pulse {
+  0%, 100% { opacity: 0.65; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.16); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .autumn-home-shell .memo-ready-dot {
+    animation: autumn-ready-pulse 2.6s ease-in-out infinite;
+  }
+}
+
+.autumn-home-shell .memo-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1.4cqw 2.2cqw;
+  font-size: 6.35cqw;
+  font-weight: 400;
+  letter-spacing: 0.065em;
+  line-height: 1.28;
+  color: var(--memo-ink-deep);
+  padding-bottom: 2.3cqw;
+  background: linear-gradient(var(--memo-ink-faint), var(--memo-ink-faint)) left bottom / 89% 1px no-repeat;
+}
+
+.autumn-home-shell .memo-title-sep {
+  width: 1px;
+  height: 5.4cqw;
+  background: var(--memo-ink-faint);
+  flex: none;
+}
+
+.autumn-home-shell .memo-details {
+  margin-top: 4cqw;
+  padding-right: 2cqw;
+  display: flex;
+  flex-direction: column;
+  gap: 2.2cqw;
+}
+
+.autumn-home-shell .memo-details--empty {
+  gap: 2.4cqw;
+}
+
+.autumn-home-shell .memo-line {
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+}
+
+.autumn-home-shell .memo-line--people {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.4cqw;
+  font-size: max(10px, 3.95cqw);
+  font-weight: 400;
+  color: var(--memo-ink-mid);
+}
+
+.autumn-home-shell .memo-pair {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.1cqw;
+}
+
+.autumn-home-shell .memo-k {
+  color: var(--memo-ink-soft);
+}
+
+.autumn-home-shell .memo-v {
+  color: var(--memo-ink-deep);
+}
+
+.autumn-home-shell .memo-sep {
+  color: var(--memo-ink-soft);
+  opacity: 0.72;
+}
+
+.autumn-home-shell .memo-member {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.1cqw;
+}
+
+.autumn-home-shell .memo-member-dot {
+  width: 1.6cqw;
+  height: 1.6cqw;
+  border-radius: 50%;
+  flex: none;
+  background: color-mix(in srgb, var(--member-color, var(--memo-ink-soft)) 38%, var(--memo-ink-mid));
+}
+
+.autumn-home-shell .memo-line--location {
+  font-size: max(10px, 3.75cqw);
+  font-weight: 400;
+  color: var(--memo-ink-mid);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.autumn-home-shell .memo-line--location > span {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+
+.autumn-home-shell .memo-line--time {
+  font-size: max(9.5px, 3.55cqw);
+  font-weight: 400;
+  color: var(--memo-ink-soft);
+}
+
+.autumn-home-shell .memo-line--empty {
+  font-size: max(10px, 4.1cqw);
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  color: var(--memo-ink-mid);
+}
+
+/* ---------- 記憶牆：散落光點導覽（無圖示、無底框、無連線） ---------- */
 .autumn-home-shell #layer-menu {
+  --nav-dot-size: clamp(3px, 0.85cqw, 4.5px);
+  --nav-dot-offset: clamp(12px, 2.85cqw, 17px);
   position: absolute;
   inset: 0;
   z-index: 7;
   pointer-events: none;
 }
 
-.autumn-home-shell .menu-item {
+.autumn-home-shell .mem-nav-item {
   position: absolute;
+  top: calc(var(--nav-dot-y) - var(--nav-dot-offset) - var(--nav-dot-size) / 2);
   pointer-events: auto;
   display: inline-flex;
   align-items: flex-start;
-  gap: 2.0cqw;
+  gap: clamp(9px, 2.45cqw, 14px);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 12px 14px;
+  margin: -12px -14px;
   background: transparent;
   border: 0;
   text-align: left;
-  color: var(--ink-bright);
+  color: var(--ink-lit);
   cursor: pointer;
   text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 260ms ease, color 240ms ease, text-shadow 260ms ease;
 }
 
-.autumn-home-shell .menu-item--script {
-  left: 25.4%;
-  top: 17.2%;
+.autumn-home-shell .mem-nav-dot {
+  position: relative;
+  width: var(--nav-dot-size);
+  height: var(--nav-dot-size);
+  flex: none;
+  margin-top: var(--nav-dot-offset);
+  transition: filter 240ms ease;
 }
 
-.autumn-home-shell .menu-item--character {
-  left: 16.3%;
-  top: 26.7%;
+.autumn-home-shell .mem-nav-dot::before {
+  --nav-light-halo: color-mix(in srgb, var(--gold-amber) 82%, var(--coral-heart));
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: clamp(18px, 4.65cqw, 24px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  pointer-events: none;
+  background: radial-gradient(circle closest-side,
+    var(--nav-light-core) 6%,
+    color-mix(in srgb, var(--nav-light-core) 68%, var(--nav-light-halo)) 11%,
+    color-mix(in srgb, var(--nav-light-halo) 55%, transparent) 25%,
+    color-mix(in srgb, var(--nav-light-halo) 24%, transparent) 45%,
+    color-mix(in srgb, var(--nav-light-halo) 7%, transparent) 69%,
+    transparent 94%);
 }
 
-.autumn-home-shell .menu-item--settings {
-  left: 15.8%;
-  top: 36.7%;
-}
-
-.autumn-home-shell .menu-icon {
-  width: 5.0cqw;
-  height: 5.0cqw;
-  flex-shrink: 0;
-  margin-top: 0.35cqw;
-  color: var(--ink-icon);
-  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.22));
-}
-
-.autumn-home-shell .menu-text {
+.autumn-home-shell .mem-nav-text {
   display: flex;
   flex-direction: column;
   line-height: 1.18;
 }
 
-.autumn-home-shell .menu-zh {
+.autumn-home-shell .mem-nav-zh {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.2cqw;
   font-family: var(--font-serif-tc);
-  font-size: min(3.45cqw, 2.45dvh);
+  font-size: clamp(12px, min(3.05cqw, 2dvh), 16px);
   font-weight: 300;
-  letter-spacing: 0.14em;
-  color: var(--ink-lit);
-  text-shadow: 0 1px 8px rgba(24, 20, 16, 0.28);
+  letter-spacing: 0.15em;
+  color: var(--ink-main);
+  white-space: nowrap;
+  text-shadow: 0 1px 8px rgba(18, 16, 12, 0.44);
+  transition: color 240ms ease, text-shadow 260ms ease;
 }
 
-.autumn-home-shell .menu-en {
-  margin-top: 0.7cqw;
+.autumn-home-shell .mem-nav-en {
+  margin-top: clamp(2px, 0.65cqw, 4px);
   font-family: var(--font-serif-en);
   font-style: italic;
-  font-size: min(2.25cqw, 1.65dvh);
+  font-size: clamp(10.5px, min(2.2cqw, 1.45dvh), 12.5px);
   font-weight: 400;
-  letter-spacing: 0.04em;
-  color: rgba(206, 192, 170, 0.72);
-  text-shadow: 0 1px 4px rgba(24, 20, 16, 0.24);
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  text-shadow: 0 1px 5px rgba(18, 16, 12, 0.36);
+  transition: color 240ms ease, text-shadow 260ms ease;
 }
 
-.autumn-home-shell #layer-save-region {
+/* 不對稱有機分布於留白區域 */
+.autumn-home-shell .mem-nav-item--script {
+  left: 20.5%;
+  top: 23.8%;
+}
+
+.autumn-home-shell .mem-nav-item--character {
+  --nav-dot-y: 36.7%;
+  left: calc(13.1% - var(--nav-dot-size) / 2);
+}
+
+.autumn-home-shell :is(.mem-nav-item--settings, .mem-nav-item--restart) {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
+.autumn-home-shell :is(.mem-nav-item--settings, .mem-nav-item--restart) .mem-nav-text {
+  align-items: flex-end;
+}
+
+.autumn-home-shell .mem-nav-item--settings {
+  --nav-dot-y: 48.8%;
+  right: calc(10.4% - var(--nav-dot-size) / 2);
+}
+
+/* 重新開局：較低調內斂 */
+.autumn-home-shell .mem-nav-item--restart {
+  --nav-dot-y: 62.4%;
+  right: calc(21% - var(--nav-dot-size) / 2);
+}
+
+/* 繼續主線／選擇劇本：保留原版細線＋播放三角樣式 */
+.autumn-home-shell .btn-action {
   position: absolute;
-  inset: 45% auto 0 50%;
+  left: 50%;
+  top: 78%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  background: transparent;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  cursor: pointer;
+  font-family: var(--font-serif-tc);
+  font-weight: 300;
+  color: var(--ink-bright);
+  -webkit-tap-highlight-color: transparent;
+  transition: text-shadow 280ms ease, color 240ms ease;
+}
+
+.autumn-home-shell .btn-action span {
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.autumn-home-shell .btn-continue {
+  font-size: clamp(16px, 4.0cqw, 22px);
+  font-weight: 400;
+  letter-spacing: 0.22em;
+  color: #f6ede0;
+  gap: 2.1cqw;
+  padding: 1.1cqw 0;
+  text-shadow: 0 0 16px rgba(230, 195, 148, 0.38), 0 1px 8px rgba(15, 18, 22, 0.55);
+}
+
+.autumn-home-shell .btn-continue span {
+  margin-right: -0.22em;
+}
+
+.autumn-home-shell .btn-continue::before,
+.autumn-home-shell .btn-continue::after {
+  content: '';
+  width: 11cqw;
+  height: 1px;
+  background: linear-gradient(to right, transparent, rgba(230, 195, 148, 0.58));
+  pointer-events: none;
+  transition: background 280ms ease;
+}
+
+.autumn-home-shell .btn-continue::after {
+  margin-inline-start: 5.1cqw;
+  transform: scaleX(-1);
+}
+
+.autumn-home-shell .btn-continue.is-turn-ready::before,
+.autumn-home-shell .btn-continue.is-turn-ready::after {
+  background: linear-gradient(to right, transparent, rgba(230, 195, 148, 0.85));
+}
+
+.autumn-home-shell .btn-continue svg {
+  width: clamp(12px, 3.0cqw, 16px);
+  height: clamp(12px, 3.0cqw, 16px);
+  flex-shrink: 0;
+  color: var(--gold-warm);
+  filter: drop-shadow(0 0 5px rgba(230, 195, 148, 0.42));
+  transition: color 280ms ease, filter 280ms ease;
+}
+
+.autumn-home-shell .btn-continue:is(:hover, :active, :focus-visible) {
+  mix-blend-mode: plus-lighter;
+  color: #fff6e6;
+  text-shadow: 0 0 0.55em var(--gold-warm), 0 0 1.15em rgba(230, 195, 148, 0.52);
+}
+
+.autumn-home-shell .btn-continue:is(:hover, :active, :focus-visible)::before,
+.autumn-home-shell .btn-continue:is(:hover, :active, :focus-visible)::after {
+  background: linear-gradient(to right, transparent, var(--gold-warm));
+}
+
+.autumn-home-shell .btn-continue:is(:hover, :active, :focus-visible) svg {
+  color: var(--gold-warm);
+  filter: drop-shadow(0 0 0.48em var(--gold-warm));
+}
+
+.autumn-home-shell .mem-nav-item:is(:hover, :active, :focus-visible) {
+  opacity: 1;
+  mix-blend-mode: plus-lighter;
+}
+
+.autumn-home-shell .mem-nav-item:is(:hover, :active, :focus-visible) .mem-nav-zh,
+.autumn-home-shell .mem-nav-item:is(:hover, :active, :focus-visible) .mem-nav-en {
+  color: #fff6e6;
+  text-shadow: 0 0 0.55em var(--gold-warm), 0 0 1.15em rgba(230, 195, 148, 0.52);
+}
+
+.autumn-home-shell .mem-nav-item:is(:hover, :active, :focus-visible) .mem-nav-dot {
+  animation: none;
+  filter: brightness(1.18);
+}
+
+.autumn-home-shell .save-ready-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7cqw;
+  margin-left: 0.4cqw;
+  color: var(--gold-warm);
+  font-size: clamp(10px, 2.1cqw, 12px);
+  font-weight: 300;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  text-shadow: 0 0 10px rgba(230, 195, 148, 0.45);
+}
+
+.autumn-home-shell .save-ready-tag::before {
+  content: '✦';
+  font-size: 0.85em;
+  opacity: 0.88;
+}
+
+/* ---------- 底部歌詞、音波條與 API 提示 ---------- */
+.autumn-home-shell #layer-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 6;
   pointer-events: none;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  width: min(100%, 66dvh);
-  translate: -50% 0;
-  padding-top: min(5cqw, 4dvh);
-  padding-bottom: 2.5dvh;
-  container-type: inline-size;
-}
-
-.autumn-home-shell #layer-save-card {
-  position: relative;
-  width: 100%;
-  z-index: 6;
-  pointer-events: none;
-}
-
-.autumn-home-shell .save-tab-label {
-  position: relative;
-  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 1.5cqw;
-  text-align: center;
-  padding-left: 0.34em;
-  margin-bottom: 1.5cqw;
-  font-size: 2.15cqw;
-  font-weight: 400;
-  letter-spacing: 0.34em;
-  color: var(--ink-soft);
-  opacity: 0.82;
-  text-shadow: 0 1px 6px rgba(15, 18, 22, 0.45);
-}
-
-.autumn-home-shell #layer-save-region:not(.is-empty-state) .save-tab-label:not(.is-turn-ready) {
-  color: var(--ink-lit);
-  opacity: 1;
-  font-weight: 500;
-  text-shadow: none;
-}
-
-.autumn-home-shell .save-tab-label.is-turn-ready {
-  color: var(--gold-warm);
-  opacity: 1;
-  text-shadow: 0 0 12px rgba(230, 195, 148, 0.42), 0 1px 6px rgba(15, 18, 22, 0.5);
-}
-
-.autumn-home-shell .save-ready-dot {
-  width: 1.25cqw;
-  height: 1.25cqw;
-  border-radius: 50%;
-  background: var(--gold-warm);
-  box-shadow: 0 0 8px var(--gold-warm), 0 0 14px rgba(226, 158, 88, 0.65);
-  flex: none;
-  margin-left: -0.34em;
-}
-
-@keyframes autumn-ready-pulse {
-  0%, 100% { opacity: 0.72; transform: scale(0.92); }
-  50% { opacity: 1; transform: scale(1.18); }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .autumn-home-shell .save-ready-dot {
-    animation: autumn-ready-pulse 2.6s ease-in-out infinite;
-  }
-}
-
-.autumn-home-shell .save-card-inner {
-  position: relative;
-  margin: 0 11%;
-  pointer-events: auto;
-}
-
-.autumn-home-shell .save-header {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-.autumn-home-shell .save-ornament {
-  display: flex;
-  align-items: center;
-  gap: 1.8cqw;
-  margin: 1.25cqw auto 1cqw;
-  color: var(--gold-warm);
-  font-size: 3.2cqw;
-  line-height: 1;
-}
-
-.autumn-home-shell .save-ornament::before,
-.autumn-home-shell .save-ornament::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(to right, transparent, var(--divider-line));
-}
-
-.autumn-home-shell .save-ornament::after { transform: scaleX(-1); }
-
-.autumn-home-shell #layer-save-region:not(.is-empty-state) .save-ornament {
-  width: 52%;
-}
-
-.autumn-home-shell #layer-save-region:not(.is-empty-state) .save-ornament::before,
-.autumn-home-shell #layer-save-region:not(.is-empty-state) .save-ornament::after {
-  opacity: 0.78;
-}
-
-.autumn-home-shell .save-ornament svg {
-  width: 2.7cqw;
-  height: 2.7cqw;
-  flex: none;
-  color: var(--ink-lit);
-  filter: drop-shadow(0 0 2px var(--gold-warm)) drop-shadow(0 0 5px var(--frame-glint-warm));
-}
-
-.autumn-home-shell .save-title {
-  font-size: 4.0cqw;
-  font-weight: 300;
-  letter-spacing: 0.1em;
-  padding-left: 0.1em;
-  color: var(--ink-lit);
-  text-shadow: 0 1px 8px rgba(18, 16, 12, 0.26);
-  display: flex;
-  align-items: center;
-  gap: 1.8cqw;
-  white-space: nowrap;
-}
-
-.autumn-home-shell .save-title-sep {
-  width: 1px;
-  height: 3.9cqw;
-  background: rgba(242, 228, 208, 0.42);
-  transform: translateY(0.15cqw);
-}
-
-.autumn-home-shell #layer-save-region:not(.is-empty-state) .save-title {
-  font-size: clamp(14px, min(4.45cqw, 3.1dvh), 25px);
+  gap: 1.6cqw;
+  padding-bottom: calc(max(2.6dvh, 18px) + env(safe-area-inset-bottom, 0px));
 }
 
 .autumn-home-shell .save-footer {
@@ -768,209 +999,49 @@
 .autumn-home-shell .save-eq span:nth-child(5) { height: 2.15cqw; }
 .autumn-home-shell .save-eq span:nth-child(6) { height: 0.95cqw; }
 
-.autumn-home-shell .save-summary {
+.autumn-home-shell .autumn-api-hint {
   position: relative;
-  width: fit-content;
-  min-width: 64%;
-  max-width: 96%;
-  margin: 2.8cqw auto 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1.7cqw;
-  padding: 3.6cqw 7.6cqw 4.1cqw;
-  text-align: center;
-}
-
-.autumn-home-shell .save-threads {
-  position: absolute;
-  inset: -3% -1% auto;
-  width: 102%;
-  height: 106%;
-  pointer-events: none;
-}
-
-.autumn-home-shell .save-summary:not(.save-summary--empty) {
-  width: 100%;
-  max-width: 100%;
-  margin-top: min(2.4cqw, 1.55dvh);
-  padding: min(2cqw, 1.25dvh) 7cqw min(3cqw, 1.9dvh);
-  gap: min(1.25cqw, 0.8dvh);
-}
-
-.autumn-home-shell .save-line {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.55em;
-  line-height: 1.45;
-  letter-spacing: 0.08em;
-  padding-left: 0.08em;
-  text-shadow: 0 1px 6px rgba(18, 16, 12, 0.34);
-}
-
-.autumn-home-shell .save-line--people {
-  font-size: clamp(11px, 2.75cqw, 15px);
-  font-weight: 300;
-  color: var(--ink-bright);
-}
-
-.autumn-home-shell .save-line--location,
-.autumn-home-shell .save-line--time {
-  font-size: clamp(10px, 2.35cqw, 13px);
-  font-weight: 300;
-  color: var(--ink-main);
-  overflow-wrap: anywhere;
-  text-shadow: 0 1px 8px rgba(14, 14, 12, 0.55);
-}
-
-.autumn-home-shell .save-line--time {
-  font-size: clamp(10px, 2.15cqw, 12px);
-  color: var(--ink-soft);
-}
-
-.autumn-home-shell .save-line--location {
-  color: color-mix(in srgb, var(--ink-main) 65%, var(--ink-bright));
-}
-
-.autumn-home-shell #layer-save-region.is-empty-state {
-  justify-content: flex-start;
-  padding-top: min(5cqw, 4dvh);
-}
-
-.autumn-home-shell .save-summary--empty {
-  width: 86%;
-  min-width: 86%;
-  margin-top: 2.4cqw;
-  padding: 4.0cqw 5.5cqw 3.8cqw;
-  gap: 1.0cqw;
-}
-
-.autumn-home-shell #layer-save-region.is-empty-state:has(.autumn-api-slot:empty) .save-summary--empty {
-  margin-top: 8.5cqw;
-}
-
-.autumn-home-shell .save-line--empty {
-  font-size: 2.45cqw;
-  font-weight: 300;
-  letter-spacing: 0.14em;
-  padding-left: 0.14em;
-  color: var(--ink-lit);
-  opacity: 0.92;
-  text-shadow: 0 1px 10px rgba(14, 14, 12, 0.52);
-}
-
-.autumn-home-shell .save-line--empty-lead {
-  padding-left: 0.5em;
-}
-
-.autumn-home-shell .save-k {
-  color: var(--ink-soft);
-  opacity: 0.95;
-  margin-right: 0.15em;
-}
-
-.autumn-home-shell .save-v {
-  color: color-mix(in srgb, var(--ink-bright) 78%, var(--ink-lit));
-  font-weight: 400;
-}
-
-.autumn-home-shell .save-member {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 0.55em;
+  justify-content: center;
+  gap: 0.55cqw;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--gold-warm);
+  opacity: 0.78;
+  font-family: var(--font-serif-tc);
+  font-size: clamp(11px, 2.25cqw, 13px);
+  font-weight: 300;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  text-shadow: 0 1px 6px rgba(15, 18, 22, 0.48);
+  transition: opacity 280ms ease, color 240ms ease, text-shadow 280ms ease;
 }
 
-.autumn-home-shell :is(.save-sep, .save-member-dot) {
-  width: 0.95cqw;
-  height: 0.95cqw;
-  border-radius: 50%;
-  opacity: 0.85;
-  flex: none;
+.autumn-home-shell .autumn-api-hint:is(:hover, :active, :focus-visible) {
+  opacity: 1;
+  mix-blend-mode: plus-lighter;
+  color: #fff6e6;
+  text-shadow: 0 0 0.55em var(--gold-warm), 0 0 1.15em rgba(230, 195, 148, 0.52);
 }
 
-.autumn-home-shell .save-sep {
-  background: var(--ink-soft);
+.autumn-home-shell .autumn-api-hint-arrow {
+  display: inline-block;
+  margin-right: -0.14em;
+  transition: transform 220ms ease;
 }
 
-.autumn-home-shell .save-line--people > .save-k {
-  margin-right: 0;
-}
-
-.autumn-home-shell .save-member-dot {
-  --member-muted: color-mix(in srgb, var(--member-color, var(--gold-warm)) 52%, #c99a7a);
-  background: var(--member-muted);
-  box-shadow: 0 0 5px color-mix(in srgb, var(--member-muted) 65%, transparent);
-}
-
-.autumn-home-shell #layer-actions {
-  position: relative;
-  z-index: 8;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2.6cqw;
-  pointer-events: none;
-}
-
-.autumn-home-shell #layer-save-region:not(.is-empty-state) {
-  justify-content: flex-start;
-}
-
-.autumn-home-shell #layer-save-region:not(.is-empty-state) #layer-actions {
-  margin-top: min(6cqw, 3.5dvh);
-}
-
-.autumn-home-shell #layer-save-region:not(.is-empty-state) .save-footer {
-  margin-top: auto;
-}
-
-@media (max-aspect-ratio: 11 / 20) {
-  .autumn-home-shell #layer-save-region {
-    padding-top: min(4cqw, 2.2dvh);
-  }
-
-  .autumn-home-shell #layer-save-region .save-tab-label {
-    margin-bottom: 1.2dvh;
-  }
-
-  .autumn-home-shell #layer-save-region .save-ornament {
-    margin: 1.2dvh auto 1dvh;
-  }
-
-  .autumn-home-shell #layer-save-region:not(.is-empty-state) .save-summary:not(.save-summary--empty) {
-    margin-top: 2dvh;
-    padding-block: 2dvh 2.6dvh;
-    gap: 1.1dvh;
-  }
-
-  .autumn-home-shell #layer-save-region:not(.is-empty-state) #layer-actions {
-    margin-block: auto;
-  }
-
-  .autumn-home-shell #layer-save-region:not(.is-empty-state) .save-footer {
-    margin-top: 0;
-  }
-
-  .autumn-home-shell #layer-save-region.is-empty-state .autumn-api-slot:not(:empty) {
-    margin-top: 3.4dvh;
-  }
-
-  .autumn-home-shell #layer-save-region.is-empty-state #layer-actions.is-empty-actions {
-    margin-top: 3.4dvh;
-  }
-
-  .autumn-home-shell #layer-save-region.is-empty-state:has(.autumn-api-slot:empty) #layer-actions.is-empty-actions {
-    margin-top: 5dvh;
-  }
+.autumn-home-shell .autumn-api-hint:is(:hover, :focus-visible) .autumn-api-hint-arrow {
+  transform: translateX(0.45cqw);
 }
 
 @media (max-width: 640px) {
-  .autumn-home-shell #layer-save-region {
-    padding-bottom: calc(max(5.5dvh, 38px) + env(safe-area-inset-bottom, 0px));
+  .autumn-home-shell #layer-footer {
+    padding-bottom: calc(max(3.8dvh, 26px) + env(safe-area-inset-bottom, 0px));
   }
 
   .autumn-home-shell .save-footer {
@@ -999,346 +1070,42 @@
   .autumn-home-shell .save-eq span:nth-child(6) { height: 5px; }
 }
 
-.autumn-home-shell .autumn-feature-space {
-  position: absolute;
-  z-index: 7;
-  inset-block-start: calc(var(--group-photo-top) + var(--group-photo-width) + clamp(8px, 2.2cqw, 14px));
-  inset-inline-end: calc(4% + clamp(2px, 12cqw - 36px, 12px));
-}
+@media (max-height: 700px) {
+  .autumn-home-shell #layer-memo {
+    top: 39%;
+    width: min(56cqw, 33dvh);
+  }
 
-.autumn-home-shell .home-feature {
-  --home-feature-text: var(--ink-lit);
-  --home-feature-accent: var(--gold-warm);
-  --home-feature-serif: var(--font-serif-en);
-  --home-feature-size: clamp(15px, 3.7cqw, 19px);
-  padding-inline: 8px;
-  font-family: var(--font-serif-tc);
-  text-shadow: 0 1px 8px var(--ag-espresso);
-}
-
-.autumn-home-shell .home-feature-dot { order: -1; }
-.autumn-home-shell .home-feature-text { text-align: start; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .autumn-home-shell .home-feature:not(:hover, :focus-visible) .home-feature-dot {
-    animation: home-feature-breathe 5.6s ease-in-out infinite;
+  .autumn-home-shell .btn-action {
+    top: 77%;
   }
 }
 
-@keyframes home-feature-breathe {
-  50% { filter: brightness(1.12); }
+@media (max-width: 360px) {
+  .autumn-home-shell .mem-nav-item--restart {
+    right: calc(19% - var(--nav-dot-size) / 2);
+  }
+
+  .autumn-home-shell .memo-content {
+    top: 25.5%;
+    left: 18.5%;
+    right: 10.5%;
+  }
+
+  .autumn-home-shell .memo-status {
+    margin-bottom: 3.3cqw;
+  }
+
+  .autumn-home-shell .memo-details {
+    margin-top: 3.1cqw;
+    padding-right: 0;
+    gap: 1.45cqw;
+  }
 }
 
-.autumn-home-shell .save-ready-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.9cqw;
-  margin-left: 0.4cqw;
-  color: var(--gold-warm);
-  font-size: 2.15cqw;
-  font-weight: 300;
-  letter-spacing: 0.16em;
-  line-height: 1;
-  text-shadow: 0 0 10px rgba(230, 195, 148, 0.45);
-}
-
-.autumn-home-shell .save-ready-tag::before {
-  content: '✦';
-  font-size: 1.65cqw;
-  opacity: 0.88;
-}
-
-.autumn-home-shell .btn-continue.is-turn-ready::before,
-.autumn-home-shell .btn-continue.is-turn-ready::after {
-  background: linear-gradient(to right, transparent, rgba(230, 195, 148, 0.85));
-}
-
-.autumn-home-shell .autumn-api-hint {
-  position: relative;
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.55cqw;
-  padding: 0.55cqw 1.4cqw;
-  border: 0;
-  background: transparent;
-  color: var(--gold-warm);
-  opacity: 0.72;
-  font-family: var(--font-serif-tc);
-  font-size: 2.15cqw;
-  font-weight: 300;
-  letter-spacing: 0.14em;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  text-shadow: 0 1px 6px rgba(15, 18, 22, 0.48);
-  transition: opacity 280ms ease, color 240ms ease, text-shadow 280ms ease;
-}
-
-.autumn-home-shell .btn-restart + .autumn-api-hint {
-  margin-top: 0.8cqw;
-}
-
-.autumn-home-shell .autumn-api-hint:is(:hover, :active, :focus-visible) {
-  opacity: 1;
-  mix-blend-mode: plus-lighter;
-  color: #fff6e6;
-  text-shadow: 0 0 0.55em var(--gold-warm), 0 0 1.15em rgba(230, 195, 148, 0.52);
-}
-
-.autumn-home-shell .autumn-api-hint-arrow {
-  display: inline-block;
-  margin-right: -0.14em;
-  transition: transform 220ms ease;
-}
-
-.autumn-home-shell .autumn-api-hint:is(:hover, :focus-visible) .autumn-api-hint-arrow {
-  transform: translateX(0.45cqw);
-}
-
-.autumn-home-shell .autumn-api-slot {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: min(4.2cqw, 2.6dvh);
-  pointer-events: none;
-}
-
-.autumn-home-shell .autumn-api-slot:empty {
-  display: none;
-}
-
-.autumn-home-shell #layer-actions.is-empty-actions {
-  margin-top: min(4.2cqw, 2.6dvh);
-  margin-bottom: 0;
-}
-
-.autumn-home-shell #layer-save-region.is-empty-state:has(.autumn-api-slot:empty) #layer-actions.is-empty-actions {
-  margin-top: min(6cqw, 3.5dvh);
-}
-
-.autumn-home-shell #layer-save-region.is-empty-state .save-footer {
-  margin-top: auto;
-}
-
-.autumn-home-shell .autumn-api-notice-btn {
-  position: relative;
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1.1cqw;
-  padding: 0.7cqw 1.6cqw;
-  border: 0;
-  background: transparent;
-  color: #f3dcb5;
-  font-family: var(--font-serif-tc);
-  font-size: 2.4cqw;
-  font-weight: 300;
-  letter-spacing: 0.13em;
-  line-height: 1.2;
-  white-space: nowrap;
-  cursor: pointer;
-  text-shadow: 0 0 10px rgba(230, 195, 148, 0.28), 0 1px 8px rgba(14, 14, 12, 0.54);
-  transition: color 240ms ease, text-shadow 240ms ease;
-}
-
-.autumn-home-shell .autumn-api-notice-icon {
-  width: 2.35cqw;
-  height: 2.35cqw;
-  flex: none;
-  color: var(--gold-warm);
-  opacity: 0.94;
-  filter: drop-shadow(0 0 4px rgba(230, 195, 148, 0.36));
-  transition: color 240ms ease, filter 240ms ease;
-}
-
-.autumn-home-shell .autumn-api-notice-btn:is(:hover, :active, :focus-visible) {
-  mix-blend-mode: plus-lighter;
-  color: #fff6e6;
-  text-shadow: 0 0 0.55em var(--gold-warm), 0 0 1.15em rgba(230, 195, 148, 0.55);
-}
-
-.autumn-home-shell .autumn-api-notice-btn:is(:hover, :active, :focus-visible) .autumn-api-notice-icon {
-  color: #fff6e6;
-  filter: drop-shadow(0 0 0.48em var(--gold-warm));
-}
-
-.autumn-home-shell .autumn-api-notice-btn .autumn-api-hint-arrow {
-  margin-right: -0.13em;
-}
-
-.autumn-home-shell .autumn-api-notice-btn:is(:hover, :focus-visible) .autumn-api-hint-arrow {
-  transform: translateX(0.45cqw);
-}
-
-.autumn-home-shell .btn-action {
-  position: relative;
-  pointer-events: auto;
-  background: transparent;
-  border: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1.8cqw;
-  cursor: pointer;
-  font-family: var(--font-serif-tc);
-  font-weight: 300;
-  color: var(--ink-bright);
-}
-
-.autumn-home-shell .btn-action span {
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.autumn-home-shell .btn-action svg {
-  width: 2.7cqw;
-  height: 2.7cqw;
-  flex-shrink: 0;
-  color: var(--ink-icon);
-}
-
-.autumn-home-shell .btn-continue {
-  font-size: 4.0cqw;
-  font-weight: 400;
-  letter-spacing: 0.22em;
-  color: #f6ede0;
-  gap: 2.1cqw;
-  padding: 1.1cqw 0;
-  text-shadow: 0 0 16px rgba(230, 195, 148, 0.38), 0 1px 8px rgba(15, 18, 22, 0.55);
-}
-
-.autumn-home-shell .btn-continue span {
-  margin-right: -0.22em;
-}
-
-.autumn-home-shell .btn-continue::before,
-.autumn-home-shell .btn-continue::after {
-  content: '';
-  width: 11cqw;
-  height: 1px;
-  background: linear-gradient(to right, transparent, rgba(230, 195, 148, 0.58));
-  pointer-events: none;
-  transition: background 280ms ease;
-}
-
-.autumn-home-shell .btn-continue::after {
-  margin-inline-start: 5.1cqw;
-  transform: scaleX(-1);
-}
-
-.autumn-home-shell .btn-continue:is(:hover, :active, :focus-visible)::before,
-.autumn-home-shell .btn-continue:is(:hover, :active, :focus-visible)::after {
-  background: linear-gradient(to right, transparent, var(--gold-warm));
-}
-
-.autumn-home-shell .btn-continue svg {
-  width: 3.0cqw;
-  height: 3.0cqw;
-  color: var(--gold-warm);
-  filter: drop-shadow(0 0 5px rgba(230, 195, 148, 0.42));
-}
-
-.autumn-home-shell .btn-restart {
-  font-size: 2.7cqw;
-  letter-spacing: 0.16em;
-  color: var(--ink-main);
-  opacity: 0.68;
-  gap: 1.4cqw;
-  padding: 0.6cqw 1.6cqw;
-  padding-inline-end: 5.2cqw;
-  text-shadow: 0 1px 6px rgba(15, 18, 22, 0.45);
-  transition: opacity 280ms ease, text-shadow 280ms ease;
-}
-
-.autumn-home-shell .btn-restart span {
-  margin-right: -0.16em;
-}
-
-.autumn-home-shell .btn-restart:is(:hover, :active, :focus-visible) {
-  opacity: 1;
-}
-
-.autumn-home-shell .btn-restart svg {
-  width: 2.2cqw;
-  height: 2.2cqw;
-  translate: 0 0.1cqw;
-}
-
-.autumn-home-shell .menu-node,
-.autumn-home-shell .home-feature .home-feature-dot {
-  background: var(--ink-lit);
-  box-shadow: 0 0 5px 1px var(--badge-start), 0 0 12px 4px var(--gold-warm);
-}
-
-.autumn-home-shell .home-feature:is(:hover, :focus-visible) .home-feature-dot {
-  filter: brightness(1.22);
-}
-
-.autumn-home-shell .menu-node {
-  position: absolute;
-  width: clamp(4px, 1.18cqw, 8px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  translate: -50% -50%;
-  pointer-events: auto;
-  opacity: 1;
-  transition: filter 240ms ease, transform 240ms ease;
-}
-
-.autumn-home-shell .menu-node--script { left: 21.86%; top: 18.76%; }
-.autumn-home-shell .menu-node--character { left: 12.85%; top: 28.32%; }
-.autumn-home-shell .menu-node--settings { left: 12.27%; top: 38.35%; }
-
-.autumn-home-shell .menu-item,
-.autumn-home-shell .menu-icon,
-.autumn-home-shell .menu-zh,
-.autumn-home-shell .menu-en {
-  transition: color 240ms ease, text-shadow 240ms ease, filter 240ms ease;
-}
-
-.autumn-home-shell .menu-item:is(:hover, :active, :focus-visible),
-.autumn-home-shell .btn-action:is(:hover, :active, :focus-visible) {
-  mix-blend-mode: plus-lighter;
-}
-
-.autumn-home-shell .menu-item:is(:hover, :active, :focus-visible) .menu-zh,
-.autumn-home-shell .menu-item:is(:hover, :active, :focus-visible) .menu-en,
-.autumn-home-shell .btn-action:is(:hover, :active, :focus-visible) {
-  color: #fff6e6;
-  text-shadow: 0 0 0.55em var(--gold-warm), 0 0 1.15em rgba(230, 195, 148, 0.52);
-}
-
-.autumn-home-shell .menu-item:is(:hover, :active, :focus-visible) .menu-icon {
-  color: var(--gold-warm);
-  filter: drop-shadow(0 0 0.55em var(--gold-warm)) drop-shadow(0 0 1em rgba(230, 195, 148, 0.45));
-}
-
-.autumn-home-shell .menu-node:is(:hover, :active),
-.autumn-home-shell .stage:has(.menu-item--script:is(:hover, :active, :focus-visible)) .menu-node--script,
-.autumn-home-shell .stage:has(.menu-item--character:is(:hover, :active, :focus-visible)) .menu-node--character,
-.autumn-home-shell .stage:has(.menu-item--settings:is(:hover, :active, :focus-visible)) .menu-node--settings {
-  opacity: 1;
-  animation: none;
-  transform: scale(1.28);
-  filter: brightness(1.22);
-}
-
-.autumn-home-shell .btn-action:active {
-  text-shadow: 0 0 0.45em var(--gold-warm), 0 0 0.95em var(--gold-warm);
-}
-
-.autumn-home-shell .btn-action:is(:hover, :active, :focus-visible) svg {
-  color: var(--gold-warm);
-  filter: drop-shadow(0 0 0.48em var(--gold-warm));
-}
-
-@keyframes menu-node-pulse {
-  from, to { transform: scale(1); }
-  50% { transform: scale(1.1); }
+@keyframes mem-dot-breathe {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 1; }
 }
 
 @keyframes save-equalizer-rise {
@@ -1353,22 +1120,12 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .autumn-home-shell .menu-node {
-    animation: menu-node-pulse 6s ease-in-out infinite;
-    transition: filter 300ms ease;
+  .autumn-home-shell .mem-nav-dot {
+    animation: mem-dot-breathe 5.8s ease-in-out infinite;
   }
 
-  .autumn-home-shell .menu-node:nth-of-type(2n) { animation-delay: -1.4s; }
-  .autumn-home-shell .menu-node:nth-of-type(3n) { animation-delay: -2.6s; }
-
-  .autumn-home-shell .menu-item,
-  .autumn-home-shell .btn-action {
-    transition: text-shadow 280ms ease;
-  }
-
-  .autumn-home-shell .btn-action svg {
-    transition: color 280ms ease, filter 280ms ease;
-  }
+  .autumn-home-shell .mem-nav-item:nth-of-type(2n) .mem-nav-dot { animation-delay: -1.3s; }
+  .autumn-home-shell .mem-nav-item:nth-of-type(3n) .mem-nav-dot { animation-delay: -2.7s; }
 
   .autumn-home-shell .save-eq span {
     transform-origin: center bottom;
@@ -1408,6 +1165,12 @@
   --ag-espresso: #34261b;
   --ag-paper-detail: #4e3b28;
   --ag-paper-line: color-mix(in srgb, var(--ag-paper-detail) 27%, transparent);
+}
+
+:root[data-appearance="light"][lang="zh-Hans"] {
+  --ag-serif-tc: var(--serif);
+  --ag-serif-en: 'Cormorant Garamond', var(--serif);
+  --ag-num-font: 'Lora', var(--hans-serif), system-ui, sans-serif;
 }
 
 :root[data-appearance="light"] .app:has(.main.autumn-game),
@@ -3869,6 +3632,15 @@
   font-weight: 400;
 }
 
+:root[data-appearance="light"] .settings-booklet .settings-language-action {
+  background: color-mix(in srgb, var(--settings-champagne) 24%, transparent);
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .settings-booklet .backup-row:is(:hover, :focus-visible) .settings-language-action {
+  background: color-mix(in srgb, var(--settings-champagne) 34%, transparent);
+}
+
 :root[data-appearance="light"] .settings-booklet .settings-install .backup-row-meta {
   text-align: end;
   white-space: normal;
@@ -3905,7 +3677,7 @@
   background: var(--settings-champagne);
 }
 
-:root[data-appearance="light"] .main.settings.settings-booklet .settings-data-actions .backup-row + .backup-row {
+:root[data-appearance="light"] .main.settings.settings-booklet :is(.settings-data-actions, .settings-display) .backup-row + .backup-row {
   border-top: 1px solid color-mix(in srgb, var(--settings-champagne) 23%, transparent);
 }
 

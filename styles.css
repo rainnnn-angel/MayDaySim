@@ -39,6 +39,7 @@
   --danger-bg: rgba(127, 29, 29, .24);
   --danger-border: rgba(239, 68, 68, .42);
   --danger-text: #fca5a5;
+  --sans: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei";
   --serif: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia, serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   /* 版面節奏：小元件 4／6，外層卡片 10／12，巢狀內層 6，對話泡泡 12 */
@@ -57,6 +58,12 @@
   /* 巢狀圓角（沿用主線 v2.93 的做法）：外圈 12px 的卡片裡，內層卡片／面板收成 6px，
      再往內的小元件（輸入框、按鈕、選項、清單列）用 6px 或 4px。
      圓形（頭像、開關、圓點）與整顆膠囊（999px）維持原樣，不套用這一條。 */
+}
+
+:root[lang="zh-Hans"] {
+  --sans: "Inter", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei";
+  --hans-serif: "Noto Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun";
+  --serif: var(--hans-serif), Georgia, serif;
 }
 
 /* 主線男主專屬配色（單主角時啟用） */
@@ -220,7 +227,7 @@ body {
 }
 
 body {
-  font-family: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+  font-family: var(--sans), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   min-height: 100%;
   min-height: 100svh;
@@ -490,6 +497,15 @@ body,
 }
 .turn-scene { font-size: 12px; line-height: 1.55; color: var(--muted); }
 .turn-lyric { display: none; }
+.lyric-content { display: block; position: relative; }
+.lyric-source-measure { opacity: 0; }
+.lyric-display {
+  position: absolute;
+  inset: 0;
+  white-space: pre;
+  pointer-events: none;
+  user-select: none;
+}
 .turn-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; opacity: .9; transition: opacity .15s; }
 .turn-actions:hover,
 .turn-actions:focus-within,
@@ -535,7 +551,7 @@ body,
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   overflow: hidden;
-  font-family: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  font-family: var(--sans), system-ui, sans-serif;
 }
 .chat-head {
   display: flex;
@@ -688,7 +704,7 @@ body,
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   overflow: hidden;
-  font-family: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  font-family: var(--sans), system-ui, sans-serif;
 }
 .post-card.is-private {
   border-color: rgba(var(--cobalt-rgb), .52);
@@ -2482,14 +2498,14 @@ body,
   padding: 15px 16px;
   box-shadow: none;
 }
-.settings-nav .nav-icon {
+:is(.settings-nav, .settings-display) .nav-icon {
   width: auto; height: auto;
   background: none;
   border: none;
   border-radius: 0;
   color: var(--bright);
 }
-.settings-nav .nav-icon .ic { width: 24px; height: 24px; stroke-width: 1.7; }
+:is(.settings-nav, .settings-display) .nav-icon .ic { width: 24px; height: 24px; stroke-width: 1.7; }
 .settings-nav .nav-text {
   display: flex;
   flex-direction: column;
@@ -2790,8 +2806,11 @@ body,
   transition: background .15s;
 }
 .backup-row:hover { background: var(--surface-hover); }
+.main.settings.settings-booklet .settings-display { border-radius: var(--r-sm); }
+.settings-display .backup-row { gap: 14px; }
 .settings-toggle-text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 5px;
   min-width: 0;
@@ -2802,10 +2821,10 @@ body,
   letter-spacing: .06em;
   line-height: 1.35;
 }
-.settings-toggle-label {
-  margin-inline-start: .55em;
-  font-size: 11px;
-  font-weight: 400;
+.settings-theme-name {
+  margin-inline-start: .18em;
+  font-size: .9em;
+  white-space: nowrap;
 }
 .settings-toggle-sub {
   font-size: 12px;
@@ -2813,6 +2832,20 @@ body,
   color: var(--muted);
   letter-spacing: .08em;
   line-height: 1.5;
+}
+.settings-language-action {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border-radius: var(--r-xs);
+  background: rgba(var(--cobalt-rgb), .24);
+  color: var(--bright);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.settings-display .backup-row:is(:hover, :focus-visible) .settings-language-action {
+  background: rgba(var(--cobalt-rgb), .34);
 }
 
 /* ---------- 加入主螢幕說明彈窗 ---------- */

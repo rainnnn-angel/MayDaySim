@@ -15,6 +15,7 @@ const AIRP = window.AIRP_DATA;
 const __copyData = function (v) { return JSON.parse(JSON.stringify(v)); };
 // 版本號唯一來源是 data.js 的 __version；畫面要顯示版本時一律讀這裡，不要再寫死
 const APP_VERSION = (AIRP && AIRP.__version) || '';
+const displayLanguage = window.MaydayLanguage;
 // 分頁標題的版本號在這裡補上（index.html 的 <title> 不再寫死，避免兩份不同步）
 try { if (APP_VERSION) document.title = '五月天模擬器｜沉浸文游 ' + APP_VERSION; } catch (e) {}
 
@@ -67,6 +68,7 @@ const CHOICES = __copyData(AIRP.CHOICES);
 /* ---------- 提示詞（純文字範本） ---------- */
 const RELATIONSHIP_GUIDE = AIRP.RELATIONSHIP_GUIDE;
 const OPENING_GUIDE = AIRP.OPENING_GUIDE;
+const SOCIAL_POST_FORMAT = AIRP.SOCIAL_POST_FORMAT;
 const stage2Template = AIRP.stage2Template;
 const stage3Template = AIRP.stage3Template;
 
@@ -154,6 +156,7 @@ const ICONS = {
   save: '<path d="M5 3h12l4 4v14H5Z"/><path d="M8 3v6h8V3"/><path d="M8 21v-7h8v7"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 6L8 16l2.5-6Z"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
   users: '<circle cx="9" cy="8" r="3.2"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   arrowLeft: '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>',
@@ -536,7 +539,7 @@ const state = Object.assign({
   selectedChoiceKeys: [],
   editingTitle: false,
   editingChoiceIdx: -1,
-  choiceEditDraft: { tag: '', text: '' },
+  choiceEditDraft: { turnId: null, tag: '', text: '', aiNotes: [] },
   editingNowState: false,
   editingSummary: false,
   freeText: '',
@@ -2270,6 +2273,12 @@ function exportAllData(includeApi) {
   }
 }
 
+function copyTurnAiNotes(notes) {
+  return Array.isArray(notes)
+    ? notes.filter((note) => typeof note === 'string').map((note) => note.trim()).filter(Boolean)
+    : [];
+}
+
 function normalizeImportedTurn(t) {
   const c = Object.assign({}, t || {});
   c.id = c.id || Date.now() + Math.floor(Math.random() * 1000);
@@ -2291,6 +2300,7 @@ function normalizeImportedTurn(t) {
   }).filter(function (p) { return p && p.paragraphs.length; }) : [];
   c.activePovIdx = Number(c.activePovIdx) || 0;
   c.playerChoice = (c.playerChoice && typeof c.playerChoice === 'object') ? c.playerChoice : null;
+  if (Array.isArray(c.aiNotes)) c.aiNotes = copyTurnAiNotes(c.aiNotes);
   c.reasoning = typeof c.reasoning === 'string' ? c.reasoning : '';
   c.model = typeof c.model === 'string' ? c.model : '';
   c.isEditing = false;
@@ -3545,6 +3555,7 @@ function loadOlderTurns() {
 
   if (state.lightTheme) {
     syncAutumnGameFramesForNodes(newTurns, newPapers);
+    newTurns.forEach(watchLyricWrap);
   }
 
   const delta = sc.scrollHeight - prevScrollHeight;
@@ -4155,6 +4166,7 @@ function initAutumnGameFrames() {
 function initAutumnHome() {
   const shell = document.querySelector('.autumn-home-shell');
   if (!shell) return;
+  const lyric = shell.querySelector('.save-lyric');
 
   let fontDeadline = null;
   if (!autumnFontsReady) {
@@ -4163,6 +4175,7 @@ function initAutumnHome() {
       autumnFontsLocal = true;
       shell.classList.add('fonts-local');
       shell.classList.remove('fonts-pending');
+      if (lyric) syncLyricLines(lyric);
     }, 500);
     const stage = shell.querySelector('.stage');
     if (stage) stage.getBoundingClientRect();
@@ -4175,53 +4188,19 @@ function initAutumnHome() {
     }
   }
 
-  const layer = shell.querySelector('#layer-polaroids');
-  if (!layer) return;
-  const rear = layer.querySelector('.polaroid-behind');
-  const cornersWrap = layer.querySelector('.polaroid-corners');
-  if (!rear || !cornersWrap) return;
-  const corners = Array.from(cornersWrap.children);
-  const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
-  let frame = 0;
-
-  function updateCutout() {
-    const origin = layer.getBoundingClientRect();
-    const points = corners.map(function (corner) {
-      const rect = corner.getBoundingClientRect();
-      return (rect.left - origin.left) + 'px ' + (rect.top - origin.top) + 'px';
-    });
-    rear.style.clipPath = 'polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ' + points.join(', ') + ', ' + points[0] + ')';
-    layer.classList.toggle('is-glass-ready', Boolean(rear.style.clipPath));
-  }
-
-  function followFrames() {
-    updateCutout();
-    frame = requestAnimationFrame(followFrames);
-  }
-
-  function syncMotion() {
-    cancelAnimationFrame(frame);
-    updateCutout();
-    if (motion.matches) frame = requestAnimationFrame(followFrames);
-  }
-
-  const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(updateCutout) : null;
-  if (resizeObserver) resizeObserver.observe(layer);
-  if (motion && motion.addEventListener) motion.addEventListener('change', syncMotion);
-  syncMotion();
-
-  const lyric = shell.querySelector('.save-lyric');
   const lyricTimer = lyric ? setInterval(function () {
-    const next = pickRandomLyric(lyric.textContent);
-    if (next) lyric.textContent = next;
+    const source = lyric.querySelector('.lyric-source');
+    const previous = displayLanguage ? displayLanguage.originalText(source.firstChild) : source.textContent;
+    const next = pickRandomLyric(previous);
+    if (next) {
+      lyric.innerHTML = renderLyricText(next);
+      syncLyricLines(lyric);
+    }
   }, 10000) : null;
 
   cleanupAutumnHome = function () {
     clearTimeout(fontDeadline);
     clearInterval(lyricTimer);
-    cancelAnimationFrame(frame);
-    if (resizeObserver) resizeObserver.disconnect();
-    if (motion && motion.removeEventListener) motion.removeEventListener('change', syncMotion);
     cleanupAutumnHome = null;
   };
 }
@@ -4235,8 +4214,19 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
         '<span class="autumn-api-hint-arrow" aria-hidden="true">→</span>' +
       '</button>';
 
-  let cardHtml = '';
-  let actionsHtml = '';
+  function renderMemoryNav(modifier, action, zh, en, extraAttrs, extraClass, badgeHtml) {
+    return '<button class="mem-nav-item mem-nav-item--' + modifier + (extraClass ? ' ' + extraClass : '') + '" type="button" data-act="' + esc(action) + '"' + (extraAttrs || '') + '>' +
+      '<span class="mem-nav-dot" aria-hidden="true"></span>' +
+      '<span class="mem-nav-text">' +
+        '<span class="mem-nav-zh"><span>' + esc(zh) + '</span>' + (badgeHtml || '') + '</span>' +
+        '<span class="mem-nav-en" lang="en">' + esc(en) + '</span>' +
+      '</span>' +
+    '</button>';
+  }
+
+  let memoInnerHtml = '';
+  let navPrimaryHtml = '';
+  let navRestartHtml = '';
 
   if (hasActive) {
     const rawTitle = state.simulatorTitle || (activeScript && activeScript.title) || '五月天｜戀愛模擬器';
@@ -4248,119 +4238,89 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
       const m = getMember(id);
       if (!m) return '';
       const dotStyle = m.color ? ' style="--member-color:' + esc(m.color) + '"' : '';
-      return '<span class="save-member"><span class="save-member-dot"' + dotStyle + ' aria-hidden="true"></span><span class="save-v">' + esc(m.shortName) + '</span></span>';
+      return '<span class="memo-member"><span class="memo-member-dot"' + dotStyle + ' aria-hidden="true"></span><span class="memo-v">' + esc(m.shortName) + '</span></span>';
     }).filter(Boolean);
     const castHtml = castItems.length
-      ? '<span class="save-k">對象</span>' + castItems.join('')
-      : '<span class="save-v">無特定對象</span>';
+      ? '<span class="memo-k">對象</span>' + castItems.join('')
+      : '<span class="memo-v">無特定對象</span>';
     const locationHtml = state.meta.location
-      ? '<div class="save-line save-line--location">' + esc(state.meta.location) + '</div>'
+      ? '<div class="memo-line memo-line--location"><span>' +
+          esc(state.meta.location).replace(/([·・])(\s*)/g, '$1</span>$2<wbr><span>') +
+        '</span></div>'
       : '';
     const timeHtml = state.meta.time
-      ? '<div class="save-line save-line--time">' + esc(state.meta.time) + '</div>'
+      ? '<div class="memo-line memo-line--time">' + esc(state.meta.time) + '</div>'
       : '';
 
-    cardHtml = '<section id="layer-save-card" aria-label="目前存檔資訊">' +
-      '<div class="save-tab-label' + (isTurnReady ? ' is-turn-ready' : '') + '">' +
+    memoInnerHtml =
+      '<div class="memo-status' + (isTurnReady ? ' is-turn-ready' : '') + '">' +
         (isTurnReady
-          ? '<span class="save-ready-dot" aria-hidden="true"></span><span>新回合已就緒 · 第 ' + esc(round) + ' 回</span>'
+          ? '<span class="memo-ready-dot" aria-hidden="true"></span><span>新回合已就緒 · 第 ' + esc(round) + ' 回</span>'
           : '目前存檔 · 第 ' + esc(round) + ' 回') +
       '</div>' +
-      '<div class="save-card-inner">' +
-        '<div class="save-header">' +
-          '<h1 class="save-title">' +
-            '<span>' + esc(titleName) + '</span>' +
-            '<span class="save-title-sep" aria-hidden="true"' + (titleSub ? '' : ' hidden') + '></span>' +
-            '<span>' + esc(titleSub) + '</span>' +
-          '</h1>' +
+      '<h1 class="memo-title">' +
+        '<span>' + esc(titleName) + '</span>' +
+        '<span class="memo-title-sep" aria-hidden="true"' + (titleSub ? '' : ' hidden') + '></span>' +
+        (titleSub ? '<span>' + esc(titleSub) + '</span>' : '') +
+      '</h1>' +
+      '<div class="memo-details">' +
+        '<div class="memo-line memo-line--people">' +
+          '<span class="memo-pair"><span class="memo-k">玩家</span><span class="memo-v">' + esc(playerName) + '</span></span>' +
+          '<span class="memo-sep" aria-hidden="true">·</span>' +
+          '<span class="memo-pair">' + castHtml + '</span>' +
         '</div>' +
-        '<div class="save-ornament" aria-hidden="true">' +
-          '<svg viewBox="0 0 20 20" fill="currentColor">' +
-            '<path d="M7 13C3 10 4 6 5 4c4 2 5 6 2 9Zm3-3c0-4 4-7 8-7-1 4-4 7-8 7Z" />' +
-            '<path d="M3 17q5-7 11-10" fill="none" stroke="currentColor" stroke-width=".8" stroke-linecap="round" />' +
-          '</svg>' +
-        '</div>' +
-        '<div class="save-summary">' +
-          '<img class="save-threads" src="assets/bg/home-save-open-curves.svg" alt="" />' +
-          '<div class="save-line save-line--people">' +
-            '<span><span class="save-k">玩家</span><span class="save-v">' + esc(playerName) + '</span></span>' +
-            '<span class="save-sep" aria-hidden="true"></span>' +
-            castHtml +
-          '</div>' +
-          locationHtml + timeHtml +
-        '</div>' +
-      '</div>' +
-    '</section>';
+        locationHtml +
+        timeHtml +
+      '</div>';
 
-    actionsHtml = '<div id="layer-actions">' +
+    navPrimaryHtml =
       '<button class="btn-action btn-continue' + (isTurnReady ? ' is-turn-ready' : '') + '" type="button" data-act="view-game">' +
         '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><polygon points="5.5,3.5 16.5,10 5.5,16.5" /></svg>' +
         '<span>繼續主線</span>' +
         (isTurnReady ? '<span class="save-ready-tag">新回合</span>' : '') +
-      '</button>' +
-      '<button class="btn-action btn-restart" type="button" data-act="init-start" data-script-id="' + esc(activeScript.id) + '">' +
-        '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">' +
-          '<path d="M 15.8 9.8 A 5.8 5.8 0 1 1 14.0 5.6" /><polyline points="14.2,2.8 14.5,6.0 11.3,6.0" />' +
-        '</svg>' +
-        '<span>重新開局</span>' +
-      '</button>' +
-      apiHintHtml +
-    '</div>';
+      '</button>';
+    navRestartHtml = renderMemoryNav(
+      'restart',
+      'init-start',
+      '重新開局',
+      'Restart',
+      ' data-script-id="' + esc(activeScript.id) + '"',
+      '',
+      ''
+    );
   } else {
     const titleParts = (state.simulatorTitle || '五月天｜戀愛模擬器').split('｜');
     const titleName = titleParts[0] || '五月天';
     const titleSub = titleParts.slice(1).join('｜') || '戀愛模擬器';
-    const emptyApiSlotHtml = '<div class="autumn-api-slot">' +
-      (apiReady
-        ? ''
-        : '<button class="autumn-api-notice-btn" type="button" data-act="api-hint-open">' +
-            '<svg class="autumn-api-notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-              '<circle cx="8" cy="15" r="4"/><path d="m10.85 12.15 7.65-7.65"/><path d="m16 7 2 2"/><path d="m18.5 4.5 2 2"/>' +
-            '</svg>' +
-            '<span>遊玩前請先設定 API</span>' +
-            '<span class="autumn-api-hint-arrow" aria-hidden="true">→</span>' +
-          '</button>') +
-    '</div>';
 
-    cardHtml = '<section id="layer-save-card" aria-label="故事尚未開始">' +
-      '<div class="save-tab-label">故事尚未開始</div>' +
-      '<div class="save-card-inner">' +
-        '<div class="save-header">' +
-          '<h1 class="save-title">' +
-            '<span>' + esc(titleName) + '</span>' +
-            '<span class="save-title-sep" aria-hidden="true"' + (titleSub ? '' : ' hidden') + '></span>' +
-            '<span>' + esc(titleSub) + '</span>' +
-          '</h1>' +
-        '</div>' +
-        '<div class="save-ornament" aria-hidden="true">' +
-          '<svg viewBox="0 0 20 20" fill="currentColor">' +
-            '<path d="M7 13C3 10 4 6 5 4c4 2 5 6 2 9Zm3-3c0-4 4-7 8-7-1 4-4 7-8 7Z" />' +
-            '<path d="M3 17q5-7 11-10" fill="none" stroke="currentColor" stroke-width=".8" stroke-linecap="round" />' +
-          '</svg>' +
-        '</div>' +
-        '<div class="save-summary save-summary--empty">' +
-          '<img class="save-threads" src="assets/bg/home-save-open-curves.svg" alt="" />' +
-          '<div class="save-line save-line--empty save-line--empty-lead">燈海熄滅之後，</div>' +
-          '<div class="save-line save-line--empty">屬於你們的夜晚才剛開始。</div>' +
-        '</div>' +
-      '</div>' +
-    '</section>' +
-    emptyApiSlotHtml;
+    memoInnerHtml =
+      '<div class="memo-status">故事尚未開始</div>' +
+      '<h1 class="memo-title">' +
+        '<span>' + esc(titleName) + '</span>' +
+        '<span class="memo-title-sep" aria-hidden="true"' + (titleSub ? '' : ' hidden') + '></span>' +
+        (titleSub ? '<span>' + esc(titleSub) + '</span>' : '') +
+      '</h1>' +
+      '<div class="memo-details memo-details--empty">' +
+        '<div class="memo-line memo-line--empty">燈海熄滅之後，</div>' +
+        '<div class="memo-line memo-line--empty">屬於你們的夜晚才剛開始。</div>' +
+      '</div>';
 
-    actionsHtml = '<div id="layer-actions" class="is-empty-actions">' +
+    navPrimaryHtml =
       '<button class="btn-action btn-continue" type="button" data-act="view-scripts">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/></svg>' +
         '<span>選擇劇本</span>' +
-      '</button>' +
-    '</div>';
+      '</button>';
   }
 
   const homeLyric = pickRandomLyric() || '然後呢，一起走吧';
-  const saveRegionHtml = cardHtml + actionsHtml +
-    '<div class="save-footer" aria-hidden="true">' +
-      (apiReady ? '<div class="save-lyric">' + esc(homeLyric) + '</div>' : '') +
-      '<div class="save-eq"><span></span><span></span><span></span><span></span><span></span><span></span></div>' +
-    '</div>';
+  const footerHtml =
+    '<footer id="layer-footer">' +
+      apiHintHtml +
+      '<div class="save-footer" aria-hidden="true">' +
+        (apiReady ? '<div class="save-lyric">' + renderLyricText(homeLyric) + '</div>' : '') +
+        '<div class="save-eq"><span></span><span></span><span></span><span></span><span></span><span></span></div>' +
+      '</div>' +
+    '</footer>';
 
   const shellClasses = 'autumn-home-shell' +
     (autumnFontsReady ? '' : ' fonts-pending') +
@@ -4398,25 +4358,6 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
       '<div id="layer-atmosphere" aria-hidden="true"></div>' +
       '<div class="drifting-leaves" aria-hidden="true"><span class="drifting-leaf"></span><span class="drifting-leaf"></span><span class="drifting-leaf"></span></div>' +
       '<div class="stage-content">' +
-      '<div id="layer-curves" aria-hidden="true">' +
-        '<svg viewBox="0 0 576 1024" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">' +
-          '<defs>' +
-            '<linearGradient id="grad-left-curve" x1="150" y1="138" x2="178" y2="476" gradientUnits="userSpaceOnUse">' +
-              '<stop offset="0%" stop-color="#ffe7c2" stop-opacity="0" />' +
-              '<stop offset="18%" stop-color="#ffe6c0" stop-opacity="0.48" />' +
-              '<stop offset="52%" stop-color="#f7ebd8" stop-opacity="0.42" />' +
-              '<stop offset="86%" stop-color="#f5c998" stop-opacity="0.36" />' +
-              '<stop offset="100%" stop-color="#f5c998" stop-opacity="0" />' +
-            '</linearGradient>' +
-          '</defs>' +
-          '<g id="curve-left-menu">' +
-            '<path d="M 152 142 C 136 172, 108 228, 74 290 C 60 338, 60 374, 78 410 C 98 446, 138 468, 184 476" fill="none" stroke="url(#grad-left-curve)" stroke-width="1.15" />' +
-          '</g>' +
-        '</svg>' +
-        '<span class="menu-node menu-node--script"></span>' +
-        '<span class="menu-node menu-node--character"></span>' +
-        '<span class="menu-node menu-node--settings"></span>' +
-      '</div>' +
       '<div id="layer-windchime" aria-hidden="true">' +
         '<svg viewBox="0 0 576 1024" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">' +
           '<defs><symbol id="chime-raindrop" viewBox="48 748 39 57" overflow="hidden"><image href="assets/bg/IMG_5701.PNG" width="941" height="1671" /></symbol></defs>' +
@@ -4446,12 +4387,9 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
       '<section id="layer-polaroids" aria-hidden="true">' +
         '<div class="polaroid polaroid--sunset">' +
           '<div class="polaroid-photo"><img class="polaroid-photo-img" src="assets/bg/home-polaroid-left.jpg" data-base="assets/bg/home-polaroid-left" onerror="var e=[\'png\',\'PNG\',\'jpg\',\'JPG\',\'jpeg\',\'webp\'],i=+(this.dataset.ei||0);if(i<e.length){this.dataset.ei=i+1;this.src=this.dataset.base+\'.\'+e[i];}else{this.onerror=null;}" alt="" /></div>' +
-          '<span class="polaroid-corners"><span></span><span></span><span></span><span></span></span>' +
         '</div>' +
-        '<div class="polaroid-behind">' +
-          '<div class="polaroid polaroid--group">' +
-            '<div class="polaroid-photo"><img class="polaroid-photo-img" src="assets/bg/home-polaroid-right.PNG" data-base="assets/bg/home-polaroid-right" onerror="var e=[\'jpg\',\'png\',\'PNG\',\'JPG\',\'jpeg\',\'webp\'],i=+(this.dataset.ei||0);if(i<e.length){this.dataset.ei=i+1;this.src=this.dataset.base+\'.\'+e[i];}else{this.onerror=null;}" alt="" /></div>' +
-          '</div>' +
+        '<div class="polaroid polaroid--group">' +
+          '<div class="polaroid-photo"><img class="polaroid-photo-img" src="assets/bg/home-polaroid-right.PNG" data-base="assets/bg/home-polaroid-right" onerror="var e=[\'jpg\',\'png\',\'PNG\',\'JPG\',\'jpeg\',\'webp\'],i=+(this.dataset.ei||0);if(i<e.length){this.dataset.ei=i+1;this.src=this.dataset.base+\'.\'+e[i];}else{this.onerror=null;}" alt="" /></div>' +
         '</div>' +
       '</section>' +
       '<header id="layer-header">' +
@@ -4461,23 +4399,20 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
           '<div class="brand-dash" aria-hidden="true"></div>' +
         '</div>' +
       '</header>' +
+      '<section id="layer-memo" class="' + (hasActive ? '' : 'is-empty-state') + '" aria-label="' + (hasActive ? '目前存檔資訊' : '故事尚未開始') + '">' +
+        '<div class="memo-sheet">' +
+          '<img class="memo-paper-img" src="assets/bg/memo.PNG" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=\'assets/bg/memo.png\';}else{this.onerror=null;}" alt="" />' +
+          '<div class="memo-content">' + memoInnerHtml + '</div>' +
+        '</div>' +
+      '</section>' +
       '<nav id="layer-menu" aria-label="主選單">' +
-        '<button class="menu-item menu-item--script" type="button" data-act="view-scripts">' +
-          '<svg class="menu-icon" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M 3.5 6.5 C 6.2 5.4, 9.8 5.4, 13 7.2 C 16.2 5.4, 19.8 5.4, 22.5 6.5 V 19.5 C 19.8 18.4, 16.2 18.4, 13 20.2 C 9.8 18.4, 6.2 18.4, 3.5 19.5 Z" /><line x1="13" y1="7.2" x2="13" y2="20.2" /></svg>' +
-          '<span class="menu-text"><span class="menu-zh">劇本</span><span class="menu-en">Script</span></span>' +
-        '</button>' +
-        '<button class="menu-item menu-item--character" type="button" data-act="view-characters">' +
-          '<svg class="menu-icon" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.2" cy="9.2" r="3.6" /><path d="M 3.8 20.4 C 3.8 16.8, 6.6 14.4, 10.2 14.4 C 13.8 14.4, 16.6 16.8, 16.6 20.4 Z" /><circle cx="17.2" cy="10.2" r="2.7" /><path d="M 16.6 15.0 C 19.6 15.1, 22.2 17.1, 22.2 20.4 H 17.4" /></svg>' +
-          '<span class="menu-text"><span class="menu-zh">角色</span><span class="menu-en">Character</span></span>' +
-        '</button>' +
-        '<button class="menu-item menu-item--settings" type="button" data-act="view-settings">' +
-          '<svg class="menu-icon" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="13" r="3.4" /><path d="M 11.4 2.5 H 14.6 L 15.2 5.0 C 15.9 5.2, 16.6 5.5, 17.2 5.9 L 19.4 4.5 L 21.6 6.7 L 20.2 8.9 C 20.6 9.5, 20.9 10.2, 21.1 10.9 L 23.5 11.5 V 14.5 L 21.1 15.1 C 20.9 15.8, 20.6 16.5, 20.2 17.1 L 21.6 19.3 L 19.4 21.5 L 17.2 20.1 C 16.6 20.5, 15.9 20.8, 15.2 21.0 L 14.6 23.5 H 11.4 L 10.8 21.0 C 10.1 20.8, 9.4 20.5, 8.8 20.1 L 6.6 21.5 L 4.4 19.3 L 5.8 17.1 C 5.4 16.5, 5.1 15.8, 4.9 15.1 L 2.5 14.5 V 11.5 L 4.9 10.9 C 5.1 10.2, 5.4 9.5, 5.8 8.9 L 4.4 6.7 L 6.6 4.5 L 8.8 5.9 C 9.4 5.5, 10.1 5.2, 10.8 5.0 Z" /></svg>' +
-          '<span class="menu-text"><span class="menu-zh">設定中心</span><span class="menu-en">Settings</span></span>' +
-        '</button>' +
+        renderMemoryNav('script', 'view-scripts', '劇本', 'Script', '', '', '') +
+        renderMemoryNav('character', 'view-characters', '角色', 'Character', '', '', '') +
+        renderMemoryNav('settings', 'view-settings', '設定中心', 'Settings', '', '', '') +
+        navRestartHtml +
+        navPrimaryHtml +
       '</nav>' +
-      '<div id="layer-save-region"' + (hasActive ? '' : ' class="is-empty-state"') + '>' +
-        saveRegionHtml +
-      '</div>' +
+      footerHtml +
       '</div>' +
     '</main>' +
   '</div>';
@@ -4486,6 +4421,7 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
 function render(resetScroll) {
   if (cleanupAutumnHome) cleanupAutumnHome();
   if (cleanupAutumnGameFrames) cleanupAutumnGameFrames();
+  if (lyricWrapObserver) lyricWrapObserver.disconnect();
   // 刻意保留（稽核 MIX-02）：開局問答期間每次重畫都順手存一次草稿，確保中途離開不會丟。
   // 若要改成「畫歸畫、存歸存」，必須把各輸入事件都補上存檔，漏一個就會掉草稿。
   if (state.view === 'init') saveInitDraft();
@@ -4573,6 +4509,9 @@ function render(resetScroll) {
   if (state.view === 'game' && state.lightTheme) {
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(initAutumnGameFrames);
     else initAutumnGameFrames();
+  }
+  if (state.lightTheme && (state.view === 'home' || state.view === 'game')) {
+    watchLyricWrap(document.getElementById('app'));
   }
 
   if (state.view === 'game') {
@@ -5255,13 +5194,8 @@ title（原文有名字就照用，沒有才依定位取）、shortDesc（一句
 ・只補劇本專屬，並依「屬性屬於誰」選 scope：世界的與玩家的 → global（例：掉馬值、獅院分）；每個角色都有的屬性 → important 與 romance 各一筆（例：學院、班級、職稱）；只有可攻略對象才有的 → romance（例：男主警戒度）。
 ・required：原文有明確數值觸發或硬性判定才 true。startVal／endVal／noEnd 依原文；原文沒寫範圍就不要自己編。
 
-【社群貼文格式】僅當核心玩法包含社群貼文（X 小號、IG、Threads、論壇吃瓜）才附在 systemPrompt 末尾，否則完全不提。原文自帶格式優先：
-<post app="X|Instagram|Threads" author="顯示名" handle="@帳號" time="時間" private="true|false" media="（選填）圖片畫面描述" stats="讚數,留言數,轉發數">
-貼文正文
----
-留言者（時間）：留言內容
-</post>
-Instagram／Threads 的 handle 與留言者用英文 ID（不加 @）。
+【社群貼文格式】僅當核心玩法包含社群貼文（X 小號、IG、Threads、論壇吃瓜）才在 systemPrompt 末尾附上對應平台的格式，並保留原文的發文情境與劇情規則。
+${SOCIAL_POST_FORMAT}
 
 【長文】
 不得用「精簡版／核心版／重點版」代替完整結果。若這份原文超出你的輸出上限、無法一次輸出完整 JSON，就只輸出一行「NEED_CHUNK: 原因」，不要輸出一份看起來完整其實縮水的 JSON。
@@ -6539,7 +6473,7 @@ function renderGame() {
         (isAutumnGame ? '' : '</div>') +
         '<div class="narrative" id="gen-stream-narrative" hidden></div>' +
         '<div id="gen-stream-pov" hidden></div>' +
-        (isAutumnGame && pendingTurnLyric ? '<div class="turn-lyric">' + esc(pendingTurnLyric) + '</div>' : '') +
+        (isAutumnGame && pendingTurnLyric ? '<div class="turn-lyric">' + renderLyricText(pendingTurnLyric) + '</div>' : '') +
         '</article>'
       : '') +
   '</main>' + renderFooter();
@@ -6614,8 +6548,71 @@ function getTurnLyric(turn, i) {
   return list[seed % list.length];
 }
 
+function renderLyricText(lyric) {
+  return '<span class="lyric-content"><span class="lyric-source">' + esc(lyric) +
+    '</span><span class="lyric-display" aria-hidden="true"></span></span>';
+}
+
+function syncLyricLines(lyric) {
+  const source = lyric.querySelector('.lyric-source');
+  const display = source.nextElementSibling;
+  const text = source.firstChild;
+  const range = document.createRange();
+  range.selectNodeContents(source);
+  let centeredText = '';
+  if (text && /[,，]/.test(text.data) && range.getClientRects().length > 1) {
+    const lines = [];
+    let offset = 0;
+    let lineStart = 0;
+    let lineBox = null;
+    for (const char of text.data) {
+      range.setStart(text, offset);
+      range.setEnd(text, offset + char.length);
+      const box = range.getBoundingClientRect();
+      if (!/\s/.test(char) && box.width > 0) {
+        if (lineBox && box.top > lineBox.top + lineBox.height / 2) {
+          lines.push(text.data.slice(lineStart, offset));
+          lineStart = offset;
+        }
+        lineBox = box;
+      }
+      offset += char.length;
+    }
+    lines.push(text.data.slice(lineStart));
+    const displayLines = lines.map((line) => line.replace(/[\t\n\r\f ]+/g, ' ').trim());
+    // 依原本的換行位置逐行置中，行尾省略的逗號不計入寬度。
+    let hasWrappedComma = false;
+    for (let i = 0; i < displayLines.length - 1; i++) {
+      if (/[,，]$/.test(displayLines[i])) {
+        displayLines[i] = displayLines[i].slice(0, -1).trimEnd();
+        hasWrappedComma = true;
+      }
+    }
+    if (hasWrappedComma) centeredText = displayLines.join('\n');
+  }
+  if (display.textContent !== centeredText) display.textContent = centeredText;
+  source.classList.toggle('lyric-source-measure', !!centeredText);
+}
+
+const lyricWrapObserver = typeof ResizeObserver === 'function'
+  ? new ResizeObserver((entries) => entries.forEach(({ target }) => syncLyricLines(target)))
+  : null;
+
+function watchLyricWrap(container) {
+  container.querySelectorAll('.save-lyric, .turn-lyric').forEach(function (lyric) {
+    if (lyricWrapObserver) lyricWrapObserver.observe(lyric);
+    else syncLyricLines(lyric);
+  });
+}
+
+if (document.fonts) {
+  document.fonts.addEventListener('loadingdone', function () {
+    document.querySelectorAll('.save-lyric, .turn-lyric').forEach(syncLyricLines);
+  });
+}
+
 function renderTurn(turn, i) {
-  const isEditingChoice = state.editingChoiceIdx === i;
+  const isEditingChoice = state.editingChoiceIdx === i && state.choiceEditDraft.turnId === turn.id;
   let choiceHTML = '';
   let adaptBannerHTML = '';
   if (i === 0) {
@@ -6638,7 +6635,7 @@ function renderTurn(turn, i) {
   if (turn.playerChoice) {
     if (isEditingChoice) {
       const opts = Array.isArray(turn.availableChoices) ? turn.availableChoices : [];
-      const draft = state.choiceEditDraft || { tag: '', text: '' };
+      const draft = state.choiceEditDraft;
       choiceHTML = '<div class="card choice-edit-form">' +
         '<div class="row between">' +
           '<span class="card-title" style="color:var(--bright)">修改第 ' + esc(turn.round) + ' 回的玩家行動</span>' +
@@ -6654,6 +6651,19 @@ function renderTurn(turn, i) {
             '</div>'
           : '<div class="tiny muted">（此為舊紀錄，未保存當時選項，可直接修改下方文字）</div>') +
         '<textarea class="textarea auto-grow" rows="3" data-min-height="84" data-bind="choiceEditDraft.text" placeholder="輸入或微調你想做的事、想說的話...">' + esc(draft.text) + '</textarea>' +
+        '<div class="edit-section">' +
+          '<div class="edit-section-head">' +
+            '<span class="edit-section-title">給 AI 的指示</span>' +
+            '<button type="button" class="mini-btn" data-act="choice-edit-note-add">' + icon('plus') + '<span>新增指示</span></button>' +
+          '</div>' +
+          '<div class="hint">' + (Array.isArray(turn.aiNotes) ? '這裡的修改只套用到這一回。' : '此回合原本的指示未留存。可為這次重生新增指示。') + '</div>' +
+          draft.aiNotes.map((note, noteIdx) =>
+            '<div class="row">' +
+              '<textarea class="textarea auto-grow grow" rows="2" data-min-height="48" data-max-height="132" data-bind="choiceEditDraft.aiNotes.' + noteIdx + '" aria-label="第 ' + (noteIdx + 1) + ' 條 AI 指示" placeholder="希望 AI 這一回怎麼寫？">' + esc(note) + '</textarea>' +
+              '<button type="button" class="mini-btn" data-act="choice-edit-note-delete" data-i="' + noteIdx + '" aria-label="刪除第 ' + (noteIdx + 1) + ' 條指示">' + icon('trash') + '<span>刪除</span></button>' +
+            '</div>'
+          ).join('') +
+        '</div>' +
         '<div class="row" style="justify-content:flex-end;gap:6px">' +
           '<button class="btn" data-act="choice-edit-cancel">取消</button>' +
           '<button class="btn btn-primary" data-act="choice-edit-apply" data-t="' + i + '"' + (state.isGenerating ? ' disabled' : '') + '>' + icon('rotate') + '<span>套用並重新生成</span></button>' +
@@ -6671,6 +6681,7 @@ function renderTurn(turn, i) {
   const curtainClass = (justLaunchedFirstTurn && i === 0) ? ' turn-curtain-in' : '';
   if (curtainClass) justLaunchedFirstTurn = false;
   const autumnDecor = isAutumnGame ? renderAutumnTurnDecor(turn.round) : '';
+  const lyric = turn.isEditing ? '' : getTurnLyric(turn, i);
   return adaptBannerHTML + ((!isEditingChoice && turn.playerChoice) ? choiceHTML : '') +
     '<article class="turn' + curtainClass + '" data-turn-idx="' + i + '">' +
     autumnDecor +
@@ -6693,7 +6704,7 @@ function renderTurn(turn, i) {
     (isEditingChoice ? choiceHTML : '') +
     (turn.reasoning ? renderThinking(turn, i) : '') +
     (turn.isEditing ? renderTurnEditor(turn, i) : renderTurnRead(turn, i)) +
-    (!turn.isEditing && getTurnLyric(turn, i) ? '<div class="turn-lyric">' + esc(getTurnLyric(turn, i)) + '</div>' : '') +
+    (lyric ? '<div class="turn-lyric">' + renderLyricText(lyric) + '</div>' : '') +
   '</article>';
 }
 
@@ -6814,6 +6825,7 @@ function renderPostBlock(block) {
     const likes = stats[0] || '';
     const replies = stats[1] || (comments.length ? String(comments.length) : '');
     const reposts = stats[2] || '';
+    const shares = stats[3] || '';
     return '<div class="post-card' + (isPrivate ? ' is-private' : '') + '">' +
       (state.lightTheme ? AG_STATIONERY_DECO : '') +
       '<div class="post-bar"><span class="post-app post-app-threads">' + IC.th + 'Threads</span>' +
@@ -6833,7 +6845,7 @@ function renderPostBlock(block) {
             '<span class="threads-act">' + IC.heart + (likes ? '<span>' + esc(likes) + '</span>' : '') + '</span>' +
             '<span class="threads-act">' + IC.reply + (replies ? '<span>' + esc(replies) + '</span>' : '') + '</span>' +
             '<span class="threads-act">' + IC.repost + (reposts ? '<span>' + esc(reposts) + '</span>' : '') + '</span>' +
-            '<span class="threads-act">' + IC.send + '</span>' +
+            '<span class="threads-act">' + IC.send + (shares ? '<span>' + esc(shares) + '</span>' : '') + '</span>' +
             '<span class="threads-act">' + IC.save + '</span>' +
           '</div>' +
         '</div>' +
@@ -7746,6 +7758,12 @@ window.addEventListener('appinstalled', function () {
   if (state.confirmKind === 'installApp') renderModalHost();
 });
 
+function getDisplayLanguageLabels() {
+  return displayLanguage?.isSimplified()
+    ? { current: '目前：简体中文', action: '切换成繁体' }
+    : { current: '目前：繁體中文', action: '切換成簡體' };
+}
+
 function renderSettingsMenu() {
   const styleList = Array.isArray(state.styleExcerpts) ? state.styleExcerpts : [];
   const inGame = isInGameWorldbookContext();
@@ -7753,6 +7771,7 @@ function renderSettingsMenu() {
     return x && x.enabled !== false && (!inGame || isStyleApplicableToCurrentRun(x));
   }).length;
   const installedApp = isStandaloneApp();
+  const language = getDisplayLanguageLabels();
   return '<div class="page-head">' +
       backButton('返回主頁', 'view-home') +
       renderBookletTitle('設定中心', 'Settings', true) +
@@ -7777,11 +7796,20 @@ function renderSettingsMenu() {
     '</div>' +
     '<div class="backup-group settings-display settings-menu-card">' +
       '<button class="backup-row backup-row-split" data-act="toggle-light-theme" aria-pressed="' + (state.lightTheme ? 'true' : 'false') + '">' +
+        '<span class="nav-icon">' + icon('wand') + '</span>' +
         '<span class="settings-toggle-text">' +
-          '<span class="settings-toggle-title">《后青春期的詩》<span class="settings-toggle-label">主題</span></span>' +
+          '<span class="settings-toggle-title">主題<span class="settings-theme-name">《后青春期的詩》</span></span>' +
           '<span class="settings-toggle-sub">然後呢，一起走吧</span>' +
         '</span>' +
         '<span class="switch ' + (state.lightTheme ? 'on' : '') + '" aria-hidden="true"></span>' +
+      '</button>' +
+      '<button class="backup-row backup-row-split" type="button" data-act="toggle-display-language"' + (displayLanguage?.available ? '' : ' disabled') + '>' +
+        '<span class="nav-icon">' + icon('globe') + '</span>' +
+        '<span class="settings-toggle-text">' +
+          '<span class="settings-toggle-title">顯示語言</span>' +
+          '<span class="settings-toggle-sub settings-language-current" aria-live="polite">' + language.current + '</span>' +
+        '</span>' +
+        '<span class="settings-language-action">' + language.action + '</span>' +
       '</button>' +
     '</div>' +
     '<div class="backup-group settings-install settings-menu-card">' +
@@ -9577,21 +9605,28 @@ function renderSummaryDetailSubpage() {
 function renderSearchResultsMarkup() {
   const q = String(state.searchQuery || '').trim();
   const qLower = q.toLowerCase();
+  const searchBothForms = /\p{Script=Han}/u.test(q) && displayLanguage?.available;
+  const qSimple = searchBothForms ? displayLanguage.simplify(qLower) : qLower;
   const scope = state.searchScope || 'all';
   const results = [];
   const LIMIT = 200;
 
   function highlight(raw) {
-    const s = String(raw || '');
+    const s = displayLanguage?.isSimplified() ? displayLanguage.simplify(raw) : raw;
     if (!q) return esc(s);
     let out = '';
     let from = 0;
-    const lower = s.toLowerCase();
-    let at = lower.indexOf(qLower);
+    const originalLower = s.toLowerCase();
+    const simpleLower = searchBothForms ? displayLanguage.simplify(originalLower) : originalLower;
+    // 比對用的文字若改變了長度，就用原字位置畫底色。
+    const useSimple = simpleLower.length === s.length && simpleLower.includes(qSimple);
+    const lower = useSimple ? simpleLower : originalLower;
+    const needle = useSimple ? qSimple : qLower;
+    let at = lower.indexOf(needle);
     while (at >= 0 && out.length < 4000) {
-      out += esc(s.slice(from, at)) + '<span class="search-hl">' + esc(s.slice(at, at + q.length)) + '</span>';
-      from = at + q.length;
-      at = lower.indexOf(qLower, from);
+      out += esc(s.slice(from, at)) + '<span class="search-hl">' + esc(s.slice(at, at + needle.length)) + '</span>';
+      from = at + needle.length;
+      at = lower.indexOf(needle, from);
     }
     out += esc(s.slice(from));
     return out;
@@ -9599,9 +9634,13 @@ function renderSearchResultsMarkup() {
 
   function pushIfMatch(ti, type, place, raw, round) {
     if (!raw || results.length >= LIMIT) return;
+    const original = String(raw);
     const roundHit = q && String(round) === q;
-    if (!roundHit && String(raw).toLowerCase().indexOf(qLower) < 0) return;
-    results.push({ turnIdx: ti, round: round, type: type, place: place, snippet: highlight(String(raw).slice(0, 160)) });
+    if (!roundHit) {
+      const lower = original.toLowerCase();
+      if (!lower.includes(qLower) && !(searchBothForms && displayLanguage.simplify(lower).includes(qSimple))) return;
+    }
+    results.push({ turnIdx: ti, round: round, type: type, place: place, snippet: highlight(original.slice(0, 160)) });
   }
 
   (state.turns || []).forEach((t, ti) => {
@@ -11356,10 +11395,7 @@ D. 把歌單翻回上一首`
     '發送者名稱（HH:MM）：訊息內容\n' +
     '你（已讀 HH:MM）：訊息內容\n' +
     '</chat>\n' +
-    '若劇情自然出現社交媒體貼文或動態，可在對應段落位置插入 <post> 標籤（若無則不要出現）：\n' +
-    '<post app="X|Instagram|Threads" author="顯示名" handle="@帳號" time="HH:MM" private="true|false" media="（選填）圖片描述" stats="讚,留言,轉發">\n' +
-    '貼文正文\n---\n留言者（時間）：留言內容\n' +
-    '</post>\n' +
+    SOCIAL_POST_FORMAT + '\n' +
     '</narrative>\n\n' +
     '<pov title="【角色名視角】">\n' +
     '僅在下方狀態要求「開啟視角」時輸出此標籤；以空行分段寫出他的主觀鏡頭（寫他用「他」、提到玩家一律寫「你」），規則見【男主視角】。若要求關閉，請完全省略此標籤。\n' +
@@ -11608,7 +11644,7 @@ function buildMessages(newUserText, aiNoteEntries) {
         const cmLines = (b.comments || []).map(function (c) {
           return (c.user || '路人') + (c.time ? '（' + c.time + '）' : '') + '：' + (c.text || '');
         }).join('\n');
-        const statsLine = Array.isArray(b.stats) ? b.stats.filter(Boolean).join(',') : '';
+        const statsLine = Array.isArray(b.stats) ? b.stats.join(',') : '';
         turnParts.push(
           '<post app="' + postAttr(b.app || 'X') + '" author="' + postAttr(b.author || '匿名') + '"' +
           (b.handle ? ' handle="' + postAttr(b.handle) + '"' : '') +
@@ -12922,7 +12958,7 @@ function renderInitAdaptConfirm(script, ini) {
 }
 
 /* 組一個「回合」資料包：開局第一回與之後每一回共用這一份（稽核 DUP-01）
-   opts: { parsed, result, round, playerChoice, beforeSnap, availableChoices }
+   opts: { parsed, result, round, playerChoice, aiNotes, beforeSnap, availableChoices }
    之後要幫回合加欄位，只改這裡，兩條路徑都會一起生效。 */
 function buildTurnRecord(opts) {
   const o = opts || {};
@@ -12961,6 +12997,7 @@ function buildTurnRecord(opts) {
     rec.beforeSnap = o.beforeSnap;
     rec.availableChoices = o.availableChoices;
   }
+  if (Array.isArray(o.aiNotes)) rec.aiNotes = o.aiNotes;
   return rec;
 }
 
@@ -13468,7 +13505,7 @@ function applyParsedNewNpcs(script, newNpcs) {
   return addedNames;
 }
 
-async function sendPlayerAction(tag, text) {
+async function sendPlayerAction(tag, text, turnAiNotes) {
   if (state.isGenerating) return false;
   const cleanText = String(text || '').trim();
   if (!cleanText) return false;
@@ -13486,9 +13523,10 @@ async function sendPlayerAction(tag, text) {
   const availableChoices = clone(state.choices || []);
   const wasChoicesExpanded = !!state.choicesExpanded;
 
-  const aiNoteEntries = (aiNoteState.entries || []).map(function (e) {
-    return { id: e.id, text: e.text, mode: e.mode === 'always' ? 'always' : 'once' };
-  });
+  const hasTurnAiNotes = Array.isArray(turnAiNotes);
+  const aiNoteEntries = hasTurnAiNotes
+    ? turnAiNotes.map((note) => ({ text: note, mode: 'once' }))
+    : (aiNoteState.entries || []).map((e) => ({ id: e.id, text: e.text, mode: e.mode === 'always' ? 'always' : 'once' }));
 
   const genCtrl = (typeof AbortController === 'function') ? new AbortController() : null;
   activeGenAbort = genCtrl;
@@ -13507,7 +13545,7 @@ async function sendPlayerAction(tag, text) {
     const requestMessages = buildMessages(cleanText, aiNoteEntries);
     const request = callLLM(requestMessages, function () {
       // API 請求真的送出後才消耗「僅限下一輪」的指示；每輪持續的保留。
-      consumeAiNoteOnceEntries(aiNoteEntries);
+      if (!hasTurnAiNotes) consumeAiNoteOnceEntries(aiNoteEntries);
     }, onStreamDelta, null, genCtrl ? genCtrl.signal : null);
 
     const result = await request;
@@ -13546,6 +13584,7 @@ async function sendPlayerAction(tag, text) {
       result: result,
       round: state.turns.length ? currentRound() + 1 : 1,
       playerChoice: playerChoice,
+      aiNotes: aiNoteEntries.map((entry) => entry.text),
       beforeSnap: beforeSnap,
       availableChoices: availableChoices
     }));
@@ -13818,6 +13857,7 @@ async function rerollFromTurn(turnIdx, overrideChoice, skipConfirm) {
     })()
   };
 
+  const wasEditingChoice = state.editingChoiceIdx === idx;
   activeRunSaveOverride = captureActiveRunSaveOverride();
   try {
     state.editingChoiceIdx = -1;
@@ -13849,7 +13889,7 @@ async function rerollFromTurn(turnIdx, overrideChoice, skipConfirm) {
     const keepMaxRound = state.turns.length ? currentRound() : 0;
     rollbackSummaryRangesAfter(keepMaxRound);
 
-    const ok = await sendPlayerAction(useChoice.tag || '', useChoice.text);
+    const ok = await sendPlayerAction(useChoice.tag || '', useChoice.text, overrideChoice && overrideChoice.aiNotes);
     if (!ok) {
       state.turns = fullBackup.turns;
       state.meta = fullBackup.meta;
@@ -13859,6 +13899,7 @@ async function rerollFromTurn(turnIdx, overrideChoice, skipConfirm) {
       state.selectedChoiceKeys = fullBackup.selectedChoiceKeys;
       state.storySummary = fullBackup.storySummary;
       state.styleEnabledAt = fullBackup.styleEnabledAt;
+      if (wasEditingChoice) state.editingChoiceIdx = idx;
       const sc = getActiveScriptObj();
       if (sc && Array.isArray(fullBackup.npcs)) ensureScriptCast(sc).npcs = clone(fullBackup.npcs);
       if (state.view === 'game') render();
@@ -14209,6 +14250,10 @@ function handleAction(act, el, e) {
       state.sidebarOpen = false;
       state.exitModalOpen = false;
       render(true);
+      break;
+
+    case 'view-chat':
+      window.location.href = 'chat.html?display-language=' + (displayLanguage?.isSimplified() ? 'zh-Hans' : 'zh-TW');
       break;
 
     case 'global-char-open':
@@ -14575,6 +14620,16 @@ function handleAction(act, el, e) {
       saveSoon();
       render();
       break;
+
+    case 'toggle-display-language': {
+      if (displayLanguage?.available) {
+        displayLanguage.toggle();
+        const language = getDisplayLanguageLabels();
+        el.querySelector('.settings-language-current').textContent = language.current;
+        el.querySelector('.settings-language-action').textContent = language.action;
+      }
+      break;
+    }
 
     case 'install-app':
       openConfirmModal('installApp');
@@ -15734,18 +15789,31 @@ case 'init-step':
       if (!t || !t.playerChoice) return;
       state.editingChoiceIdx = ti;
       state.choiceEditDraft = {
+        turnId: t.id,
         tag: t.playerChoice.tag || '',
-        text: t.playerChoice.text || ''
+        text: t.playerChoice.text || '',
+        aiNotes: copyTurnAiNotes(t.aiNotes)
       };
       render();
       break;
     }
 
     case 'choice-edit-pick':
-      state.choiceEditDraft = {
-        tag: d.key || '',
-        text: d.text || ''
-      };
+      state.choiceEditDraft.tag = d.key || '';
+      state.choiceEditDraft.text = d.text || '';
+      render();
+      break;
+
+    case 'choice-edit-note-add': {
+      const notes = state.choiceEditDraft.aiNotes;
+      const noteIdx = notes.push('') - 1;
+      render();
+      document.querySelector('[data-bind="choiceEditDraft.aiNotes.' + noteIdx + '"]')?.focus();
+      break;
+    }
+
+    case 'choice-edit-note-delete':
+      state.choiceEditDraft.aiNotes.splice(Number(d.i), 1);
       render();
       break;
 
@@ -15756,12 +15824,14 @@ case 'init-step':
 
     case 'choice-edit-apply': {
       const ti = Number(d.t);
-      const txt = String((state.choiceEditDraft && state.choiceEditDraft.text) || '').trim();
+      const draft = state.choiceEditDraft;
+      const txt = draft.text.trim();
       if (!txt) { showToast('請輸入玩家行動內容'); return; }
       const t = state.turns[ti];
+      if (!t || t.id !== draft.turnId || state.editingChoiceIdx !== ti) return;
       const opts = (t && Array.isArray(t.availableChoices)) ? t.availableChoices : [];
       const matched = opts.find((c) => c.text === txt);
-      rerollFromTurn(ti, { tag: matched ? matched.key : '', text: txt });
+      rerollFromTurn(ti, { tag: matched ? matched.key : '', text: txt, aiNotes: copyTurnAiNotes(draft.aiNotes) });
       break;
     }
 

@@ -1331,6 +1331,20 @@ const RELATIONSHIP_GUIDE = `【全域人際與關係發展指引｜每回合生�
 2. 真實火花，有因有果：不因主角身分、外貌或粉絲身分白送好感、保護欲或佔有慾，允許長時間維持日常。但他不是木頭——若玩家接住梗、展現真誠或魅力，他會自然在意、記住細節、慢慢試探升溫。
 3. 感受與行動分離：有好奇或好感不必立刻主動追求；嚴守雙方社會身分與現實距離，不編造未發生過的過去，也不無故重置既有關係或傷害。`;
 
+const SOCIAL_POST_FORMAT = `劇情自然出現貼文時，在對應位置選用該平台的貼文標籤。author 填顯示名，handle 填帳號，time 填發文時間（24 小時制 HH:MM），private 以 true 表示私密帳號、false 表示公開帳號。
+互動數｜先想有多少人會看到這篇貼文。依帳號平常的受眾、公開範圍和發文過了多久，估這群人會怎麼反應，再一起填各項數字。日常碎念通常以按讚為主，少數人會回覆，轉發或私下分享可能是零。能引起討論的貼文會有更多回覆，有人帶頭轉貼或內容值得傳給朋友時，才會有更多轉發或分享。
+Threads｜可用純文字寫日常短念頭或開啟討論。帳號與回覆者用英文 ID（不加 @）。stats 依序填按讚數（likes）、回覆數（replies）、公開轉發數（reposts）、傳給別人的次數（shares，紙飛機）。
+<post app="Threads" author="小林" handle="lin_notes" time="23:10" private="false" stats="38,3,1,0">
+冷氣越冷，寫出來的東西會越冷靜嗎？我試了兩天，答案是沒有。
+---
+studio_27（23:12）：先把冷氣調高兩度啦。
+</post>
+Instagram｜以照片為主，media 描述照片裡看得見的畫面，正文寫貼文配字。帳號與留言者用英文 ID（不加 @）。stats 依序填按讚數（likes）、留言數（comments）。
+<post app="IG" author="小林" handle="lin_notes" time="21:15" private="false" media="練團室空椅上掛著一件外套" stats="62,4">忘了帶走的東西比錄好的歌還多。</post>
+X｜用短文發動態、吐槽或接話，handle 加 @。stats 依序填喜歡數（likes）、回覆數（replies）、公開轉發數（reposts）。
+<post app="X" author="小林" handle="@lin_notes" time="22:30" private="false" stats="9,2,1">第一次遇到一首歌錄完，冷氣比人還有意見。</post>
+有圖片才填 media，純文字貼文直接省略 media。互動數為零時填 0，未顯示的數字留空並保留逗號位置。有要呈現的留言或回覆時，才在正文後另起一行寫 ---，接著每行寫一則「帳號（時間）：內容」。`;
+
 const OPENING_GUIDE = `【開場指引（僅第 1 回）】
 
 這不是設定頁的朗讀，也不是角色介紹，更不需要急著讓主要角色登場。玩家已經在這個世界裡生活，第一回的任務是把鏡頭放進一個正在發生的日常現場，讓生活先自然轉起來。
@@ -1413,7 +1427,7 @@ const PATCHES = {
   /* ---------- 對外匯出 ---------- */
   window.AIRP_DATA = {
     __ready: true,
-    __version: 'v3.4.67',
+    __version: 'v3.5.02',
     STORAGE_KEY: STORAGE_KEY,
     MAYDAY_MEMBERS: MAYDAY_MEMBERS,
     LOCKED_PROTAG_IDS: LOCKED_PROTAG_IDS,
@@ -1460,6 +1474,7 @@ const PATCHES = {
     PATCHES: PATCHES,
     RELATIONSHIP_GUIDE: RELATIONSHIP_GUIDE,
     OPENING_GUIDE: OPENING_GUIDE,
+    SOCIAL_POST_FORMAT: SOCIAL_POST_FORMAT,
     stage2Template: stage2Template,
     stage3Template: stage3Template
   };
