@@ -4895,6 +4895,7 @@ body,
 }
 :root[data-appearance="light"] .turn-lyric {
   display: block;
+  min-width: 0;
   margin-top: 2px;
   padding-top: 12px;
   background: linear-gradient(90deg, transparent, rgba(var(--cobalt-rgb), .28) 25%, rgba(var(--cobalt-rgb), .28) 75%, transparent) left top / 100% 1px no-repeat;
@@ -4904,6 +4905,9 @@ body,
   font-size: 11px;
   line-height: 1.4;
   letter-spacing: .04em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   color: rgba(var(--cobalt-rgb), .52);
   user-select: none;
 }
