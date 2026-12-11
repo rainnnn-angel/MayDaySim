@@ -4396,7 +4396,6 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
         '<div class="header-right">' +
           '<div class="brand-title">MAYDAY SIMULATOR</div>' +
           '<div class="brand-version">' + esc(APP_VERSION) + '</div>' +
-          '<div class="brand-dash" aria-hidden="true"></div>' +
         '</div>' +
       '</header>' +
       '<section id="layer-memo" class="' + (hasActive ? '' : 'is-empty-state') + '" aria-label="' + (hasActive ? '目前存檔資訊' : '故事尚未開始') + '">' +

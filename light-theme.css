@@ -84,6 +84,8 @@
 }
 
 .autumn-home-shell .stage-content {
+  --memo-left: 3.5cqw;
+  --memo-width: min(59cqw, 36.5dvh);
   --lead-photo-left: 42.8%;
   --lead-photo-width: min(27.8%, 19dvh);
   --group-photo-top: 13.5%;
@@ -490,20 +492,13 @@
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
 }
 
-.autumn-home-shell .brand-dash {
-  margin-top: 1.8cqw;
-  width: 2.0cqw;
-  height: 1px;
-  background: rgba(238, 226, 208, 0.45);
-}
-
 /* ---------- 記憶牆：左下角實體便條紙（使用既有 assets/bg/memo.PNG） ---------- */
 .autumn-home-shell #layer-memo {
   position: absolute;
-  left: 3.5%;
+  left: var(--memo-left);
   top: 40%;
   z-index: 6;
-  width: min(59cqw, 36.5dvh);
+  width: var(--memo-width);
   pointer-events: none;
 }
 
@@ -697,6 +692,7 @@
 
 /* ---------- 記憶牆：散落光點導覽（無圖示、無底框、無連線） ---------- */
 .autumn-home-shell #layer-menu {
+  --nav-text-scale: 1;
   --nav-dot-size: clamp(3px, 0.85cqw, 4.5px);
   --nav-dot-offset: clamp(12px, 2.85cqw, 17px);
   position: absolute;
@@ -706,6 +702,7 @@
 }
 
 .autumn-home-shell .mem-nav-item {
+  --nav-inline-padding: 14px;
   position: absolute;
   top: calc(var(--nav-dot-y) - var(--nav-dot-offset) - var(--nav-dot-size) / 2);
   pointer-events: auto;
@@ -714,8 +711,8 @@
   gap: clamp(9px, 2.45cqw, 14px);
   min-width: 44px;
   min-height: 44px;
-  padding: 12px 14px;
-  margin: -12px -14px;
+  padding: 12px var(--nav-inline-padding);
+  margin: -12px calc(-1 * var(--nav-inline-padding));
   background: transparent;
   border: 0;
   text-align: left;
@@ -765,7 +762,7 @@
   align-items: center;
   gap: 1.2cqw;
   font-family: var(--font-serif-tc);
-  font-size: clamp(12px, min(3.05cqw, 2dvh), 16px);
+  font-size: calc(var(--nav-text-scale) * clamp(12px, min(3.05cqw, 2dvh), 16px));
   font-weight: 300;
   letter-spacing: 0.15em;
   color: var(--ink-main);
@@ -778,7 +775,7 @@
   margin-top: clamp(2px, 0.65cqw, 4px);
   font-family: var(--font-serif-en);
   font-style: italic;
-  font-size: clamp(10.5px, min(2.2cqw, 1.45dvh), 12.5px);
+  font-size: calc(var(--nav-text-scale) * clamp(10.5px, min(2.2cqw, 1.45dvh), 12.5px));
   font-weight: 400;
   letter-spacing: 0.05em;
   color: var(--ink-muted);
@@ -815,7 +812,11 @@
 /* 重新開局：較低調內斂 */
 .autumn-home-shell .mem-nav-item--restart {
   --nav-dot-y: 62.4%;
-  right: calc(21% - var(--nav-dot-size) / 2);
+  --restart-right: calc(21cqw - var(--nav-dot-size) / 2);
+  /* 位移中的 100% 是按鈕寬度。從原位置算出文字左緣，只補足紙邊需要的留白。 */
+  --restart-text-left: calc(100cqw - var(--restart-right) - 100% + 2 * var(--nav-inline-padding));
+  right: var(--restart-right);
+  translate: max(0px, calc(var(--memo-left) + var(--memo-width) + 14px - var(--restart-text-left)));
 }
 
 /* 繼續主線／選擇劇本：保留原版細線＋播放三角樣式 */
@@ -845,7 +846,7 @@
 }
 
 .autumn-home-shell .btn-continue {
-  font-size: clamp(16px, 4.0cqw, 22px);
+  font-size: calc(var(--nav-text-scale) * clamp(16px, 4.0cqw, 22px));
   font-weight: 400;
   letter-spacing: 0.22em;
   color: #f6ede0;
@@ -1071,9 +1072,12 @@
 }
 
 @media (max-height: 700px) {
+  .autumn-home-shell .stage-content {
+    --memo-width: min(56cqw, 33dvh);
+  }
+
   .autumn-home-shell #layer-memo {
     top: 39%;
-    width: min(56cqw, 33dvh);
   }
 
   .autumn-home-shell .btn-action {
@@ -1081,11 +1085,13 @@
   }
 }
 
-@media (max-width: 360px) {
-  .autumn-home-shell .mem-nav-item--restart {
-    right: calc(19% - var(--nav-dot-size) / 2);
+@media (width < 430px), (max-width: 480px) and (max-aspect-ratio: 3/5) {
+  .autumn-home-shell #layer-menu {
+    --nav-text-scale: 0.9;
   }
+}
 
+@media (max-width: 360px) {
   .autumn-home-shell .memo-content {
     top: 25.5%;
     left: 18.5%;
