@@ -930,12 +930,42 @@
 }
 
 @media (max-aspect-ratio: 11 / 20) {
-  .autumn-home-shell #layer-save-region:not(.is-empty-state) #layer-save-card {
-    margin-top: auto;
+  .autumn-home-shell #layer-save-region {
+    padding-top: min(4cqw, 2.2dvh);
+  }
+
+  .autumn-home-shell #layer-save-region .save-tab-label {
+    margin-bottom: 1.2dvh;
+  }
+
+  .autumn-home-shell #layer-save-region .save-ornament {
+    margin: 1.2dvh auto 1dvh;
+  }
+
+  .autumn-home-shell #layer-save-region:not(.is-empty-state) .save-summary:not(.save-summary--empty) {
+    margin-top: 2dvh;
+    padding-block: 2dvh 2.6dvh;
+    gap: 1.1dvh;
   }
 
   .autumn-home-shell #layer-save-region:not(.is-empty-state) #layer-actions {
-    margin-top: clamp(24px, 5.2dvh, 44px);
+    margin-block: auto;
+  }
+
+  .autumn-home-shell #layer-save-region:not(.is-empty-state) .save-footer {
+    margin-top: 0;
+  }
+
+  .autumn-home-shell #layer-save-region.is-empty-state .autumn-api-slot:not(:empty) {
+    margin-top: 3.4dvh;
+  }
+
+  .autumn-home-shell #layer-save-region.is-empty-state #layer-actions.is-empty-actions {
+    margin-top: 3.4dvh;
+  }
+
+  .autumn-home-shell #layer-save-region.is-empty-state:has(.autumn-api-slot:empty) #layer-actions.is-empty-actions {
+    margin-top: 5dvh;
   }
 }
 
@@ -1038,15 +1068,29 @@
 }
 
 .autumn-home-shell .autumn-api-slot {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
+  margin-top: min(4.2cqw, 2.6dvh);
   pointer-events: none;
 }
 
+.autumn-home-shell .autumn-api-slot:empty {
+  display: none;
+}
+
 .autumn-home-shell #layer-actions.is-empty-actions {
-  margin-bottom: 3cqw;
+  margin-top: min(4.2cqw, 2.6dvh);
+  margin-bottom: 0;
+}
+
+.autumn-home-shell #layer-save-region.is-empty-state:has(.autumn-api-slot:empty) #layer-actions.is-empty-actions {
+  margin-top: min(6cqw, 3.5dvh);
+}
+
+.autumn-home-shell #layer-save-region.is-empty-state .save-footer {
+  margin-top: auto;
 }
 
 .autumn-home-shell .autumn-api-notice-btn {
@@ -1472,6 +1516,7 @@
 
 /* 世界觀適配提示條（AI 判定） */
 :root[data-appearance="light"] .main.autumn-game .adapt-banner {
+  margin-bottom: 50px;
   background: rgba(22, 29, 25, 0.56);
   border: 1px solid var(--ag-gold-line);
   color: var(--ag-ink-main);
@@ -2399,7 +2444,7 @@
 
 :root[data-appearance="light"] .footer.autumn-game-footer .footer-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(72px, 1.5fr) minmax(0, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) minmax(48px, 1.5fr) minmax(32px, 1fr);
   align-items: center;
   gap: 10px;
   padding-inline-end: calc(var(--ag-footer-control-center) - 16px);
@@ -2421,6 +2466,7 @@
   font-size: 13px;
   font-weight: 400;
   letter-spacing: 0.08em;
+  white-space: nowrap;
   gap: 7px;
   flex: 0 0 auto;
 }
@@ -2669,6 +2715,12 @@
 
 :root[data-appearance="light"] .footer.autumn-game-footer .free-input::placeholder {
   color: var(--ag-ink-muted);
+}
+
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  :root[data-appearance="light"] .footer.autumn-game-footer .free-input::placeholder {
+    line-height: 24px;
+  }
 }
 
 :root[data-appearance="light"] .footer.autumn-game-footer .free-send {
