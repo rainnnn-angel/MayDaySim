@@ -96,16 +96,16 @@ if (!window.AIRP_DATA || !window.AIRP_DATA.__ready) {
 }
 </script>
 <script src="data/lyrics.js"></script>
-<script src="vendor/opencc-t2cn.js"></script>
+<script src="vendor/opencc-full.js"></script>
 <script src="shared/display-language.js"></script>
 <!-- 功能檔案會先備妥各自的畫面和操作，再由 app.js 啟動 -->
 <script src="shared/member-profile.js"></script>
-<script src="pages/home.js"></script>
-<script src="pages/story.js"></script>
-<script src="pages/setup.js"></script>
-<script src="pages/script-editor.js"></script>
-<script src="pages/settings.js"></script>
-<script src="pages/sidebar.js"></script>
+<script src="main/home/home.js"></script>
+<script src="main/story/story.js"></script>
+<script src="main/setup/setup.js"></script>
+<script src="main/script-editor/script-editor.js"></script>
+<script src="main/settings/settings.js"></script>
+<script src="main/sidebar/sidebar.js"></script>
 <script src="ai/connection.js"></script>
 <script src="ai/prompts.js"></script>
 <script src="ai/reply-format.js"></script>
@@ -121,7 +121,7 @@ setTimeout(function () {
   d.setAttribute('style', 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(1,2,5,.95);font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#edf2f8');
   d.innerHTML = '<div style="max-width:540px;border:1px solid rgba(239,68,68,.45);background:#140c0c;border-radius:14px;padding:22px 24px;line-height:1.8">' +
     '<div style="font-size:16px;font-weight:700;color:#fca5a5;margin-bottom:10px">遊戲程式未完整載入，模擬器無法啟動</div>' +
-    '<div style="font-size:13.5px;color:#c8dff7">請確認 <b>app.js</b> 和 <b>pages/</b>、<b>ai/</b>、<b>storage/</b> 資料夾都有一起解壓。</div>' +
+    '<div style="font-size:13.5px;color:#c8dff7">請確認 <b>app.js</b> 和 <b>main/</b>、<b>ai/</b>、<b>storage/</b> 資料夾都有一起解壓。</div>' +
     '<div style="margin-top:12px;font-size:13px;color:#fca5a5">若是剛更新過，請用同一版本的完整資料夾開啟遊戲。</div>' +
     '<div style="margin-top:8px;font-size:12px;color:#7f8ea3">按 F12 開 Console，看第一行紅色錯誤。</div>' +
     '</div>';

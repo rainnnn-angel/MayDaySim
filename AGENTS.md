@@ -29,7 +29,7 @@
 - **`data.js` is an immutable template**: `app.js` deep-clones it on startup. Never mutate `data.js` objects at runtime. Changing `data.js` alone will not overwrite existing player saves — to update existing saves, use `PATCHES` in `data.js` or `syncBuiltinItems` in `app.js`.
 - **`data.js` and `app.js` move together**: Whenever a data format changes, update both together.
 - **Single source of truth for version**: `__version` in `data.js` (currently `v3.5.70`). Browser tab title and home footer read it automatically; `index.html` `<title>` does not hardcode a version.
-- **Both themes are live**: Default Dark theme and Autumn Light theme (`《后青春期的詩》`), toggled in Settings (`pages/settings.js`) and Standalone Chat (`pages/chat-page.js`) via `:root[data-appearance="light"]`.
+- **Both themes are live**: Default Dark theme and Autumn Light theme (`《后青春期的詩》`), toggled in Settings (`main/settings/settings.js`) and Standalone Chat (`chat/chat-page.js`) via `:root[data-appearance="light"]`.
 - **AI reply tags**: Main story responses use `<plan>` (hidden planning, stripped before display), `<meta>`, `<narrative>` (may contain `<chat>` / `<post>`), `<pov>`, `<choices>`, `<now>`, and `<char_now>`. Missing tags degrade gracefully to plain narrative text.
 
 ---
@@ -44,15 +44,15 @@ Mayday Sim/
 ├── manifest.json               PWA "Add to Home Screen" config
 ├── app.js                      Boot, shared state, view routing, cross-page actions, migrations
 ├── data.js                     Shared constants, assembled templates, PATCHES, and __version
-├── pages/
-│   ├── home.js                 Home screen (Dark + Autumn themes)
-│   ├── story.js                Main story turns, turn editing, "Tell AI", story summary
-│   ├── setup.js                5-step new-game setup, AI follow-ups, world adaptation
-│   ├── script-editor.js        Script list, TXT import, script editor
-│   ├── settings.js             Settings center, API config, worldbooks, style excerpts
-│   ├── sidebar.js              In-game sidebar, character cards, saves, summary viewer
-│   ├── chat-page.js            Standalone chat room logic, daily context, shared long-term memory
-│   └── character-preview.js    Character preview tool logic
+├── chat/                       Standalone chat room (chat-page.js, chat-page.css, chat-statuses.js)
+├── main/                       Main game screens (each screen pairs its .js and .css together)
+│   ├── home/                   Home screen (home.js, home.css)
+│   ├── story/                  Main story turns, turn editing, "Tell AI", summary (story.js, story.css)
+│   ├── setup/                  5-step new-game setup, AI follow-ups, world adaptation (setup.js, setup.css)
+│   ├── script-editor/          Script list, TXT import, script editor (script-editor.js, script-editor.css)
+│   ├── settings/               Settings center, API config, worldbooks, style excerpts (settings.js, settings.css)
+│   └── sidebar/                In-game sidebar, character cards, saves, summary viewer (sidebar.js, sidebar.css)
+├── character-preview/          Standalone character preview tool (character-preview.js, character-preview.css)
 ├── ai/
 │   ├── connection.js           LLM API calls, streaming, model list fetch
 │   ├── prompts.js              System prompt, dynamic context, message assembly
@@ -72,11 +72,9 @@ Mayday Sim/
 │                               (stone, masa, ming are currently in LOCKED_PROTAG_IDS for main romance)
 ├── mayday/                     Shared band data: lore.js, bond.js, world.js
 ├── styles/
-│   ├── styles.css              Main style entry (imports base + page styles in order)
+│   ├── styles.css              Main style entry (imports base + main/*/*.css in order)
 │   ├── base.css                Shared CSS variables, typography, top bar
-│   ├── pages/                  Per-page stylesheets (home, story, setup, script-editor, settings, sidebar)
-│   ├── themes/                 Autumn & light theme overrides (autumn-home, autumn-story, light-theme)
-│   └── tools/                  chat-page.css, character-preview.css
+│   └── themes/                 Autumn & light theme overrides (autumn-home, autumn-story, light-theme)
 ├── vendor/                     Bundled OpenCC converter (opencc-t2cn.js) + licenses
 ├── assets/                     App icons, avatars (common/chat/social), backgrounds (bg/), README.txt
 ├── docs/                       Character Info.md, UI-NAMING.txt, chat-ideas.md, plans/, changelog/
@@ -110,7 +108,7 @@ Player saves live in the browser, not on disk. **Never rename** any storage key,
 | `localStorage` | `mayday_sim_chat_memory_v1` | Standalone chat shared & per-room memory |
 
 - **API Key privacy**: API keys stay in the user's browser only. Full-data export excludes API settings and keys by default unless the user explicitly opts in via the export dialog. Never make key export the default.
-- **Where to check exact data shapes**: Inspect the real source directly rather than guessing — `app.js` (default `state`), `storage/backups.js` (`snapshot`), `data.js` (scripts, worldbooks, characters), and `pages/chat-page.js` (chat rooms & memory).
+- **Where to check exact data shapes**: Inspect the real source directly rather than guessing — `app.js` (default `state`), `storage/backups.js` (`snapshot`), `data.js` (scripts, worldbooks, characters), and `chat/chat-page.js` (chat rooms & memory).
 
 ---
 
