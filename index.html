@@ -5,7 +5,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#010205">
+<meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Lora:wght@400;500;600&family=Noto+Serif+TC:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="light-theme.css">
+<link rel="stylesheet" href="styles/styles.css">
+<link rel="stylesheet" href="styles/themes/light-theme.css">
 </head>
 <body>
 <div id="app" class="app">
@@ -58,6 +58,10 @@
 <script src="mayday/lore.js"></script>
 <script src="mayday/bond.js"></script>
 <script src="mayday/world.js"></script>
+<!-- 內建劇本範本（由 data.js 組裝） -->
+<script src="data/scripts/romance-sim.js"></script>
+<script src="data/scripts/hogwarts.js"></script>
+<script src="data/scripts/yinzhui.js"></script>
 <script src="data.js"></script>
 <script>
 /* ---------- data.js 載入檢查（缺少或語法錯誤時給人看得懂的畫面） ---------- */
@@ -71,14 +75,14 @@
     // 刻意保留（稽核 UI-04）：錯誤畫面的顏色是行內寫死的。
     // 因為它要在「styles.css 可能根本沒載到」時仍看得懂，所以不能改成 CSS 變數。
 d.innerHTML = '<div style="max-width:540px;border:1px solid rgba(239,68,68,.45);background:#140c0c;border-radius:14px;padding:22px 24px;line-height:1.8">' +
-      '<div style="font-size:16px;font-weight:700;color:#fca5a5;margin-bottom:10px">找不到 data.js，模擬器無法啟動</div>' +
-      '<div style="font-size:13.5px;color:#c8dff7">這個版本把角色卡、世界書、劇本與提示詞拆到 <b>data.js</b>，主程式要讀它才跑得起來。請確認：</div>' +
+      '<div style="font-size:16px;font-weight:700;color:#fca5a5;margin-bottom:10px">遊戲資料未完整載入，模擬器無法啟動</div>' +
+      '<div style="font-size:13.5px;color:#c8dff7">遊戲會從 <b>data.js</b> 和 <b>data/scripts/</b> 讀取資料。請確認：</div>' +
       '<ol style="margin:10px 0 0 18px;padding:0;font-size:13px;color:#c8dff7">' +
-        '<li><b>data.js</b> 和 <b>index.html</b> 放在同一個資料夾（檔名要完全一樣，不能是 data.js.txt）</li>' +
-        '<li>用瀏覽器直接開 index.html（file://）沒問題，但兩個檔必須在一起</li>' +
-        '<li>若檔案都在，可能是 data.js 內容被改壞：按 F12 開 Console，看第一行紅色錯誤</li>' +
+        '<li><b>index.html</b>、<b>data.js</b> 和 <b>data/</b> 資料夾都在解壓後的同一層</li>' +
+        '<li><b>data/scripts/</b> 裡有 romance-sim.js、hogwarts.js 和 yinzhui.js 三個檔案</li>' +
+        '<li>若檔案都在，按 F12 開 Console 看第一行紅色錯誤</li>' +
       '</ol>' +
-      '<div style="margin-top:12px;font-size:12px;color:#7f8ea3">重新解壓縮整包，兩個檔一起放回同一個資料夾即可。</div>' +
+      '<div style="margin-top:12px;font-size:12px;color:#7f8ea3">重新解壓縮整包，再用瀏覽器開啟 index.html。</div>' +
       '</div>';
     document.body.appendChild(d);
   }
@@ -88,12 +92,26 @@ d.innerHTML = '<div style="max-width:540px;border:1px solid rgba(239,68,68,.45);
 </script><script>
 /* 沒有 data.js 就不要往下跑，免得滿畫面 undefined 錯誤 */
 if (!window.AIRP_DATA || !window.AIRP_DATA.__ready) {
-  throw new Error('data.js 未載入：請確認 data.js 與 index.html 在同一個資料夾。');
+  throw new Error('遊戲資料未載入：請確認 data.js 和 data/scripts/ 都已完整解壓。');
 }
 </script>
-<script src="lyrics.js"></script>
+<script src="data/lyrics.js"></script>
 <script src="vendor/opencc-t2cn.js"></script>
-<script src="display-language.js"></script>
+<script src="shared/display-language.js"></script>
+<!-- 功能檔案會先備妥各自的畫面和操作，再由 app.js 啟動 -->
+<script src="shared/member-profile.js"></script>
+<script src="pages/home.js"></script>
+<script src="pages/story.js"></script>
+<script src="pages/setup.js"></script>
+<script src="pages/script-editor.js"></script>
+<script src="pages/settings.js"></script>
+<script src="pages/sidebar.js"></script>
+<script src="ai/connection.js"></script>
+<script src="ai/prompts.js"></script>
+<script src="ai/reply-format.js"></script>
+<script src="ai/stream-preview.js"></script>
+<script src="storage/browser.js"></script>
+<script src="storage/backups.js"></script>
 <script src="app.js"></script>
 <script>
 /* app.js 載入檢查：3 秒後還沒開機就顯示可讀的訊息（不是白畫面） */
@@ -102,9 +120,9 @@ setTimeout(function () {
   var d = document.createElement('div');
   d.setAttribute('style', 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(1,2,5,.95);font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#edf2f8');
   d.innerHTML = '<div style="max-width:540px;border:1px solid rgba(239,68,68,.45);background:#140c0c;border-radius:14px;padding:22px 24px;line-height:1.8">' +
-    '<div style="font-size:16px;font-weight:700;color:#fca5a5;margin-bottom:10px">app.js 沒有執行，模擬器無法啟動</div>' +
-    '<div style="font-size:13.5px;color:#c8dff7">網頁骨架載入了，但主程式沒跑起來。請確認這四個檔在同一個資料夾：<b>index.html、data.js、app.js、styles.css</b>。</div>' +
-    '<div style="margin-top:12px;font-size:13px;color:#fca5a5">若是剛更新過：data.js 與 app.js 必須整包一起換，只換其中一個也會變成這樣。</div>' +
+    '<div style="font-size:16px;font-weight:700;color:#fca5a5;margin-bottom:10px">遊戲程式未完整載入，模擬器無法啟動</div>' +
+    '<div style="font-size:13.5px;color:#c8dff7">請確認 <b>app.js</b> 和 <b>pages/</b>、<b>ai/</b>、<b>storage/</b> 資料夾都有一起解壓。</div>' +
+    '<div style="margin-top:12px;font-size:13px;color:#fca5a5">若是剛更新過，請用同一版本的完整資料夾開啟遊戲。</div>' +
     '<div style="margin-top:8px;font-size:12px;color:#7f8ea3">按 F12 開 Console，看第一行紅色錯誤。</div>' +
     '</div>';
   document.body.appendChild(d);

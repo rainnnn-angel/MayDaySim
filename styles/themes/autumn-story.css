@@ -1,0 +1,1562 @@
+/* ==================== 淺色模式秋季主線劇情頁（僅作用於主線預覽，不影響其他頁） ==================== */
+:root[data-appearance="light"]:has(:is(.autumn-home-shell, .main.autumn-game, .main.settings)),
+:root[data-appearance="light"]:has(:is(.autumn-home-shell, .main.autumn-game, .main.settings)) body {
+  background: #141715;
+}
+
+:root[data-appearance="light"] {
+  --ag-serif-tc: 'Noto Serif TC', 'Songti TC', 'PMingLiU', Georgia, serif;
+  --ag-serif-en: 'Cormorant Garamond', 'Noto Serif TC', Georgia, serif;
+  --ag-num-font: 'Lora', 'Noto Serif TC', system-ui, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  --ag-ink-lit: #f2e6d0;
+  --ag-ink-main: #e4d6be;
+  --ag-ink-soft: rgba(226, 212, 190, 0.78);
+  --ag-ink-muted: rgba(210, 194, 168, 0.58);
+  --ag-gold: #e6c394;
+  --ag-gold-bright: #f2d4a2;
+  --ag-gold-line: rgba(226, 208, 182, 0.34);
+  --ag-gold-line-strong: rgba(226, 208, 182, 0.56);
+  --ag-smoke: rgba(22, 29, 25, 0.62);
+  --ag-smoke-deep: rgba(16, 22, 19, 0.76);
+  --ag-text-shadow: 0 1px 4px color-mix(in srgb, var(--ag-smoke-deep) 30%, transparent);
+  --ag-parchment: #e2d3b8;
+  --ag-espresso: #34261b;
+  --ag-paper-detail: #4e3b28;
+  --ag-paper-line: color-mix(in srgb, var(--ag-paper-detail) 27%, transparent);
+}
+
+:root[data-appearance="light"][lang="zh-Hans"] {
+  --ag-serif-tc: var(--serif);
+  --ag-serif-en: 'Cormorant Garamond', var(--serif);
+  --ag-num-font: 'Lora', var(--hans-serif), system-ui, sans-serif;
+}
+
+:root[data-appearance="light"] .app:has(.main.autumn-game),
+:root[data-appearance="light"] .app:has(.main.settings) {
+  box-shadow: 0 0 64px rgba(0, 0, 0, 0.58);
+  color: var(--ag-ink-main);
+  font-family: var(--ag-serif-tc);
+}
+
+:root[data-appearance="light"] .app:has(.main.autumn-game) {
+  border-inline: none;
+}
+
+:root[data-appearance="light"] .app:has(.main.settings) {
+  border-inline-color: rgba(226, 208, 182, 0.16);
+}
+
+:root[data-appearance="light"] .app:has(:is(.main.autumn-game, .main.settings))::before {
+  background: url("../../assets/bg/home/autumn-background.png") center top / cover no-repeat;
+  opacity: 1;
+}
+
+:root[data-appearance="light"] .app:has(:is(.main.autumn-game, .main.settings))::after {
+  background:
+    radial-gradient(64% 40% at 0% 4%, rgba(255, 216, 162, 0.24) 0%, transparent 72%),
+    radial-gradient(52% 32% at 2% 62%, rgba(255, 198, 144, 0.16) 0%, transparent 70%);
+  animation: none;
+  opacity: 1;
+}
+
+/* 頂欄沿用共用版面，只在這裡套用秋季配色與陰影。 */
+:root[data-appearance="light"] .header.autumn-game-header {
+  background: linear-gradient(180deg, rgba(18, 24, 20, 0.34) 0%, rgba(18, 24, 20, 0.14) 100%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 1px solid rgba(226, 208, 182, 0.22);
+  font-family: var(--ag-serif-tc);
+}
+:root[data-appearance="light"] .header.autumn-game-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+:root[data-appearance="light"] .app:has(.main.autumn-game) .header.autumn-game-header {
+  /* 讓底色蓋到邊緣，內側保留 1px 與深色頂欄對齊。 */
+  padding-inline: 1px;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--ag-espresso) 36%, transparent),
+    color-mix(in srgb, var(--ag-espresso) 22%, transparent));
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .icon-btn {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--ag-ink-main);
+  transition: color 180ms ease;
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .topbar > .icon-btn {
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .icon-btn:hover {
+  background: transparent;
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .title-btn span {
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-weight: 500;
+  text-shadow: var(--ag-text-shadow);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .title-btn:hover span {
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .title-btn .ic {
+  color: var(--ag-ink-muted);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .title-input {
+  background: rgba(18, 24, 20, 0.72);
+  border: 1px solid var(--ag-gold-line-strong);
+  border-radius: 6px;
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .meta-bar {
+  background: transparent;
+  border-top-color: color-mix(in srgb, var(--ag-gold-line) 65%, transparent);
+  color: var(--ag-ink-soft);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .meta-left {
+  color: var(--ag-ink-lit);
+  text-shadow: var(--ag-text-shadow);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .meta-item .ic {
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .topbar > .icon-btn .ic,
+:root[data-appearance="light"] .header.autumn-game-header .meta-item .ic {
+  opacity: .9;
+  filter: drop-shadow(var(--ag-text-shadow));
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .meta-bar .sep {
+  color: var(--ag-gold-line-strong);
+}
+
+:root[data-appearance="light"] .header.autumn-game-header .round-pill {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ag-ink-soft);
+  font-family: inherit;
+}
+
+/* 主線捲動區 */
+:root[data-appearance="light"] .main.autumn-game {
+  padding: 18px 14px 180px;
+  gap: 20px;
+}
+
+/* 世界觀適配提示條（AI 判定） */
+:root[data-appearance="light"] .main.autumn-game .adapt-banner {
+  margin-bottom: 50px;
+  background: rgba(22, 29, 25, 0.56);
+  border: 1px solid var(--ag-gold-line);
+  color: var(--ag-ink-main);
+  box-shadow: none;
+  backdrop-filter: blur(6px);
+}
+
+:root[data-appearance="light"] .main.autumn-game .adapt-banner:hover {
+  background: rgba(22, 29, 25, 0.70);
+  border-color: var(--ag-gold-line-strong);
+}
+
+:root[data-appearance="light"] .main.autumn-game .adapt-banner .ic,
+:root[data-appearance="light"] .main.autumn-game .adapt-banner strong {
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .main.autumn-game .adapt-badge {
+  background: rgba(230, 195, 148, 0.16);
+  border: 1px solid var(--ag-gold-line);
+  color: var(--ag-ink-lit);
+}
+
+/* 玩家上一輪回覆 */
+:root[data-appearance="light"] .main.autumn-game .turn-reply {
+  margin: 18px 0 54px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-reply .mini-btn {
+  background: transparent;
+  border: none;
+  color: var(--ag-ink-soft);
+  padding: 6px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-reply .mini-btn .ic {
+  width: 15px;
+  height: 15px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-reply .mini-btn:hover {
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .main.autumn-game .choice-echo {
+  background: rgba(22, 29, 25, 0.20);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--ag-gold-line-strong);
+  border-radius: 12px;
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-size: 13px;
+  line-height: 1.65;
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] .main.autumn-game .choice-tag {
+  background: transparent;
+  border: none;
+  color: var(--ag-gold-bright);
+  font-family: var(--ag-serif-en);
+  font-style: italic;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 0 4px 0 0;
+}
+
+/* 回合卡片：純透明底＋左右對稱留白（36px），讓正文與卡片完全置中 */
+:root[data-appearance="light"] .main.autumn-game .turn {
+  position: relative;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 40px 36px 22px 36px;
+  margin-top: 28px;
+  overflow: visible;
+}
+
+/* 沒有玩家回覆隔開時，為往上凸出的拱門留出空間。 */
+:root[data-appearance="light"] .main.autumn-game .turn + .turn {
+  margin-top: 40px;
+}
+
+/* 框內單一連續霧面底色（含頂部流線拱門＋四個 16px 內凹角，同一層模糊完全無接縫） */
+.ag-frame-fill {
+  position: absolute;
+  top: -27px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: rgba(18, 24, 20, 0.16);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  -webkit-mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 28'%3E%3Cpath d='M0 28 C46 28 76 1.5 130 1.5 C184 1.5 214 28 260 28 Z' fill='%23000'/%3E%3C/svg%3E") 50% 0 / 260px 28px no-repeat,
+    radial-gradient(circle 16px at 0 0, transparent 98%, #000 100%) 0 27px / 51% calc(51% - 13.5px) no-repeat,
+    radial-gradient(circle 16px at 100% 0, transparent 98%, #000 100%) 100% 27px / 51% calc(51% - 13.5px) no-repeat,
+    radial-gradient(circle 16px at 0 100%, transparent 98%, #000 100%) 0 100% / 51% calc(51% - 13.5px) no-repeat,
+    radial-gradient(circle 16px at 100% 100%, transparent 98%, #000 100%) 100% 100% / 51% calc(51% - 13.5px) no-repeat;
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 28'%3E%3Cpath d='M0 28 C46 28 76 1.5 130 1.5 C184 1.5 214 28 260 28 Z' fill='%23000'/%3E%3C/svg%3E") 50% 0 / 260px 28px no-repeat,
+    radial-gradient(circle 16px at 0 0, transparent 98%, #000 100%) 0 27px / 51% calc(51% - 13.5px) no-repeat,
+    radial-gradient(circle 16px at 100% 0, transparent 98%, #000 100%) 100% 27px / 51% calc(51% - 13.5px) no-repeat,
+    radial-gradient(circle 16px at 0 100%, transparent 98%, #000 100%) 0 100% / 51% calc(51% - 13.5px) no-repeat,
+    radial-gradient(circle 16px at 100% 100%, transparent 98%, #000 100%) 100% 100% / 51% calc(51% - 13.5px) no-repeat;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn > :not(.ag-frame-fill):not(.ag-frame-slot):not(.ag-frame-top):not(.ag-side-thread) {
+  position: relative;
+  z-index: 1;
+}
+
+/* 單一連續雕花雙線金框 SVG（整合四邊、四個同心內凹角、四角星芒與頂部拱門，完全零接縫） */
+.ag-frame-slot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ag-frame-svg {
+  position: absolute;
+  top: -33px;
+  left: 0;
+  width: 100%;
+  height: calc(100% + 33px);
+  pointer-events: none;
+  overflow: visible;
+  background: transparent;
+}
+
+/* 串流時上下雕花維持固定高度，側邊直線隨回合伸長。 */
+.ag-stream-frame-cap {
+  position: absolute;
+  inset-inline: 0;
+  height: 153px;
+}
+
+.ag-stream-frame-cap--top {
+  top: -33px;
+  clip-path: inset(-8px 0 96px);
+}
+
+.ag-stream-frame-cap--bottom {
+  bottom: 0;
+  clip-path: inset(130px 0 0);
+}
+
+.ag-stream-frame-cap .ag-frame-svg {
+  top: 0;
+  height: 100%;
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] .ag-frame-slot::before,
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] .ag-frame-slot::after {
+  content: '';
+  position: absolute;
+  inset: 24px 0 23px;
+  border-inline: 1px solid color-mix(in srgb, var(--ag-gold) 60%, transparent);
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] .ag-frame-slot::after {
+  inset-inline: 4px;
+  border-color: var(--ag-gold-line);
+}
+
+/* 頂部中央「第 X 回」標題定位層 */
+.ag-frame-top {
+  position: absolute;
+  top: -22px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  background: transparent;
+  z-index: 3;
+}
+
+.ag-frame-round {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  background: transparent;
+  font-family: var(--ag-serif-tc);
+  font-size: 17.5px;
+  font-weight: 400;
+  letter-spacing: 3px;
+  padding-left: 3px;
+  color: #f4e8d2;
+  text-shadow: 0 1px 12px rgba(10, 14, 11, 0.72), 0 0 18px rgba(10, 14, 11, 0.42);
+  white-space: nowrap;
+}
+
+.ag-round-dot {
+  width: 2.5px;
+  height: 2.5px;
+  border-radius: 50%;
+  background: rgba(236, 214, 178, 0.78);
+  flex: 0 0 auto;
+}
+
+.ag-leaf {
+  width: 14px;
+  height: 14px;
+  color: var(--ag-gold-bright);
+  flex: 0 0 auto;
+  filter: drop-shadow(0 0 4px rgba(230, 195, 148, 0.45));
+}
+
+.ag-leaf--flip {
+  transform: scaleX(-1);
+}
+
+/* 左側邊緣金絲花藤＋嫩葉＋三顆微光螢火點（自然 S 曲線，收進左側 36px 留白內） */
+.ag-side-thread {
+  position: absolute;
+  left: 3px;
+  top: 52px;
+  width: 34px;
+  height: 232px;
+  overflow: visible;
+  background: transparent;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 回合頂部資訊列 */
+:root[data-appearance="light"] .main.autumn-game .turn-head {
+  padding: 4px 0 16px;
+  margin-bottom: 18px;
+  background: linear-gradient(90deg, transparent, rgba(226, 208, 182, 0.42) 20%, rgba(226, 208, 182, 0.42) 80%, transparent) left bottom / 100% 1px no-repeat;
+  border-bottom: none;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-head::after {
+  color: var(--ag-gold);
+  font-size: 9px;
+  text-shadow: 0 0 6px rgba(230, 195, 148, 0.6);
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-head-main {
+  align-items: center;
+  gap: 8px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-scene {
+  color: var(--ag-ink-soft);
+  font-family: var(--ag-serif-tc);
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  margin-top: 2px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-actions {
+  gap: 8px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-actions .mini-btn {
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  color: var(--ag-ink-soft);
+  font-family: var(--ag-serif-tc);
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-actions .mini-btn:hover {
+  background: transparent;
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-actions .mini-btn .ic {
+  width: 12px;
+  height: 12px;
+  color: var(--ag-gold);
+}
+
+/* 思考過程（低調細線版） */
+:root[data-appearance="light"] .main.autumn-game .think {
+  background: rgba(16, 22, 18, 0.14);
+  border: 1px solid rgba(226, 208, 182, 0.24);
+  border-radius: 6px;
+  margin-bottom: 14px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .think-head {
+  background: transparent;
+  color: var(--ag-ink-soft);
+  font-family: var(--ag-serif-tc);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .think-head .ic {
+  color: var(--ag-gold);
+}
+
+:root[data-appearance="light"] .main.autumn-game .think-body {
+  color: var(--ag-ink-muted);
+  font-family: var(--ag-serif-tc);
+  font-size: 12.5px;
+  line-height: 1.75;
+  border-top: 1px solid rgba(226, 208, 182, 0.16);
+}
+
+/* 等待正文時只顯示暖色提示，正文出現後再展開回合金框 */
+:root[data-appearance="light"] .main.autumn-game .turn[data-gen-indicator]:has(#gen-stream-narrative[hidden]) {
+  padding: 12px 16px;
+  margin-top: 12px;
+  background: color-mix(in srgb, var(--ag-ink-main) 9%, transparent);
+  border: 1px solid var(--ag-gold-line);
+  border-radius: var(--r-sm);
+}
+
+:root[data-appearance="light"] .main.autumn-game .turn-reply:has(+ .turn[data-gen-indicator] #gen-stream-narrative[hidden]) {
+  margin-bottom: 0;
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator]:has(#gen-stream-narrative[hidden])
+  > :is(.ag-frame-fill, .ag-frame-slot, .ag-frame-top, .ag-side-thread, .turn-lyric) {
+  display: none;
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] > .turn-lyric {
+  flex: none;
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator]:has(#gen-stream-narrative:not([hidden])) {
+  min-height: 120px;
+  clip-path: inset(-40px -8px 0);
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator]:has(#gen-stream-narrative:not([hidden])) .gen-status-row {
+  justify-content: flex-end;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--ag-gold-line);
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator]:has(#gen-stream-narrative:not([hidden])) #gen-stream-hint {
+  display: none;
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] #gen-think:not([hidden]) {
+  margin-top: 10px;
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] :is(.hint, .gen-cancel-btn) {
+  color: var(--ag-ink-main);
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] .gen-cancel-btn:is(:hover, :focus-visible) {
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .main.autumn-game [data-gen-indicator] .ag-side-thread {
+  height: min(232px, calc(100% - 60px));
+}
+
+/* 故事正文：暖米色宋體，舒適閱讀 */
+:root[data-appearance="light"] .main.autumn-game .narrative {
+  color: var(--ag-ink-main);
+  font-family: var(--ag-serif-tc);
+  font-size: 14.5px;
+  line-height: 1.92;
+  letter-spacing: 0.03em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .narrative > p {
+  color: var(--ag-ink-main);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+}
+
+/* 內嵌聊天室：復古秋季信箋頁（多尺度手撕毛邊、間歇纖維微光、邊角局部泛舊、自然捲曲右下紙角；保留原有配色、紙紋與訊息設計） */
+:root[data-appearance="light"] .main.autumn-game .chat-card {
+  position: relative;
+  margin: 18px 0;
+  padding: 8px 8px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: none;
+  overflow: visible;
+  font-family: var(--ag-serif-tc);
+  color: var(--ag-espresso);
+}
+
+/* 有機剪裁的紙張底層（與動態 SVG 紙緣同步剪裁，呈現柔和暖杏米褐手工紙色調，去黃更溫潤） */
+.ag-chat-paper-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 80% 68% at 24% 30%, rgba(244, 206, 178, 0.20) 0%, transparent 72%),
+    linear-gradient(165deg, rgba(224, 184, 152, 0.24) 0%, rgba(208, 168, 138, 0.24) 54%, rgba(192, 152, 124, 0.26) 100%);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+/* 真實淺暖牛皮紙纖維層（拉高對比與不透明度，讓紙漿斑駁與纖維肌理更明顯） */
+.ag-chat-paper-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: url("../../assets/bg/chat/parchment.jpg") center / cover no-repeat;
+  opacity: 0.62;
+  filter: hue-rotate(-8deg) saturate(0.98) contrast(1.42);
+  mix-blend-mode: normal;
+}
+
+/* 細緻手工紙凹凸顆粒浮雕層（加強近看時的紙張粗細肌理感，無拼貼接縫） */
+.ag-chat-paper-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch' result='n'/%3E%3CfeDiffuseLighting in='n' lighting-color='%23fff6ea' surfaceScale='1.65'%3E%3CfeDistantLight azimuth='45' elevation='58'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  opacity: 0.28;
+  mix-blend-mode: overlay;
+}
+
+/* 動態 SVG 紙張輪廓層：含邊緣泛舊暈染、微弱不規則紙緣高光與自然捲曲右下角 */
+.ag-chat-paper-svg-slot {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: visible;
+  filter: drop-shadow(0 6px 16px rgba(14, 11, 8, 0.22));
+}
+
+.ag-chat-paper-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* 底部淡楓葉拓印 */
+.ag-stationery-deco {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+}
+
+.ag-parchment-leaf {
+  position: absolute;
+  bottom: 12px;
+  pointer-events: none;
+  user-select: none;
+  mix-blend-mode: soft-light;
+}
+
+.ag-parchment-leaf--bl {
+  left: 14px;
+  width: 56px;
+  height: 56px;
+  opacity: 0.34;
+}
+
+.ag-parchment-leaf--br {
+  right: 20px;
+  bottom: 18px;
+  width: 68px;
+  height: 64px;
+  opacity: 0.36;
+}
+
+/* 聊天頂欄：柔和微暗橫帶、細底線、群組圖示與葉蔓裝飾 */
+:root[data-appearance="light"] .main.autumn-game .chat-head {
+  position: relative;
+  z-index: 2;
+  margin: -8px -8px 0;
+  background: linear-gradient(180deg, rgba(68, 54, 38, 0.14) 0%, rgba(78, 62, 44, 0.08) 100%);
+  border-bottom: 1px solid var(--ag-paper-line);
+  padding: 20px 28px 12px 26px;
+  gap: 8px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .chat-head .dot {
+  display: none;
+}
+
+.ag-chat-head-ic {
+  width: 15px;
+  height: 15px;
+  color: var(--ag-paper-detail);
+  flex: 0 0 auto;
+}
+
+.ag-chat-head-twig-l {
+  width: 24px;
+  height: 16px;
+  color: var(--ag-paper-detail);
+  opacity: 0.55;
+  flex: 0 0 auto;
+  margin-right: 4px;
+}
+
+.ag-chat-head-twig-r {
+  width: 86px;
+  height: 18px;
+  color: var(--ag-paper-detail);
+  opacity: 0.5;
+  flex: 0 1 auto;
+  margin-left: auto;
+  margin-right: 10px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .chat-title {
+  color: var(--ag-espresso);
+  font-family: var(--ag-serif-tc);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .chat-time {
+  margin-left: 0;
+  color: var(--ag-paper-detail);
+  font-family: var(--ag-num-font);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .chat-body {
+  --chat-avatar-size: 38px;
+  --chat-avatar-gap: 10px;
+  position: relative;
+  z-index: 2;
+  padding: 18px 22px 26px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .msg {
+  margin-top: 7px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .msg.first {
+  margin-top: 16px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .msg.first:first-child {
+  margin-top: 0;
+}
+
+:root[data-appearance="light"] .main.autumn-game .msg-name {
+  margin: 0 0 5px calc(var(--chat-avatar-size) + var(--chat-avatar-gap));
+  color: var(--ag-espresso);
+  font-family: var(--ag-serif-tc);
+  font-weight: 400;
+  letter-spacing: 0.06em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .msg-row {
+  gap: var(--chat-avatar-gap);
+  max-width: 92%;
+}
+
+:root[data-appearance="light"] .main.autumn-game .chat-body .avatar {
+  width: var(--chat-avatar-size);
+  height: var(--chat-avatar-size);
+  border: 1px solid rgba(222, 198, 160, 0.50);
+  background: rgba(58, 46, 34, 0.55);
+  color: #f0dfc2;
+  box-shadow: 0 2px 6px rgba(18, 13, 8, 0.20);
+}
+
+/* 沿用深色模式的氣泡圓角，保留秋季紙面配色。 */
+:root[data-appearance="light"] .main.autumn-game .bubble {
+  --r-xs: 4px;
+  --r-xl: 12px;
+  font-family: var(--ag-serif-tc);
+  font-weight: 500;
+  line-height: 1.72;
+  letter-spacing: 0.03em;
+  color: var(--ag-espresso);
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] .main.autumn-game .bubble-other {
+  background: color-mix(in srgb, var(--ag-paper-detail) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ag-paper-detail) 14%, transparent);
+}
+
+:root[data-appearance="light"] .main.autumn-game .bubble-me {
+  background: color-mix(in srgb, var(--ag-paper-detail) 15%, transparent);
+  border: 1px solid var(--ag-paper-line);
+}
+
+:root[data-appearance="light"] .main.autumn-game .msg-meta {
+  color: var(--ag-paper-detail);
+  font-family: var(--ag-num-font);
+  font-weight: 400;
+  line-height: 1.38;
+  letter-spacing: 0.03em;
+  padding-bottom: 2px;
+}
+
+/* 內嵌社群貼文（IG / Threads / X）：套用與聊天室一致的復古秋季信箋紙張質感 */
+:root[data-appearance="light"] .main.autumn-game .post-card {
+  --obsidian: rgba(44, 34, 24, 0.22);
+  --obsidian-rgb: 44, 34, 24;
+  --surface: transparent;
+  --surface-rgb: 154, 132, 106;
+  --surface-hover: rgba(62, 48, 34, 0.14);
+  --border: rgba(232, 210, 174, 0.26);
+  --border-rgb: 232, 210, 174;
+  --border-light: rgba(236, 218, 186, 0.34);
+  --text: var(--ag-espresso);
+  --muted: var(--ag-paper-detail);
+  --soft: var(--ag-paper-detail);
+  --cobalt-rgb: 230, 195, 148;
+  --bright: var(--ag-espresso);
+  --bright-rgb: 244, 216, 168;
+  --deep: var(--ag-paper-detail);
+  --royal: rgba(230, 195, 148, 0.22);
+  --royal-rgb: 248, 236, 214;
+  --member: #f2d4a2;
+  --accent: var(--ag-paper-detail);
+
+  position: relative;
+  margin: 18px 0;
+  padding: 8px 8px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  font-family: var(--ag-serif-tc);
+  color: var(--ag-espresso);
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-card.is-private {
+  border: none;
+  background: transparent;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-bar {
+  position: relative;
+  z-index: 2;
+  margin: -8px -8px 0;
+  background: linear-gradient(180deg, rgba(68, 54, 38, 0.14) 0%, rgba(78, 62, 44, 0.08) 100%);
+  border-bottom: 1px solid var(--ag-paper-line);
+  padding: 18px 26px 11px 24px;
+  gap: 8px;
+}
+
+.post-app.post-app-threads .ic {
+  width: 16px;
+  height: 16px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-app {
+  color: var(--ag-espresso);
+  font-family: var(--ag-serif-tc);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-app .ic {
+  width: 18px;
+  height: 18px;
+  color: var(--ag-paper-detail);
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-badge {
+  background: rgba(230, 195, 148, 0.16);
+  border: 1px solid var(--ag-paper-line);
+  color: var(--ag-paper-detail);
+  font-family: var(--ag-serif-tc);
+  letter-spacing: 0.06em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-bar .post-time {
+  margin-left: 0;
+  color: var(--ag-paper-detail);
+  font-family: var(--ag-num-font);
+  letter-spacing: 0.04em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-body {
+  position: relative;
+  z-index: 2;
+  padding: 16px 22px 14px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-avatar {
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(222, 198, 160, 0.50);
+  background: rgba(58, 46, 34, 0.55);
+  color: #f0dfc2;
+  box-shadow: 0 2px 6px rgba(18, 13, 8, 0.18);
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-author-name,
+:root[data-appearance="light"] .main.autumn-game .threads-user {
+  color: var(--ag-espresso);
+  font-weight: 600;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-handle,
+:root[data-appearance="light"] .main.autumn-game .threads-time,
+:root[data-appearance="light"] .main.autumn-game .post-comment-time {
+  color: var(--ag-paper-detail);
+  font-family: var(--ag-num-font);
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-text,
+:root[data-appearance="light"] .main.autumn-game .post-comment-body {
+  color: var(--ag-espresso);
+  font-weight: 500;
+  line-height: 1.72;
+  letter-spacing: 0.025em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-media {
+  background: rgba(62, 48, 34, 0.14);
+  border: 1px solid rgba(236, 218, 186, 0.28);
+  border-radius: 6px;
+  color: var(--ag-espresso);
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-stats,
+:root[data-appearance="light"] .main.autumn-game .threads-actions {
+  color: var(--ag-paper-detail);
+  font-family: var(--ag-num-font);
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+:root[data-appearance="light"] .main.autumn-game :is(.post-stat, .threads-act) .ic {
+  width: 16px;
+  height: 16px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .post-comments {
+  position: relative;
+  z-index: 2;
+  background: transparent;
+  border-top: 1px solid var(--ag-paper-line);
+  padding: 12px 22px 20px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .threads-post {
+  position: relative;
+  z-index: 2;
+  padding: 16px 22px 14px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .threads-replies {
+  position: relative;
+  z-index: 2;
+  background: transparent;
+  padding: 0 8px 14px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .threads-reply {
+  border-top: 1px solid var(--ag-paper-line);
+  padding: 12px 14px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .threads-reply .post-avatar {
+  width: 36px;
+  height: 36px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .threads-avatar-plus {
+  background: #f5ebd8;
+  color: #3c2c1d;
+  border-color: rgba(110, 90, 68, 0.82);
+}
+:root[data-appearance="light"] .main.autumn-game .threads-avatar-plus::before,
+:root[data-appearance="light"] .main.autumn-game .threads-avatar-plus::after {
+  background: #3c2c1d;
+}
+
+/* 聊天與社群貼文以文字的用途統一字級。 */
+:root[data-appearance="light"] .main.autumn-game :is(.chat-title, .post-app) {
+  font-size: 15px;
+}
+
+:root[data-appearance="light"] .main.autumn-game :is(.chat-body .avatar, .post-avatar) {
+  font-size: 15px;
+}
+
+:root[data-appearance="light"] .main.autumn-game :is(
+  .msg-name, .post-author-name, .post-comment-user,
+  .bubble, .post-text, .post-comment-body, .post-media,
+  .post-stats, .threads-actions
+) {
+  font-size: 14px;
+}
+
+:root[data-appearance="light"] .main.autumn-game :is(
+  .chat-time, .msg-meta, .post-time, .threads-time, .post-comment-time,
+  .post-handle, .post-badge, .post-media-label, .threads-user
+),
+:root[data-appearance="light"] .main.autumn-game .post-card-ig :is(.post-author-name, .post-comment-user) {
+  font-size: 12px;
+}
+
+@media (max-width: 520px) {
+  :root[data-appearance="light"] .main.autumn-game .turn {
+    padding: 36px 22px 20px 26px;
+  }
+}
+
+/* 男主視角：柔和細框與暖棕底色承接回合配色。 */
+:root[data-appearance="light"] .main.autumn-game .pov {
+  --pov-inset: clamp(12px, 3vw, 18px);
+  background: color-mix(in srgb, var(--ag-espresso) 16%, transparent);
+  border: 1px solid rgba(226, 208, 182, 0.24);
+  border-radius: var(--r-xs);
+  overflow: hidden;
+  box-shadow: none;
+  margin-top: 20px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-head {
+  background: color-mix(in srgb, var(--ag-espresso) 24%, transparent);
+  border-bottom: 1px solid rgba(226, 208, 182, 0.18);
+  padding: 10px var(--pov-inset);
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-head.collapsed {
+  border-bottom-color: transparent;
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-head > span > .ic {
+  color: var(--ag-gold);
+}
+
+.ag-pov-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ag-ink-main);
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-tabs {
+  background: transparent;
+  padding: 10px var(--pov-inset) 0;
+  gap: 8px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-tab {
+  background: color-mix(in srgb, var(--ag-ink-main) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ag-ink-lit) 30%, transparent);
+  border-radius: var(--r-sm);
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 11px;
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-tab:hover:not(.on) {
+  background: color-mix(in srgb, var(--ag-gold) 28%, transparent);
+  border-color: color-mix(in srgb, var(--ag-ink-lit) 48%, transparent);
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-tab.on {
+  background: color-mix(in srgb, var(--ag-gold) 40%, transparent);
+  border-color: var(--ag-gold-bright);
+  color: var(--ag-ink-lit);
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-tab .dot {
+  box-shadow: 0 0 0 1px var(--ag-paper-line);
+}
+
+:root[data-appearance="light"] .main.autumn-game .pov-body {
+  padding: 12px var(--pov-inset) 16px;
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-size: 13.8px;
+  line-height: 1.88;
+  letter-spacing: 0.03em;
+}
+
+/* 回合底端歌詞 */
+:root[data-appearance="light"] .main.autumn-game .turn-lyric {
+  margin-top: 14px;
+  padding-top: 14px;
+  background: linear-gradient(90deg, transparent, rgba(226, 208, 182, 0.34) 24%, rgba(226, 208, 182, 0.34) 76%, transparent) left top / 100% 1px no-repeat;
+  font-family: var(--ag-serif-tc);
+  font-style: italic;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: var(--ag-ink-soft);
+}
+
+/* 底部行動列（參考第三張選項圖）：輕透暖底＋細金線＋選中亮金膠囊框＋圓圈勾選 */
+:root[data-appearance="light"] .footer.autumn-game-footer {
+  --ag-footer-control-center: 45px;
+  background: linear-gradient(180deg, rgba(18, 24, 20, 0.32) 0%, rgba(16, 21, 18, 0.54) 100%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(226, 208, 182, 0.24);
+  box-shadow: none;
+  font-family: var(--ag-serif-tc);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .footer-head {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(48px, 1.5fr) minmax(32px, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding-inline-end: calc(var(--ag-footer-control-center) - 16px);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer:not(.expanded) .footer-head {
+  padding-inline-end: calc(var(--ag-footer-control-center) - 16px);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer.expanded .footer-head {
+  border-bottom-color: rgba(226, 208, 182, 0.24);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .footer-toggle {
+  justify-self: start;
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-style: italic;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  gap: 7px;
+  flex: 0 0 auto;
+}
+
+.ag-star {
+  color: var(--ag-gold-bright);
+  font-style: normal;
+  font-size: 11px;
+  line-height: 1;
+  text-shadow: 0 0 8px rgba(230, 195, 148, 0.65);
+}
+
+.ag-footer-ornament {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 24px;
+}
+
+.ag-footer-ornament::before,
+.ag-footer-ornament::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(226, 208, 182, 0.38));
+}
+
+.ag-footer-ornament::after {
+  transform: scaleX(-1);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .footer-head .mini-btn {
+  justify-self: end;
+  background: transparent;
+  border: none;
+  color: var(--ag-ink-soft);
+  width: 32px;
+  justify-content: center;
+  padding: 2px 0;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .footer-head .mini-btn:hover {
+  background: transparent;
+  color: var(--ag-gold-bright);
+}
+
+/* A–D 選項列表 */
+:root[data-appearance="light"] .footer.autumn-game-footer .choices {
+  margin-inline: 12px;
+  padding-inline: 0;
+  border-bottom: 1px solid rgba(226, 208, 182, 0.24);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px;
+  padding-inline-end: calc(var(--ag-footer-control-center) - 12px - 1px - 17px);
+  border-radius: 999px;
+  border: 1px solid transparent;
+  border-bottom: 1px solid rgba(226, 208, 182, 0.14);
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row:last-child {
+  border-bottom-color: transparent;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row:hover {
+  background: rgba(230, 195, 148, 0.06);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row.selected {
+  background: linear-gradient(90deg, rgba(230, 195, 148, 0.14) 0%, rgba(230, 195, 148, 0.08) 100%);
+  border: 1px solid rgba(230, 195, 148, 0.78);
+  box-shadow: 0 0 16px rgba(230, 195, 148, 0.14);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-btn {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding: 7px 6px 7px 12px;
+  color: var(--ag-ink-main);
+  font-family: var(--ag-serif-tc);
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: left;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-btn:hover,
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row.selected .choice-btn {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ag-ink-lit);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-text {
+  color: inherit;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-key {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  width: auto;
+  height: auto;
+  padding: 0;
+  color: var(--ag-gold-bright);
+  font-family: var(--ag-serif-en);
+  font-style: italic;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.ag-choice-star {
+  color: var(--ag-gold);
+  font-size: 9px;
+  opacity: 0.85;
+  flex: 0 0 auto;
+  transform: translateY(-1px);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-check {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-check:hover,
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row.selected .choice-check {
+  background: transparent;
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-check .choice-check-label {
+  display: none;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-check .check-box {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(226, 208, 182, 0.56);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-check .check-box .ic {
+  width: 11px;
+  height: 11px;
+  opacity: 0;
+  color: var(--ag-espresso);
+  stroke-width: 2.6;
+  transition: opacity 150ms ease;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row.selected .choice-check .check-box {
+  background: #f0ca86;
+  border-color: #f6dcab;
+  box-shadow: 0 0 10px rgba(240, 202, 134, 0.45);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .choice-row.selected .choice-check .check-box .ic {
+  opacity: 1;
+}
+
+/* 底部單一膠囊輸入列（★ 告訴 AI · 1 ｜ 輸入框 ｜ 送出） */
+:root[data-appearance="light"] .footer.autumn-game-footer .free-row {
+  --ag-composer-font-size: 13px;
+  --ag-composer-line-height: 1.5;
+  --ag-composer-first-row: 44px;
+  --ag-composer-start-padding: 10px;
+  background: rgba(20, 26, 22, 0.22);
+  border: 1px solid rgba(226, 208, 182, 0.52);
+  border-radius: 999px;
+  padding: 6px 16px 6px var(--ag-composer-start-padding);
+  padding-inline-end: calc(var(--ag-footer-control-center) - 12px - 1px - 16px);
+  align-items: flex-start;
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .ai-note-anchor {
+  margin-bottom: 0;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .ai-note-btn {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  height: var(--ag-composer-first-row);
+  padding: 0 6px 0 2px;
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-size: var(--ag-composer-font-size);
+  line-height: var(--ag-composer-line-height);
+  letter-spacing: 0.04em;
+  gap: 5px;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .ai-note-btn:hover {
+  background: transparent;
+  color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .ai-note-dot {
+  display: none;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .free-input {
+  background: transparent;
+  border: none;
+  /* 以第一行的行高對齊按鈕，不受輸入框自動增高影響。 */
+  min-height: var(--ag-composer-first-row);
+  padding-block: calc((var(--ag-composer-first-row) - 1.5em) / 2);
+  color: var(--ag-ink-lit);
+  font-family: var(--ag-serif-tc);
+  font-size: var(--ag-composer-font-size);
+  line-height: var(--ag-composer-line-height);
+  letter-spacing: 0.04em;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .free-input::placeholder {
+  color: var(--ag-ink-muted);
+}
+
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  :root[data-appearance="light"] .footer.autumn-game-footer .free-input::placeholder {
+    line-height: 24px;
+  }
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .free-send {
+  background: transparent;
+  border: none;
+  color: var(--ag-gold-bright);
+  width: 32px;
+  height: 32px;
+  margin-top: calc((var(--ag-composer-first-row) - 32px) / 2);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .free-send:hover {
+  background: rgba(230, 195, 148, 0.14);
+  color: #fff3db;
+}
+
+/* 編輯欄位採用與角色視角相近的暖棕霧面。 */
+:root[data-appearance="light"] .main.autumn-game :is(.edit-panel, .choice-edit-form) {
+  --obsidian: color-mix(in srgb, var(--ag-espresso) 24%, transparent);
+  --surface: color-mix(in srgb, var(--ag-gold) 8%, transparent);
+  --surface-hover: color-mix(in srgb, var(--ag-gold) 16%, transparent);
+  --border: var(--ag-gold-line);
+  --border-light: var(--ag-gold-line-strong);
+  --text: var(--ag-ink-lit);
+  --muted: var(--ag-ink-soft);
+  --accent: var(--ag-gold-bright);
+  --bright: var(--ag-gold-bright);
+  color: var(--text);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding-inline: 0;
+}
+
+:root[data-appearance="light"] .main.autumn-game :is(.edit-panel, .choice-edit-form)
+  :is(.input, .textarea, .select-mini, .opt-row) {
+  background: var(--obsidian);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+:root[data-appearance="light"] .main.autumn-game :is(.edit-panel, .choice-edit-form)
+  :is(.input, .textarea)::placeholder {
+  color: var(--muted);
+}
+
+:root[data-appearance="light"] .main.autumn-game .edit-panel
+  :is(.edit-section, .edit-add-bar, .edit-pov-item) {
+  border-top-color: var(--border);
+}
+
+:root[data-appearance="light"] .main.autumn-game .edit-panel :is(.editor-msg, .empty) {
+  background: transparent;
+  border-color: transparent;
+}
+
+:root[data-appearance="light"] .main.autumn-game .edit-panel .badge.me {
+  background: var(--surface-hover);
+  border-color: var(--border-light);
+  color: var(--bright);
+}
+
+:root[data-appearance="light"] .main.autumn-game .choice-edit-form .opt-row:hover {
+  background: color-mix(in srgb, var(--ag-gold) 18%, transparent);
+}
+
+:root[data-appearance="light"] .main.autumn-game .choice-edit-form .opt-row.on {
+  background: color-mix(in srgb, var(--ag-gold) 32%, transparent);
+  border-color: var(--bright);
+}
+
+:root[data-appearance="light"] .main.autumn-game .choice-edit-form .choice-key {
+  background: transparent;
+  border-color: transparent;
+  color: var(--bright);
+}
+
+/* 浮窗開啟時把底部模糊移到獨立底層，讓浮窗也能模糊後方的選項。 */
+:root[data-appearance="light"] .footer.autumn-game-footer:has(.ai-note-popover:not(.hidden)) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer:has(.ai-note-popover:not(.hidden))::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer .card.ai-note-popover {
+  --obsidian: color-mix(in srgb, var(--ag-espresso) 24%, transparent);
+  --surface: color-mix(in srgb, var(--ag-ink-main) 10%, transparent);
+  --surface-hover: color-mix(in srgb, var(--ag-gold) 28%, transparent);
+  --border: var(--ag-gold-line);
+  --border-light: var(--ag-gold-line-strong);
+  --text: var(--ag-ink-lit);
+  --muted: var(--ag-ink-soft);
+  --accent: var(--ag-gold);
+  --bright: var(--ag-gold-bright);
+  inset-inline-start: calc(-1px - var(--ag-composer-start-padding));
+  background: color-mix(in srgb, var(--ag-espresso) 36%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-color: var(--border-light);
+  border-radius: var(--r-xs);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--ag-espresso) 30%, transparent);
+  color: var(--text);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer #aiNotePopover :is(.ai-note-item, .ai-note-empty) {
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding-inline: 0;
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer #aiNotePopover .ai-note-empty {
+  text-align: start;
+}
+
+:root[data-appearance="light"] .main.autumn-game .edit-panel .editor-msg {
+  border: none;
+  padding-inline: 0;
+}
+
+:root[data-appearance="light"] :is(.main.autumn-game, .footer.autumn-game-footer)
+  :is(.edit-panel, .choice-edit-form, #aiNotePopover)
+  :is(.input, .textarea, .select-mini, .opt-row, .ai-note-textarea, .ai-note-mode-switch, .seg-btn, .ai-note-tag, .btn, .icon-del) {
+  border-radius: var(--r-xs);
+}
+
+:root[data-appearance="light"] :is(.main.autumn-game, .footer.autumn-game-footer)
+  :is(.edit-panel, .choice-edit-form, #aiNotePopover) :is(.input, .textarea, .select-mini, .ai-note-textarea):focus {
+  border-color: var(--bright);
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] :is(.main.autumn-game, .footer.autumn-game-footer)
+  :is(.edit-panel, .choice-edit-form, #aiNotePopover) .btn-primary,
+:root[data-appearance="light"] .footer.autumn-game-footer #aiNotePopover .seg-btn.on {
+  background: var(--surface-hover);
+  border-color: var(--border-light);
+  color: var(--bright);
+  box-shadow: none;
+}
+
+:root[data-appearance="light"] :is(.main.autumn-game, .footer.autumn-game-footer)
+  :is(.edit-panel, .choice-edit-form, #aiNotePopover) .btn-primary:hover,
+:root[data-appearance="light"] .footer.autumn-game-footer #aiNotePopover .seg-btn.on:hover {
+  background: color-mix(in srgb, var(--ag-gold) 38%, transparent);
+  border-color: var(--bright);
+}
+
+:root[data-appearance="light"] :is(.main.autumn-game, .footer.autumn-game-footer)
+  :is(.edit-panel, .choice-edit-form, #aiNotePopover) .btn:not(.btn-primary) {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-appearance="light"] :is(.main.autumn-game, .footer.autumn-game-footer)
+  :is(.edit-panel, .choice-edit-form, #aiNotePopover) .btn:not(.btn-primary):hover {
+  background: var(--surface-hover);
+  border-color: var(--border-light);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer #aiNotePopover
+  :is(.seg-btn:not(.on), .ai-note-item-act):hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+:root[data-appearance="light"] .footer.autumn-game-footer #aiNotePopover .ai-note-tag {
+  background: var(--surface);
+  color: var(--bright);
+  border: 1px solid var(--border);
+}
+

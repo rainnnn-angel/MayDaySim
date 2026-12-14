@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>角色資料包預覽與編輯｜Mayday Sim</title>
+  <link rel="stylesheet" href="styles/tools/character-preview.css">
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>角色資料包預覽與編輯</h1>
+        <div class="subtitle">這裡顯示資料夾裡的內建人設。玩家在遊戲裡修改的角色卡會保存在瀏覽器裡。</div>
+      </div>
+      <div class="header-actions">
+        <span class="badge dirty" id="dirty-badge" style="display:none;">尚未儲存</span>
+        <button class="btn primary" id="toggle-edit-btn">開啟編輯模式</button>
+        <button class="btn save" id="save-btn">儲存回 .js 檔</button>
+        <button class="btn" id="download-btn">下載 .js 檔</button>
+      </div>
+    </header>
+
+    <div class="tabs" id="member-tabs"></div>
+    <div class="subtabs" id="part-tabs"></div>
+    <div id="profile-views">
+      <div class="subtabs" role="group" aria-label="角色卡顯示範圍">
+        <button class="subtab-btn" data-profile-view="fields">全部欄位</button>
+        <button class="subtab-btn" data-profile-view="story">主線</button>
+        <button class="subtab-btn" data-profile-view="chat">獨立聊天</button>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <input class="search" id="search-input" type="search" placeholder="搜尋標題、關鍵字或內文..." />
+      <button class="btn primary" id="add-entry-btn" style="display:none;">＋ 新增條目</button>
+      <div class="stats" id="stats"></div>
+    </div>
+
+    <main id="content"></main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- 載入五位成員資料包 -->
+  <script src="character/ashin/card.js"></script>
+  <script src="character/ashin/lorebook.js"></script>
+  <script src="character/ashin/romance.js"></script>
+  <script src="character/ashin/style.js"></script>
+
+  <script src="character/monster/card.js"></script>
+  <script src="character/monster/lorebook.js"></script>
+  <script src="character/monster/romance.js"></script>
+  <script src="character/monster/style.js"></script>
+
+  <script src="character/stone/card.js"></script>
+  <script src="character/stone/lorebook.js"></script>
+  <script src="character/stone/romance.js"></script>
+  <script src="character/stone/style.js"></script>
+
+  <script src="character/masa/card.js"></script>
+  <script src="character/masa/lorebook.js"></script>
+  <script src="character/masa/romance.js"></script>
+  <script src="character/masa/style.js"></script>
+
+  <script src="character/ming/card.js"></script>
+  <script src="character/ming/lorebook.js"></script>
+  <script src="character/ming/romance.js"></script>
+  <script src="character/ming/style.js"></script>
+
+  <script src="shared/member-profile.js"></script>
+  <script src="pages/character-preview.js"></script>
+</body>
+</html>
