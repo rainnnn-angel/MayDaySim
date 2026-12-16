@@ -168,6 +168,16 @@ function renderSettingsMenu() {
       : bgUrl
         ? '已開啟 · 鎖屏或切去別的 App 也會繼續寫完'
         : '已開啟，但尚未設定伺服器網址';
+  const iosNeedsHomeScreen = isIOSDevice() && !installedApp;
+  const pushSupported = !!(appContext.isPushSupported && appContext.isPushSupported());
+  const bgNotifyOn = !!(bgOn && appContext.state.bgNotifyEnabled);
+  const bgNotifySubText = iosNeedsHomeScreen
+    ? 'iPhone 請先點下方「加入主螢幕」，從主畫面開啟後才能收通知'
+    : !pushSupported
+      ? '這個瀏覽器目前不支援鎖屏通知'
+      : bgNotifyOn
+        ? '已開啟 · 鎖屏寫完會通知「新一回合已經寫好了」'
+        : '鎖屏或離開畫面時，寫完會提醒你回來閱讀';
   return '<div class="page-head">' +
       appContext.backButton('返回主頁', 'view-home') +
       appContext.renderBookletTitle('設定中心', 'Settings', true) +
@@ -218,6 +228,16 @@ function renderSettingsMenu() {
           '</span>' +
           '<span class="switch ' + (bgOn ? 'on' : '') + '" aria-hidden="true"></span>' +
         '</button>' +
+        (bgOn && !isFileProtocol
+          ? '<button class="backup-row backup-row-split" type="button" data-act="toggle-bg-notify" aria-pressed="' + (bgNotifyOn ? 'true' : 'false') + '">' +
+              '<span class="nav-icon">' + appContext.icon('smartphone') + '</span>' +
+              '<span class="settings-toggle-text">' +
+                '<span class="settings-toggle-title">完成時通知我</span>' +
+                '<span class="settings-toggle-sub">' + appContext.esc(bgNotifySubText) + '</span>' +
+              '</span>' +
+              '<span class="switch ' + (bgNotifyOn ? 'on' : '') + '" aria-hidden="true"></span>' +
+            '</button>'
+          : '') +
         (bgOn && !bgDefaultUrl
           ? '<div class="bg-helper-url-row">' +
               '<label class="label" for="bg-helper-url-input">背景生成網址</label>' +
@@ -1286,14 +1306,52 @@ function handleAction(act, el, e, d) {
 
     case 'toggle-bg-helper':
       appContext.state.bgHelperEnabled = !appContext.state.bgHelperEnabled;
-      if (!appContext.state.bgHelperEnabled && appContext.clearPendingBgJob) {
-        appContext.clearPendingBgJob();
+      if (!appContext.state.bgHelperEnabled) {
+        if (appContext.clearPendingBgJob) appContext.clearPendingBgJob();
+        if (appContext.state.bgNotifyEnabled) {
+          appContext.state.bgNotifyEnabled = false;
+          if (appContext.disableTurnPushNotification) appContext.disableTurnPushNotification();
+        }
       }
       appContext.saveSoon();
       appContext.render();
       appContext.showToast(appContext.state.bgHelperEnabled
         ? '已開啟背景生成'
         : '已關閉背景生成');
+      break;
+
+    case 'toggle-bg-notify':
+      if (!appContext.state.bgHelperEnabled) break;
+      if (appContext.state.bgNotifyEnabled) {
+        appContext.state.bgNotifyEnabled = false;
+        if (appContext.disableTurnPushNotification) appContext.disableTurnPushNotification();
+        appContext.saveSoon();
+        appContext.render();
+        appContext.showToast('已關閉完成通知');
+        break;
+      }
+      if (isIOSDevice() && !isStandaloneApp()) {
+        appContext.showToast('iPhone 請先點下方「加入主螢幕」，從主畫面開啟即可使用通知');
+        break;
+      }
+      if (!appContext.enableTurnPushNotification || !appContext.isPushSupported || !appContext.isPushSupported()) {
+        appContext.showToast('這個瀏覽器目前不支援背景通知');
+        break;
+      }
+      appContext.enableTurnPushNotification().then(function (res) {
+        if (res && res.ok) {
+          appContext.state.bgNotifyEnabled = true;
+          appContext.saveSoon();
+          appContext.render();
+          appContext.showToast('已開啟完成通知，鎖屏寫完時會提醒你');
+        } else if (res && res.reason === 'denied') {
+          appContext.showToast('瀏覽器拒絕了通知權限，請到手機或瀏覽器設定開啟通知');
+        } else {
+          appContext.showToast('這個瀏覽器目前不支援背景通知');
+        }
+      }).catch(function () {
+        appContext.showToast('開啟通知失敗，請確認已允許通知權限後再試');
+      });
       break;
 
     case 'toggle-display-language': {

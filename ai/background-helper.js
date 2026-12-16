@@ -265,6 +265,90 @@ async function streamBgJob(opts) {
   throw makeDetachedError();
 }
 
+function getVapidPublicKey() {
+  return String((window.AIRP_DATA && window.AIRP_DATA.BG_HELPER_VAPID_PUBLIC_KEY) || '').trim();
+}
+
+function isPushSupported() {
+  if (typeof location !== 'undefined' && location.protocol === 'file:') return false;
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false;
+  if (typeof window === 'undefined' || !('PushManager' in window) || !('Notification' in window)) return false;
+  return !!getVapidPublicKey();
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; i++) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+async function getOrRegisterSw() {
+  const existing = await navigator.serviceWorker.getRegistration('./sw.js');
+  if (existing) return existing;
+  await navigator.serviceWorker.register('./sw.js');
+  return await navigator.serviceWorker.ready;
+}
+
+async function enableTurnPushNotification() {
+  if (!isPushSupported()) {
+    return { ok: false, reason: 'unsupported' };
+  }
+  let perm = Notification.permission;
+  if (perm === 'default') {
+    perm = await Notification.requestPermission();
+  }
+  if (perm !== 'granted') {
+    return { ok: false, reason: 'denied' };
+  }
+  const reg = await getOrRegisterSw();
+  if (!reg || !reg.pushManager) {
+    return { ok: false, reason: 'unsupported' };
+  }
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(getVapidPublicKey())
+    });
+  }
+  return { ok: !!(sub && sub.endpoint), endpoint: sub ? sub.endpoint : '' };
+}
+
+async function disableTurnPushNotification() {
+  try {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const reg = await navigator.serviceWorker.getRegistration('./sw.js');
+    if (!reg || !reg.pushManager) return;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) await sub.unsubscribe();
+  } catch (e) { /* ignore */ }
+}
+
+async function getActivePushEndpoint() {
+  try {
+    if (!appContext.state || !appContext.state.bgNotifyEnabled) return '';
+    if (!isPushSupported()) return '';
+    if (Notification.permission !== 'granted') return '';
+    const reg = await getOrRegisterSw();
+    if (!reg || !reg.pushManager) return '';
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(getVapidPublicKey())
+      });
+    }
+    return (sub && sub.endpoint) ? sub.endpoint : '';
+  } catch (e) {
+    return '';
+  }
+}
+
 async function startAndStreamBgTurn(opts) {
   const helperUrl = getBgHelperUrl();
   if (!helperUrl) {
@@ -284,13 +368,16 @@ async function startAndStreamBgTurn(opts) {
   if (!model) throw new Error('請填寫 Model ID');
 
   const temp = parseFloat(profile.temperature);
-  const startData = await postHelperJson(helperUrl, '/api/story/start', {
+  const pushEndpoint = await getActivePushEndpoint();
+  const startBody = {
     baseUrl: baseUrl,
     apiKey: apiKey,
     model: model,
     temperature: isNaN(temp) ? 0.85 : temp,
     messages: opts.messages
-  }, opts.signal);
+  };
+  if (pushEndpoint) startBody.pushEndpoint = pushEndpoint;
+  const startData = await postHelperJson(helperUrl, '/api/story/start', startBody, opts.signal);
 
   const meta = opts.meta || {};
   savePendingBgJob({
@@ -384,8 +471,11 @@ async function resumePendingBgJob() {
 return {
   BG_JOB_STORAGE_KEY,
   clearPendingBgJob,
+  disableTurnPushNotification,
+  enableTurnPushNotification,
   getBgHelperUrl,
   isBgHelperReady,
+  isPushSupported,
   loadPendingBgJob,
   normalizeHelperUrl,
   resumePendingBgJob,

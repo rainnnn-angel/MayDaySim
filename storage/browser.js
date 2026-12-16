@@ -278,6 +278,7 @@ function collectSaveData() {
       lightTheme: !!appContext.state.lightTheme,
       bgHelperEnabled: !!appContext.state.bgHelperEnabled,
       bgHelperUrl: String(appContext.state.bgHelperUrl || '').trim(),
+      bgNotifyEnabled: !!appContext.state.bgNotifyEnabled,
       apiProfiles: appContext.state.apiProfiles,
       activeApiId: appContext.state.activeApiId,
       activeWbId: appContext.state.activeWbId,
