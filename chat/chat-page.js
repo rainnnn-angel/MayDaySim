@@ -3513,10 +3513,13 @@
   function buildChatSystemPrompt(charId, proactive = false) {
     const m = MEMBERS[charId];
     const profile = (m && m.profile) || {};
-    const profileLines = cards.chat.map(function (field) {
-      const val = field.key === 'typing' ? chatTypingHabits(profile.typing, false) : String(profile[field.key] || '').trim();
-      return val ? '【' + field.label + '】\n' + val : '';
-    }).filter(Boolean).join('\n\n');
+    function profileSection(title, keys) {
+      const lines = cards.chat.filter(field => keys.includes(field.key)).map(function (field) {
+        const val = field.key === 'typing' ? chatTypingHabits(profile.typing, false) : String(profile[field.key] || '').trim();
+        return val ? field.label + '：' + val : '';
+      }).filter(Boolean);
+      return lines.length ? '【' + title + '】\n' + lines.join('\n') : '';
+    }
 
     const playerLines = [];
     if (playerProfile.name.trim()) playerLines.push('名字／暱稱：' + playerProfile.name.trim());
@@ -3571,8 +3574,12 @@
         '- "relation_suggest" 為選填（平時填 null 或省略）；只在明確且認真的里程碑事件時才填：正式表白在一起（交往中）、分手退回朋友、雙方明確講好新稱呼，或明確把關係告訴其他團員（不要針對主觀氛圍建議「曖昧中」或「損友」，開玩笑與互虧也不要填）：{"member":"成員id（預設自己）","relation":"新關係或空字串","nickname":"新稱呼或空字串","visibility":"public|secret|custom或空字串","known_by":["新知情的團員id"]}。',
       ]),
       // 2. 角色本體與常駐設定（極穩定）
-      profileLines ? '【你的角色設定】\n' + profileLines : '',
+      profileSection('你的底色｜影響你在意什麼', ['personality', 'habits', 'background']),
       staticLoreExtra,
+      '【此刻的反應】從你們的關係、眼前的事和自己的心情，想想你現在想做什麼。有些心思只影響你怎麼接話。',
+      profileSection('你和人相處的方式', ['reactions']),
+      profileSection('私下口吻｜挑你跟這個人平常最順口的說法', ['speech']),
+      profileSection('手機私訊｜只傳你此刻想讓對方知道的話', ['messageStyle', 'typing']),
       '',
       // 3. 玩家資料與關係（偶爾編輯才變）
       playerLines.length ? '【對方（玩家）資料與你們的關係】\n' + playerLines.join('\n') : '',
@@ -4211,11 +4218,11 @@
       if (!m) return '';
       const p = m.profile || {};
       const parts = [];
-      if (p.personality) parts.push('性格：' + String(p.personality).trim());
-      if (p.speech) parts.push('說話：' + String(p.speech).trim());
-      if (p.messageStyle) parts.push('打字：' + String(p.messageStyle).trim());
+      if (p.personality) parts.push('底色：' + String(p.personality).trim());
       const habits = chatTypingHabits(p.typing, true);
-      if (habits) parts.push('群聊習慣：' + habits);
+      if (habits) parts.push('群裡怎麼接話：' + habits);
+      if (p.speech) parts.push('口吻：' + String(p.speech).trim());
+      if (p.messageStyle) parts.push('打字：' + String(p.messageStyle).trim());
       if (!p.messageStyle && !p.typing && m.texting && m.texting.burstHint) {
         parts.push('打字節奏：' + m.texting.burstHint);
       }
@@ -4242,9 +4249,9 @@
       '- "private_dm" 為選填（平時填 null 或省略）；只有當某位醒著的成員看完剛才的群組對話後，真心有話想私下單獨傳給玩家、不適合在大家面前說時（例如交往中／曖昧中的對象趁大家起鬨完私下哄玩家或單獨找玩家、發現玩家累了或難過私下關心、或偷偷吐槽某位團員），才填 {"sender":"成員id","messages":["第一句","第二句（選填，最多2句）"]}。大部分回合填 null 即可。',
       '',
       // 2. 五位成員群聊設定與常駐背景（極穩定）
-      '【五位成員群聊設定】',
-      memberBriefs,
       staticLoreExtra,
+      '【五位成員群聊】各自的性格和經歷影響他注意到哪句、想不想接。有些心思留在心裡，想插話的人用平常跟團員聊天的口吻和打字習慣，傳出願意讓全群看到的話。',
+      memberBriefs,
       '',
       // 3. 玩家與群組設定（偶爾編輯才變）
       playerLines.length ? '【玩家與群組設定】\n' + playerLines.join('\n') : '',
