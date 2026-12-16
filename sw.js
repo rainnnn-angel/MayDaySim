@@ -9,8 +9,8 @@ self.addEventListener('activate', function (event) {
 });
 
 self.addEventListener('push', function (event) {
-  let title = '新一回合已經寫好了';
-  let body = '點這裡回來閱讀';
+  let title = '新回合寫好了';
+  let body = '點這裏回來閲讀';
   try {
     if (event.data) {
       const parsed = event.data.json();
@@ -22,8 +22,7 @@ self.addEventListener('push', function (event) {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: body,
-      icon: './assets/app-icon-192.png',
-      badge: './assets/app-icon-192.png',
+      badge: './assets/notify-badge.png',
       tag: 'mayday-sim-turn-ready',
       renotify: true,
       data: { url: './index.html' }
