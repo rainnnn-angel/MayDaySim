@@ -22,6 +22,7 @@ self.addEventListener('push', function (event) {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: body,
+      icon: './assets/app-icon-192.png',
       badge: './assets/notify-badge.png',
       tag: 'mayday-sim-turn-ready',
       renotify: true,
