@@ -97,9 +97,18 @@ async function streamBgJob(opts) {
 
   const controller = (typeof AbortController === 'function') ? new AbortController() : null;
   let abortedByUser = false;
+  let detachedByHide = false;
   const onExternalAbort = function () {
     abortedByUser = true;
     if (controller) controller.abort();
+  };
+  const onVisibilityHide = function () {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      // Android keeps background sockets open after locking the screen; detach local stream
+      // cleanly so Cloudflare knows the user left and sends the lock-screen notification.
+      detachedByHide = true;
+      if (controller) controller.abort();
+    }
   };
   if (signal) {
     if (signal.aborted) {
@@ -109,9 +118,15 @@ async function streamBgJob(opts) {
       signal.addEventListener('abort', onExternalAbort, { once: true });
     }
   }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', onVisibilityHide);
+  }
   const cleanupSignal = function () {
     if (signal && typeof signal.removeEventListener === 'function') {
       signal.removeEventListener('abort', onExternalAbort);
+    }
+    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', onVisibilityHide);
     }
   };
 
@@ -140,7 +155,7 @@ async function streamBgJob(opts) {
     });
   } catch (netErr) {
     cleanupSignal();
-    if (abortedByUser || (netErr && netErr.aborted)) {
+    if (!detachedByHide && (abortedByUser || (netErr && netErr.aborted))) {
       clearPendingBgJob();
       fireAndForgetHelper(helperUrl, '/api/story/cancel', { jobId: jobId, token: token });
       throw makeAbortError();
@@ -234,7 +249,7 @@ async function streamBgJob(opts) {
       if (finishedResult || serverError || serverCancelled) break;
     }
   } catch (readErr) {
-    if (abortedByUser) {
+    if (!detachedByHide && abortedByUser) {
       clearPendingBgJob();
       fireAndForgetHelper(helperUrl, '/api/story/cancel', { jobId: jobId, token: token });
       throw makeAbortError();
