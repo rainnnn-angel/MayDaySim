@@ -98,6 +98,12 @@ async function readMemberCards() {
   return Array.isArray(saved?.characters) ? saved.characters : [];
 }
 
+// 獨立頁面只取共用世界書，不搬移舊資料，也不寫回主線。
+async function readWorldbooks() {
+  const saved = await readMainStateSnapshot();
+  return Array.isArray(saved?.worldbooks) ? saved.worldbooks : [];
+}
+
 // 獨立頁面只取主線已設定的 API 來源，不寫回主線。
 async function readMainApiSettings() {
   const saved = await readMainStateSnapshot();
@@ -185,6 +191,7 @@ async function loadSaved() {
 function purgeAllStorage() {
   try { if (window.localStorage) localStorage.removeItem(appContext.STORAGE_KEY); } catch (e) { /* ignore */ }
   try { if (window.localStorage) localStorage.removeItem(appContext.AI_NOTE_STORAGE_KEY); } catch (e) { /* ignore */ }
+  try { if (window.localStorage && appContext.BG_JOB_STORAGE_KEY) localStorage.removeItem(appContext.BG_JOB_STORAGE_KEY); } catch (e) { /* ignore */ }
   appContext.clearInitDraft();
   return idbDelete(DB_RECORD);
 }
@@ -269,6 +276,8 @@ function collectSaveData() {
       activeProtagonistIds: ov ? ov.activeProtagonistIds : appContext.state.activeProtagonistIds,
       showPov: ov ? ov.showPov : appContext.state.showPov,
       lightTheme: !!appContext.state.lightTheme,
+      bgHelperEnabled: !!appContext.state.bgHelperEnabled,
+      bgHelperUrl: String(appContext.state.bgHelperUrl || '').trim(),
       apiProfiles: appContext.state.apiProfiles,
       activeApiId: appContext.state.activeApiId,
       activeWbId: appContext.state.activeWbId,
@@ -380,6 +389,7 @@ return {
   loadSaved,
   readMainApiSettings,
   readMemberCards,
+  readWorldbooks,
   writeDefaultPlayerCard,
   purgeAllStorage,
   saveNow,

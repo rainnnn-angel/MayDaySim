@@ -24,5 +24,31 @@ window.MaydayMemberProfile = (function () {
     }
     return result;
   }
-  return { fields, story, chat, select };
+  // 尚在撰寫的個人書暫不供主線、私訊或群聊使用。保留角色卡與玩家編輯資料。
+  function isBookAvailable(book) {
+    return !!book && !/^wb_(masa|ming|stone)_(char|romance)$/.test(book.id);
+  }
+  // 舊版阿信角色書各有兩條共用 102、103。先拆開，避免同步開關或聊天補條目時互相覆蓋。
+  function migrateAshinLoreIds(book) {
+    if (!book || book.id !== 'wb_ashin_char' || !Array.isArray(book.entries)) return false;
+    const entries = book.entries;
+    let changed = false;
+    function move(oldId, newId, title, order, keepTitle, keepOrder) {
+      if (entries.some(e => e && e.id === newId)) return;
+      const pair = entries.filter(e => e && e.id === oldId);
+      const other = pair.find(e => e.title === keepTitle) || pair.find(e => e.order === keepOrder);
+      // 兩條都改過名稱和順序值時，沿用舊版資料的先後次序。
+      const target = pair.find(e => e.title === title) ||
+        pair.find(e => e.order === order && e.title !== keepTitle) ||
+        (pair.length === 2 && pair.find(e => e !== other));
+      if (target) {
+        target.id = newId;
+        changed = true;
+      }
+    }
+    move('be_102', 'be_127', '「我不發呆的，我要想事情」', 974, '活網與長文', 1110);
+    move('be_103', 'be_128', '寫詞習慣｜報喜不報憂', 976, '對粉絲', 1120);
+    return changed;
+  }
+  return { fields, story, chat, select, isBookAvailable, migrateAshinLoreIds };
 })();

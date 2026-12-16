@@ -268,6 +268,7 @@ function importAllData(file) {
           appContext.normalizeWorldbookEntry(entry);
           return entry;
         });
+        window.MaydayMemberProfile.migrateAshinLoreIds(copy);
         return copy;
       });
 

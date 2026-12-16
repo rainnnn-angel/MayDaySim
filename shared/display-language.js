@@ -1,16 +1,31 @@
 (function () {
   const storageKey = 'mayday_sim_display_language_v1';
-  // 用台灣正體轉簡體的字典，保留「訊息」「影片」等台灣用語。
-  const converter = window.OpenCC?.Converter({ from: 'tw', to: 'cn' });
+  // 用台灣正體與簡體雙向字典，保留「訊息」「影片」等台灣用語。
+  const toSimplified = window.OpenCC?.Converter({ from: 'tw', to: 'cn' });
+  const toTraditional = window.OpenCC?.Converter({ from: 'cn', to: 'tw' });
   const labels = ['aria-label', 'aria-description', 'alt', 'placeholder', 'label', 'data-tooltip'];
   const skip = 'script, style, noscript, template, [contenteditable]:not([contenteditable="false"])';
   const originals = new WeakMap();
   const root = document.documentElement;
-  let simplified = false;
+  let simplified = null;
 
   function simplify(text) {
     // 瑪莎的本名和名字簡稱保留「昇」，例如「蔡昇晏」。
-    return converter ? converter(text).replaceAll('升晏', '昇晏') : text;
+    return toSimplified ? toSimplified(text).replaceAll('升晏', '昇晏') : text;
+  }
+
+  function traditionalize(text) {
+    // 保留五月天專輯／主題名稱「后青春期的詩」與瑪莎本名「昇晏」。
+    return toTraditional
+      ? toTraditional(text)
+          .replaceAll('後青春期的詩', '后青春期的詩')
+          .replaceAll('升晏', '昇晏')
+      : text;
+  }
+
+  function convertText(text) {
+    if (!/\p{Script=Han}/u.test(text)) return text;
+    return simplified ? simplify(text) : traditionalize(text);
   }
 
   function originalText(node) {
@@ -20,17 +35,13 @@
   }
 
   function convertNode(node) {
-    const original = originalText(node);
-    if (!simplified) {
-      if (node.nodeValue !== original) node.nodeValue = original;
-      originals.delete(node);
-      return;
-    }
+    const saved = originals.get(node);
+    if (saved && saved.simplified === simplified && node.nodeValue === saved.shown) return;
 
-    if (node.nodeValue !== original) return;
-    const shown = /\p{Script=Han}/u.test(original) ? simplify(original) : original;
+    const original = saved && node.nodeValue === saved.shown ? saved.original : node.nodeValue;
+    const shown = convertText(original);
     if (node.nodeValue !== shown) node.nodeValue = shown;
-    if (shown !== original) originals.set(node, { original, shown });
+    if (shown !== original) originals.set(node, { original, shown, simplified });
     else originals.delete(node);
   }
 
@@ -82,20 +93,23 @@
     });
   }
 
+  const hasConverter = Boolean(toSimplified || toTraditional);
+
   function setSimplified(value) {
-    if (!converter || value === simplified) return;
+    const next = Boolean(value);
+    if (!hasConverter || next === simplified) return;
     observer.disconnect();
-    simplified = value;
+    simplified = next;
     root.lang = simplified ? 'zh-Hans' : 'zh-TW';
     convertBranch(root);
-    if (simplified) observePage();
+    if (simplified ? toSimplified : toTraditional) observePage();
   }
 
   function toggle() {
     setSimplified(!simplified);
     try { localStorage.setItem(storageKey, simplified ? 'zh-Hans' : 'zh-TW'); }
     catch (e) { /* 關閉瀏覽器儲存時，仍可切換目前這頁。 */ }
-    return simplified;
+    return Boolean(simplified);
   }
 
   let stored = '';
@@ -105,9 +119,10 @@
   setSimplified((linkedLanguage || stored) === 'zh-Hans');
 
   window.MaydayLanguage = {
-    available: Boolean(converter),
-    isSimplified: function () { return simplified; },
+    available: Boolean(toSimplified),
+    isSimplified: function () { return Boolean(simplified); },
     simplify,
+    traditionalize,
     originalText,
     toggle
   };

@@ -23,9 +23,19 @@ const appContext = {
   get AI_NOTE_STORAGE_KEY() { return AI_NOTE_STORAGE_KEY; },
   get aiNoteState() { return aiNoteState; },
   get APP_VERSION() { return APP_VERSION; },
+  get applyCompletedBgTurn() { return applyCompletedBgTurn; },
   get applyOriginalMaydayDefaults() { return applyOriginalMaydayDefaults; },
   get applyParsedNewNpcs() { return applyParsedNewNpcs; },
   get applyTheme() { return applyTheme; },
+  get attachRunningBgTurn() { return attachRunningBgTurn; },
+  get BG_JOB_STORAGE_KEY() { return BG_JOB_STORAGE_KEY; },
+  get clearPendingBgJob() { return clearPendingBgJob; },
+  get getBgHelperUrl() { return getBgHelperUrl; },
+  get isBgHelperReady() { return isBgHelperReady; },
+  get normalizeHelperUrl() { return normalizeHelperUrl; },
+  get resumePendingBgJob() { return resumePendingBgJob; },
+  get startAndStreamBgTurn() { return startAndStreamBgTurn; },
+  get streamBgJob() { return streamBgJob; },
   get ASSETS() { return ASSETS; },
   get autoGrowAllTextareas() { return autoGrowAllTextareas; },
   get AVAILABLE_PROTAG_IDS() { return AVAILABLE_PROTAG_IDS; },
@@ -128,6 +138,9 @@ const appContext = {
   get normalizeWorldbookEntry() { return normalizeWorldbookEntry; },
   get normalizeWorldbookOverrides() { return normalizeWorldbookOverrides; },
   get normalizeWorldbookPosition() { return normalizeWorldbookPosition; },
+  get normalizeWorldbookScopes() { return normalizeWorldbookScopes; },
+  get getDefaultWorldbookScopes() { return getDefaultWorldbookScopes; },
+  get getEffectiveEntryScopes() { return getEffectiveEntryScopes; },
   get NPC_NOW_FIELDS() { return NPC_NOW_FIELDS; },
   get onStreamDelta() { return onStreamDelta; },
   get openAppConfirm() { return openAppConfirm; },
@@ -204,7 +217,9 @@ const {
 } = actionHandlers.home = window.MaydayFeatures.home(appContext);
 const {
   addAiNoteEntry,
+  applyCompletedBgTurn,
   applyParsedNewNpcs,
+  attachRunningBgTurn,
   buildTurnRecord,
   cancelAiNoteEdit,
   getGameScroller,
@@ -288,6 +303,16 @@ const {
   testApiConnection,
   warnIfInsecureApiUrl
 } = actionHandlers.connection = window.MaydayFeatures.connection(appContext);
+const {
+  BG_JOB_STORAGE_KEY,
+  clearPendingBgJob,
+  getBgHelperUrl,
+  isBgHelperReady,
+  normalizeHelperUrl,
+  resumePendingBgJob,
+  startAndStreamBgTurn,
+  streamBgJob
+} = actionHandlers.backgroundHelper = window.MaydayFeatures.backgroundHelper(appContext);
 const {
   buildAiNoteInstruction,
   buildDynamicContext,
@@ -511,6 +536,8 @@ const state = Object.assign({
   activeProtagonistIds: clone(DEFAULTS.activeProtagonistIds),
   showPov: true,
   lightTheme: false,
+  bgHelperEnabled: false,
+  bgHelperUrl: '',
   apiProfiles: clone(DEFAULTS.apiProfiles),
   activeApiId: DEFAULTS.apiProfiles[0] ? DEFAULTS.apiProfiles[0].id : '',
   worldbooks: clone(DEFAULTS.worldbooks),
@@ -1472,18 +1499,27 @@ function mergeBuiltinWorldbook(existing, source, keepExtras) {
   const fresh = clone(source);
   if (existing && typeof existing.enabled === 'boolean') fresh.enabled = existing.enabled;
   if (existing && typeof existing.globalOnly === 'boolean') fresh.globalOnly = existing.globalOnly;
+  if (existing && Array.isArray(existing.scopes)) fresh.scopes = normalizeWorldbookScopes(existing.scopes, []);
+  else fresh.scopes = normalizeWorldbookScopes(fresh.scopes, getDefaultWorldbookScopes(fresh.id));
   if (existing && existing._defaultOffSynced) fresh._defaultOffSynced = true;
+  if (existing && existing._chatScopeDefaultSynced) fresh._chatScopeDefaultSynced = true;
   const prevById = {};
   ((existing && existing.entries) || []).forEach(function (e) { if (e && e.id) prevById[e.id] = e; });
   const srcIds = {};
   fresh.entries = (fresh.entries || []).map(function (e) {
     if (!e || !e.id) return e;
     srcIds[e.id] = true;
-    const prev = prevById[e.id];
+    // 舊總表的開關和適用範圍由拆出的六條一起繼承。
+    const prev = prevById[e.id] || (source.id === 'wb_mayday_world' && e.id.startsWith('bw_74_') &&
+      prevById.bw_74?.title === '單曲｜非專輯曲目總表（EP／單曲／合作／附錄）' && prevById.bw_74);
     // 舊版內建稱呼表只在換成新版說明時關閉一次，之後保留玩家開關。
     const oldNames = source.id === 'wb_ashin_char' && e.id === 'be_x1' &&
       prev && prev.description === '依關係位置決定的稱呼與禁語' && !existing.userEdited;
-    if (!oldNames && prev && typeof prev.enabled === 'boolean') e.enabled = prev.enabled;
+    // 合併前的團員生活只關閉一次，之後保留玩家開關。
+    const oldBandLife = source.id === 'wb_mayday_bond' && e.id === 'mm_02' &&
+      prev && prev.description === '團員生活（非助攻）' && !existing.userEdited;
+    if (!oldNames && !oldBandLife && prev && typeof prev.enabled === 'boolean') e.enabled = prev.enabled;
+    if (prev && Array.isArray(prev.scopes)) e.scopes = normalizeWorldbookScopes(prev.scopes, []);
     normalizeWorldbookEntry(e);
     return e;
   });
@@ -1603,6 +1639,9 @@ function syncBuiltinItems() {
     'wb_masa_char', 'wb_masa_romance',
     'wb_ming_char', 'wb_ming_romance'
   ];
+  for (const book of state.worldbooks) {
+    if (window.MaydayMemberProfile.migrateAshinLoreIds(book)) changed = true;
+  }
   const cleanedWbs = state.worldbooks.filter(function (b) {
     if (!b) return false;
     if (LOCKED_BUILTIN_WB_IDS.indexOf(b.id) >= 0 && b.requireProtag && isLockedProtag(b.requireProtag) && !b.userEdited) return false;
@@ -1775,7 +1814,21 @@ if (!state.wbAuto || typeof state.wbAuto !== 'object') state.wbAuto = {};
 if (state.styleInjectMode !== 'periodic') state.styleInjectMode = 'anchor3';
 if (!state.styleEnabledAt || typeof state.styleEnabledAt !== 'object') state.styleEnabledAt = {};
 // 內建通用寫作／語言規範書：舊存檔若還沒記錄 globalOnly 欄位時，預設補成 true
-const DEFAULT_GLOBAL_ONLY_WB_IDS = ['wb_narrative_craft', 'wb_language_standard', 'wb_custom_slot', 'wb_by77_zonghe'];
+const DEFAULT_GLOBAL_ONLY_WB_IDS = ['wb_narrative_craft', 'wb_chat_style', 'wb_language_standard', 'wb_custom_slot', 'wb_by77_zonghe'];
+// 預設同時套用於「主線＋聊天」的內建世界書（角色書、戀愛書、五月天共用資料、語言規範）
+const DEFAULT_BOTH_SCOPE_WB_IDS = [
+  'wb_mayday_world', 'wb_mayday_bond', 'wb_mayday_material', 'wb_language_standard',
+  'wb_ashin_char', 'wb_ashin_romance',
+  'wb_monster_char', 'wb_monster_romance',
+  'wb_stone_char', 'wb_stone_romance',
+  'wb_masa_char', 'wb_masa_romance',
+  'wb_ming_char', 'wb_ming_romance'
+];
+function getDefaultWorldbookScopes(bookId) {
+  if (bookId === 'wb_chat_style') return ['chat'];
+  if (DEFAULT_BOTH_SCOPE_WB_IDS.indexOf(bookId) >= 0) return ['story', 'chat'];
+  return ['story'];
+}
 (state.worldbooks || []).forEach(function (b) {
   if (!b || typeof b !== 'object') return;
   if (typeof b.globalOnly !== 'boolean') {
@@ -1785,6 +1838,13 @@ const DEFAULT_GLOBAL_ONLY_WB_IDS = ['wb_narrative_craft', 'wb_language_standard'
   if (b.id === 'wb_yinzhui_rel' && !b._defaultOffSynced) {
     b.enabled = false;
     b._defaultOffSynced = true;
+  }
+  // 舊存檔一次性同步：將 Q1 決議的內建世界書預設補上「聊天」（只跑一次，不覆寫玩家後續手動調整）
+  if (DEFAULT_BOTH_SCOPE_WB_IDS.indexOf(b.id) >= 0 && !b._chatScopeDefaultSynced) {
+    const cur = Array.isArray(b.scopes) ? b.scopes.slice() : ['story'];
+    if (cur.indexOf('chat') < 0) cur.push('chat');
+    b.scopes = cur;
+    b._chatScopeDefaultSynced = true;
   }
 });
 
@@ -1850,9 +1910,25 @@ function normalizeWorldbookPosition(pos) {
   return 'after_char';
 }
 
+function normalizeWorldbookScopes(raw, fallback) {
+  const def = Array.isArray(fallback) ? fallback.slice() : ['story'];
+  if (!Array.isArray(raw)) return def;
+  const out = [];
+  if (raw.indexOf('story') >= 0) out.push('story');
+  if (raw.indexOf('chat') >= 0) out.push('chat');
+  return out;
+}
+
+function getEffectiveEntryScopes(entry, book) {
+  if (entry && Array.isArray(entry.scopes)) return normalizeWorldbookScopes(entry.scopes, []);
+  return normalizeWorldbookScopes(book && book.scopes, getDefaultWorldbookScopes(book && book.id));
+}
+
 function normalizeWorldbookEntry(e) {
   if (!e || typeof e !== 'object') return;
   if (typeof e.enabled !== 'boolean') e.enabled = true;
+  if (Array.isArray(e.scopes)) e.scopes = normalizeWorldbookScopes(e.scopes, []);
+  else if ('scopes' in e) delete e.scopes;
   if (e.strategy !== 'constant' && e.strategy !== 'keyword' && e.strategy !== 'auto') e.strategy = 'keyword';
   e.position = normalizeWorldbookPosition(e.position);
 
@@ -1897,6 +1973,7 @@ state.worldbooks.forEach((b) => {
   if (!b || typeof b !== 'object') return;
   if (!Array.isArray(b.entries)) b.entries = [];
   if (typeof b.enabled !== 'boolean') b.enabled = true;
+  b.scopes = normalizeWorldbookScopes(b.scopes, getDefaultWorldbookScopes(b.id));
   b.entries.forEach(normalizeWorldbookEntry);
 });
 
@@ -2229,8 +2306,9 @@ function releaseScreenWakeLock() {
   }
 }
 document.addEventListener('visibilitychange', function () {
-  if (document.visibilityState === 'visible' && isAnyGenerationActive()) {
-    acquireScreenWakeLock();
+  if (document.visibilityState === 'visible') {
+    if (isAnyGenerationActive()) acquireScreenWakeLock();
+    resumePendingBgJob();
   }
 });
 
@@ -4049,4 +4127,5 @@ if (detectedInApp && !state.confirmKind) {
 }
 render();
 window.__MDS_BOOTED = true;
+resumePendingBgJob();
 })();
