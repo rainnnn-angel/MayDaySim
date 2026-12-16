@@ -5,7 +5,10 @@
    Settings centre (API & Worldbook)
    ============================================================ */
 
-function currentBook() { return appContext.state.worldbooks.find((b) => b.id === appContext.state.activeWbId) || null; }
+function availableBooks() {
+  return (appContext.state.worldbooks || []).filter(window.MaydayMemberProfile.isBookAvailable);
+}
+function currentBook() { return availableBooks().find((b) => b.id === appContext.state.activeWbId) || null; }
 
 function currentEntry() {
   const b = currentBook();
@@ -154,6 +157,17 @@ function renderSettingsMenu() {
   }).length;
   const installedApp = isStandaloneApp();
   const language = getDisplayLanguageLabels();
+  const bgOn = !!appContext.state.bgHelperEnabled;
+  const bgUrl = appContext.getBgHelperUrl ? appContext.getBgHelperUrl() : '';
+  const isFileProtocol = typeof location !== 'undefined' && location.protocol === 'file:';
+  const bgDefaultUrl = (window.AIRP_DATA && window.AIRP_DATA.BG_HELPER_DEFAULT_URL) || '';
+  const bgSubText = !bgOn
+    ? '鎖屏或切出畫面時，劇情不會中斷'
+    : isFileProtocol
+      ? '電腦直接開檔時無法使用，目前維持一般連線'
+      : bgUrl
+        ? '已開啟 · 鎖屏或切去別的 App 也會繼續寫完'
+        : '已開啟，但尚未設定伺服器網址';
   return '<div class="page-head">' +
       appContext.backButton('返回主頁', 'view-home') +
       appContext.renderBookletTitle('設定中心', 'Settings', true) +
@@ -162,7 +176,7 @@ function renderSettingsMenu() {
     '<div class="settings-nav">' +
       '<button class="nav-card settings-menu-card" data-act="settings-page" data-page="lorebook">' +
         '<span class="nav-icon">' + appContext.icon('bookmark') + '</span>' +
-        '<span class="nav-text"><span class="nav-title">世界書</span><span class="nav-desc">共 ' + appContext.state.worldbooks.length + ' 本世界書</span></span>' +
+        '<span class="nav-text"><span class="nav-title">世界書</span><span class="nav-desc">共 ' + availableBooks().length + ' 本世界書</span></span>' +
         '<span class="nav-arrow">' + appContext.icon('chevronRight') + '</span>' +
       '</button>' +
       '<button class="nav-card settings-menu-card" data-act="settings-page" data-page="style">' +
@@ -193,6 +207,25 @@ function renderSettingsMenu() {
         '</span>' +
         '<span class="settings-language-action">' + language.action + '</span>' +
       '</button>' +
+    '</div>' +
+    '<div class="stack settings-bg-helper">' +
+      '<div class="backup-group settings-display settings-menu-card">' +
+        '<button class="backup-row backup-row-split" type="button" data-act="toggle-bg-helper" aria-pressed="' + (bgOn ? 'true' : 'false') + '">' +
+          '<span class="nav-icon">' + appContext.icon('server') + '</span>' +
+          '<span class="settings-toggle-text">' +
+            '<span class="settings-toggle-title">背景生成</span>' +
+            '<span class="settings-toggle-sub">' + appContext.esc(bgSubText) + '</span>' +
+          '</span>' +
+          '<span class="switch ' + (bgOn ? 'on' : '') + '" aria-hidden="true"></span>' +
+        '</button>' +
+        (bgOn && !bgDefaultUrl
+          ? '<div class="bg-helper-url-row">' +
+              '<label class="label" for="bg-helper-url-input">背景生成網址</label>' +
+              '<input id="bg-helper-url-input" class="input" type="url" inputmode="url" autocomplete="off" data-bind="bgHelperUrl" placeholder="https://mayday-sim-bg-helper.<你的子網域>.workers.dev" value="' + appContext.esc(appContext.state.bgHelperUrl || '') + '">' +
+            '</div>'
+          : '') +
+      '</div>' +
+      '<div class="backup-hint">隱私說明：預設關閉，關閉時資料只留在你的裝置並直接連到 AI。開啟後，主線生成時會暫時透過本站伺服器幫你把劇情與 API 金鑰轉給 AI，讓你在手機鎖屏或切去別的 App 時也能順利寫完。伺服器不會記錄或保存你的金鑰與內容；寫好的回合回來領取後立刻刪除，未領回也會在 15 分鐘後自動清除。</div>' +
     '</div>' +
     '<div class="backup-group settings-install settings-menu-card">' +
       '<button class="backup-row backup-row-split" data-act="install-app">' +
@@ -726,7 +759,7 @@ function isInGameWorldbookContext() {
 function renderBookListPage() {
   const inGame = isInGameWorldbookContext();
   const activeTab = inGame ? (appContext.state.wbListTab === 'global' ? 'global' : 'run') : 'global';
-  const books = appContext.state.worldbooks || [];
+  const books = availableBooks();
 
   const tabsHtml = inGame
     ? '<div class="wb-tabs" role="tablist">' +
@@ -781,11 +814,16 @@ function renderBookListPage() {
     const isCustom = isRunTab && !isGlobalOnly && !!(appContext.state.worldbookOverrides && typeof appContext.state.worldbookOverrides[b.id] === 'boolean');
     const toggleAct = (isRunTab && !isGlobalOnly) ? 'wb-toggle-run' : 'wb-toggle';
     const switchHtml = '<button type="button" class="switch ' + (isOn ? 'on' : '') + '" data-act="' + toggleAct + '" data-id="' + appContext.esc(b.id) + '"></button>';
+    const scopes = appContext.normalizeWorldbookScopes(b.scopes, appContext.getDefaultWorldbookScopes(b.id));
+    const scopeTagsHtml = (scopes.indexOf('story') >= 0 ? '<span class="wb-mode-tag is-story">主線</span>' : '') +
+      (scopes.indexOf('chat') >= 0 ? '<span class="wb-mode-tag is-chat">聊天</span>' : '') +
+      (scopes.length === 0 ? '<span class="wb-mode-tag is-none">未指定模式</span>' : '');
     return '<div class="wb-item ' + (isOn ? '' : 'off') + '" data-act="wb-open" data-id="' + appContext.esc(b.id) + '">' +
       '<div class="wb-main">' +
         '<div class="wb-title">' +
           '<span>' + appContext.esc(b.title || '未命名世界書') + '</span>' +
           '<span class="count">' + (b.entries ? b.entries.length : 0) + ' 條目</span>' +
+          scopeTagsHtml +
           (isGlobalOnly ? '<span class="wb-global-tag">全域固定</span>' : '') +
           (isCustom ? '<span class="wb-custom-tag">本局已自訂</span>' : '') +
         '</div>' +
@@ -852,7 +890,7 @@ function autoCountOfBook(book) {
 }
 
 function isWorldbookDefaultOnForRun(book) {
-  if (!book) return false;
+  if (!window.MaydayMemberProfile.isBookAvailable(book)) return false;
   const protagIds = Array.isArray(appContext.state.activeProtagonistIds) ? appContext.state.activeProtagonistIds : [];
   if (book.requireProtag && protagIds.indexOf(book.requireProtag) < 0) return false;
   if (book.requireScript) {
@@ -862,7 +900,7 @@ function isWorldbookDefaultOnForRun(book) {
 }
 
 function isWorldbookEnabledForRun(book) {
-  if (!book) return false;
+  if (!window.MaydayMemberProfile.isBookAvailable(book)) return false;
   if (book.globalOnly) return isWorldbookDefaultOnForRun(book);
   if (appContext.state.worldbookOverrides && typeof appContext.state.worldbookOverrides[book.id] === 'boolean') {
     return appContext.state.worldbookOverrides[book.id];
@@ -875,6 +913,8 @@ function collectAutoEntries() {
   (appContext.state.worldbooks || []).forEach(function (b) {
     if (!b || !isWorldbookEnabledForRun(b) || !Array.isArray(b.entries)) return;
     autoEntriesOfBook(b).forEach(function (e) {
+      if (typeof appContext.getEffectiveEntryScopes === 'function' &&
+        appContext.getEffectiveEntryScopes(e, b).indexOf('story') < 0) return;
       list.push({
         id: e.id,
         title: e.title || e.id,
@@ -942,6 +982,9 @@ function renderBookPage() {
   const book = currentBook();
   if (!book) { appContext.state.wbPage = 1; return renderBookListPage(); }
   const bi = appContext.state.worldbooks.indexOf(book);
+  const bookScopes = appContext.normalizeWorldbookScopes(book.scopes, appContext.getDefaultWorldbookScopes(book.id));
+  const bookHasStory = bookScopes.indexOf('story') >= 0;
+  const bookHasChat = bookScopes.indexOf('chat') >= 0;
   return '<div class="page-head">' +
       appContext.backButton('世界書列表', 'wb-back') +
       appContext.renderBookletTitle(appContext.esc(book.title || '未命名世界書'), 'Lorebook', false) +
@@ -964,7 +1007,13 @@ function renderBookPage() {
     '</div>' +
 
     '<div class="card" style="gap:8px">' +
-      '<div class="row between"><span class="label">使用範圍</span></div>' +
+      '<div class="row between"><span class="label">套用模式（可複選）</span></div>' +
+      '<div class="wb-seg">' +
+        '<button type="button" class="wb-pill ' + (bookHasStory ? 'on' : '') + '" data-act="wb-scope-toggle" data-id="' + appContext.esc(book.id) + '" data-val="story" aria-pressed="' + (bookHasStory ? 'true' : 'false') + '"><span>主線</span></button>' +
+        '<button type="button" class="wb-pill ' + (bookHasChat ? 'on' : '') + '" data-act="wb-scope-toggle" data-id="' + appContext.esc(book.id) + '" data-val="chat" aria-pressed="' + (bookHasChat ? 'true' : 'false') + '"><span>聊天</span></button>' +
+      '</div>' +
+      '<div class="hint">預設套用到這本書的所有條目；進入單一條目後可再單獨覆寫。</div>' +
+      '<div class="row between" style="padding-top:8px;border-top:1px solid rgba(var(--border-rgb),.75)"><span class="label">主線劇本範圍</span></div>' +
       '<select class="select" data-bind="worldbooks.' + bi + '.requireScript">' +
         '<option value=""' + (!book.requireScript ? ' selected' : '') + '>所有劇本</option>' +
         appContext.state.scripts.map(function (sc) {
@@ -991,18 +1040,28 @@ function renderBookPage() {
     '</div>' +
     (book.entries.length === 0
       ? '<div class="empty">這本世界書目前沒有條目，點擊右上角「新增條目」開始建立。</div>'
-      : '<div class="stack">' + book.entries.map((en) =>
-          '<div class="entry-item ' + (en.enabled ? '' : 'off') + '" data-act="entry-open" data-id="' + appContext.esc(en.id) + '">' +
+      : '<div class="stack">' + book.entries.map((en) => {
+          const hasOverride = Array.isArray(en.scopes);
+          const ovScopes = hasOverride ? appContext.normalizeWorldbookScopes(en.scopes, []) : null;
+          const ovLabel = !hasOverride ? '' : (
+            ovScopes.length === 2 ? '覆寫：主線＋聊天' :
+            ovScopes[0] === 'story' ? '覆寫：僅主線' :
+            ovScopes[0] === 'chat' ? '覆寫：僅聊天' : '覆寫：未套用'
+          );
+          return '<div class="entry-item ' + (en.enabled ? '' : 'off') + '" data-act="entry-open" data-id="' + appContext.esc(en.id) + '">' +
             '<span class="strategy-tag ' + (en.strategy === 'constant' ? 'constant' : 'keyword') + '">' + (en.strategy === 'constant' ? '常駐' : (en.strategy === 'auto' ? '開場判定' : '關鍵字')) + '</span>' +
             '<div class="entry-main">' +
-              '<div class="entry-title">' + appContext.esc(en.title || '未命名條目') + '</div>' +
+              '<div class="entry-title">' +
+                '<span>' + appContext.esc(en.title || '未命名條目') + '</span>' +
+                (ovLabel ? ' <span class="wb-mode-tag is-override">' + ovLabel + '</span>' : '') +
+              '</div>' +
               '<div class="entry-desc">' + appContext.esc(en.description || en.content || '尚無說明與內容') + '</div>' +
             '</div>' +
             '<div class="row" style="gap:7px">' +
               '<button class="switch ' + (en.enabled ? 'on' : '') + '" data-act="entry-toggle" data-id="' + appContext.esc(en.id) + '"></button>' +
             '</div>' +
-          '</div>'
-        ).join('') + '</div>');
+          '</div>';
+        }).join('') + '</div>');
 }
 
 function keywordSummary(entry, kind) {
@@ -1068,6 +1127,10 @@ function renderEntryPage() {
   const bi = appContext.state.worldbooks.indexOf(book);
   const ei = book.entries.indexOf(entry);
   const base = 'worldbooks.' + bi + '.entries.' + ei;
+  const entryIsOverride = Array.isArray(entry.scopes);
+  const effScopes = appContext.getEffectiveEntryScopes(entry, book);
+  const entryHasStory = effScopes.indexOf('story') >= 0;
+  const entryHasChat = effScopes.indexOf('chat') >= 0;
   const posList = [
     { id: 'system_top', label: '系統提示詞最前面' },
     { id: 'before_char', label: '人物設定之前' },
@@ -1085,6 +1148,22 @@ function renderEntryPage() {
       '<div class="row between"><span class="label">啟用此條目</span><button class="switch ' + (entry.enabled ? 'on' : '') + '" data-act="entry-toggle" data-id="' + appContext.esc(entry.id) + '"></button></div>' +
       '<div class="field"><label class="label">條目標題</label><input class="input" data-bind="' + base + '.title" value="' + appContext.esc(entry.title) + '"></div>' +
       '<div class="field"><label class="label">簡短摘要</label><textarea class="textarea auto-grow compact-auto" rows="1" data-bind="' + base + '.description">' + appContext.esc(entry.description) + '</textarea></div>' +
+    '</div>' +
+
+    '<div class="card">' +
+      '<div class="row between">' +
+        '<span class="label">套用模式（可複選）</span>' +
+        (entryIsOverride
+          ? '<button type="button" class="mini-btn" data-act="entry-scope-reset">跟隨世界書</button>'
+          : '<span class="tiny muted">跟隨世界書</span>') +
+      '</div>' +
+      '<div class="wb-seg">' +
+        '<button type="button" class="wb-pill ' + (entryHasStory ? 'on' : '') + '" data-act="entry-scope-toggle" data-val="story" aria-pressed="' + (entryHasStory ? 'true' : 'false') + '"><span>主線</span></button>' +
+        '<button type="button" class="wb-pill ' + (entryHasChat ? 'on' : '') + '" data-act="entry-scope-toggle" data-val="chat" aria-pressed="' + (entryHasChat ? 'true' : 'false') + '"><span>聊天</span></button>' +
+      '</div>' +
+      '<div class="hint">' + (entryIsOverride
+        ? '已單獨覆寫這則條目的套用模式，不受外層世界書設定影響。'
+        : '目前跟隨這本世界書的設定；點上方按鈕即可只覆寫這則條目。') + '</div>' +
     '</div>' +
 
     '<div class="card">' +
@@ -1203,6 +1282,18 @@ function handleAction(act, el, e, d) {
       appContext.applyTheme();
       appContext.saveSoon();
       appContext.render();
+      break;
+
+    case 'toggle-bg-helper':
+      appContext.state.bgHelperEnabled = !appContext.state.bgHelperEnabled;
+      if (!appContext.state.bgHelperEnabled && appContext.clearPendingBgJob) {
+        appContext.clearPendingBgJob();
+      }
+      appContext.saveSoon();
+      appContext.render();
+      appContext.showToast(appContext.state.bgHelperEnabled
+        ? '已開啟背景生成'
+        : '已關閉背景生成');
       break;
 
     case 'toggle-display-language': {
@@ -1436,6 +1527,7 @@ function handleAction(act, el, e, d) {
         description: '',
         enabled: scope === 'global',
         globalOnly: isGlobalOnly,
+        scopes: ['story'],
         entries: []
       };
       appContext.state.worldbooks.push(b);
@@ -1571,6 +1663,19 @@ function handleAction(act, el, e, d) {
       break;
     }
 
+    case 'wb-scope-toggle': {
+      const b = appContext.state.worldbooks.find((x) => x.id === d.id) || currentBook();
+      if (!b || (d.val !== 'story' && d.val !== 'chat')) break;
+      const cur = appContext.normalizeWorldbookScopes(b.scopes, appContext.getDefaultWorldbookScopes(b.id));
+      const idx = cur.indexOf(d.val);
+      if (idx >= 0) cur.splice(idx, 1);
+      else cur.push(d.val);
+      b.scopes = appContext.normalizeWorldbookScopes(cur, []);
+      appContext.saveSoon();
+      appContext.render();
+      break;
+    }
+
     case 'wb-toggle-run': {
       if (e) e.stopPropagation();
       const b = appContext.state.worldbooks.find((x) => x.id === d.id);
@@ -1602,12 +1707,12 @@ function handleAction(act, el, e, d) {
     }
 
     case 'wb-delete': {
-      if (appContext.state.worldbooks.length <= 1) return;
+      if (availableBooks().length <= 1) return;
       appContext.state.worldbooks = appContext.state.worldbooks.filter((x) => x.id !== d.id);
       if (appContext.state.worldbookOverrides && typeof appContext.state.worldbookOverrides === 'object') {
         delete appContext.state.worldbookOverrides[d.id];
       }
-      appContext.state.activeWbId = appContext.state.worldbooks[0] ? appContext.state.worldbooks[0].id : '';
+      appContext.state.activeWbId = availableBooks()[0]?.id || '';
       appContext.state.wbPage = 1;
       appContext.saveSoon();
       appContext.render();
@@ -1736,6 +1841,29 @@ function handleAction(act, el, e, d) {
         appContext.saveSoon();
         appContext.render();
       }
+      break;
+    }
+
+    case 'entry-scope-toggle': {
+      const b = currentBook();
+      const en = currentEntry();
+      if (!b || !en || (d.val !== 'story' && d.val !== 'chat')) break;
+      const cur = appContext.getEffectiveEntryScopes(en, b);
+      const idx = cur.indexOf(d.val);
+      if (idx >= 0) cur.splice(idx, 1);
+      else cur.push(d.val);
+      en.scopes = appContext.normalizeWorldbookScopes(cur, []);
+      appContext.saveSoon();
+      appContext.render();
+      break;
+    }
+
+    case 'entry-scope-reset': {
+      const en = currentEntry();
+      if (!en) break;
+      delete en.scopes;
+      appContext.saveSoon();
+      appContext.render();
       break;
     }
 

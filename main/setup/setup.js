@@ -1027,7 +1027,7 @@ function getAdaptCandidateWorldbooks(script, protagIds) {
   const scId = script && script.id ? script.id : appContext.state.activeScriptId;
   const pIds = Array.isArray(protagIds) ? protagIds : (appContext.state.activeProtagonistIds || []);
   return (appContext.state.worldbooks || []).filter(function (b) {
-    if (!b || !Array.isArray(b.entries)) return false;
+    if (!window.MaydayMemberProfile.isBookAvailable(b) || !Array.isArray(b.entries)) return false;
     if (b.globalOnly) return false;
     return true;
   }).map(function (b) {

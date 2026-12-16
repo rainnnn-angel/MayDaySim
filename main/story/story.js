@@ -2068,6 +2068,159 @@ function applyParsedNewNpcs(script, newNpcs) {
   return addedNames;
 }
 
+function applyGeneratedTurnResult(result, opts) {
+  const parsed = appContext.parseAIResponse(result.content);
+  if (!parsed.blocks || !parsed.blocks.length) {
+    throw new Error('模型沒有回傳可用正文，請重試');
+  }
+
+  if (parsed.meta.time) appContext.state.meta.time = parsed.meta.time;
+  if (parsed.meta.location) appContext.state.meta.location = parsed.meta.location;
+
+  if (parsed.nowUpdates && Object.keys(parsed.nowUpdates).length) {
+    if (!appContext.state.nowValues) appContext.state.nowValues = {};
+    Object.keys(parsed.nowUpdates).forEach(function (k) {
+      appContext.state.nowValues[k] = parsed.nowUpdates[k];
+    });
+  }
+
+  if (parsed.charNowUpdates && Object.keys(parsed.charNowUpdates).length) {
+    if (!appContext.state.charNow) appContext.state.charNow = {};
+    Object.keys(parsed.charNowUpdates).forEach(function (cid) {
+      if (!appContext.state.charNow[cid]) appContext.state.charNow[cid] = {};
+      Object.assign(appContext.state.charNow[cid], parsed.charNowUpdates[cid]);
+    });
+  }
+  const addedNpcNames = applyParsedNewNpcs(appContext.getActiveScriptObj(), parsed.newNpcs);
+
+  // 模型沒回 <choices> 時就清空，不沿用上一回的舊選項
+  appContext.state.choices = Array.isArray(parsed.choices) ? parsed.choices : [];
+  appContext.state.selectedChoiceKeys = [];
+  appContext.state.choicesExpanded = false;
+  appContext.state.choicesAutoSuppressed = false;
+
+  appContext.state.turns.push(buildTurnRecord({
+    parsed: parsed,
+    result: result,
+    round: appContext.state.turns.length ? appContext.currentRound() + 1 : 1,
+    playerChoice: opts.playerChoice || null,
+    aiNotes: opts.aiNotes || [],
+    beforeSnap: opts.beforeSnap || null,
+    availableChoices: opts.availableChoices || []
+  }));
+  appContext.gameVisibleCount += 1;
+  appContext.activeRunSaveOverride = null;
+  appContext.upsertAutoSave();
+  appContext.saveSoon();
+  if (appContext.state.storySummary && appContext.currentRound() >= (appContext.state.storySummary.nextAutoRound || 21) && !appContext.state.isSummarizing) {
+    runStorySummary(true);
+  }
+  return { parsed: parsed, addedNpcNames: addedNpcNames };
+}
+
+function applyCompletedBgTurn(job, result) {
+  try {
+    const applied = applyGeneratedTurnResult(result, {
+      playerChoice: job.playerChoice || null,
+      aiNotes: Array.isArray(job.aiNotes) ? job.aiNotes : [],
+      beforeSnap: job.beforeSnap || null,
+      availableChoices: Array.isArray(job.availableChoices) ? job.availableChoices : []
+    });
+    if (appContext.state.view === 'game') {
+      appContext.render();
+      scrollGameToTurnStart(appContext.state.turns.length - 1);
+      if (applied.addedNpcNames.length) {
+        setTimeout(function () {
+          appContext.showToast('新角色已加入「其他角色」：' + applied.addedNpcNames.join('、'));
+        }, 300);
+      }
+    } else {
+      appContext.state.unreadTurnRound = appContext.currentRound();
+      appContext.syncTurnReadyIndicator();
+    }
+    return true;
+  } catch (err) {
+    appContext.showToast('領回背景回合失敗：' + ((err && err.message) || err));
+    return false;
+  }
+}
+
+async function attachRunningBgTurn(job) {
+  if (appContext.state.isGenerating) return false;
+  const genCtrl = (typeof AbortController === 'function') ? new AbortController() : null;
+  appContext.activeGenAbort = genCtrl;
+  appContext.lastGenAborted = false;
+  appContext.state.isGenerating = true;
+  appContext.state.unreadTurnRound = 0;
+  appContext.state.choicesExpanded = false;
+  appContext.state.choicesAutoSuppressed = false;
+  streamUserScrolled = false;
+  streamAutoScrollTop = null;
+  appContext.acquireScreenWakeLock();
+  appContext.startStreamPreview();
+  pendingPlayerChoice = job.playerChoice || null;
+  if (appContext.state.view === 'game') {
+    appContext.render();
+    scrollGameToGenerating();
+  }
+
+  let generatedTurn = false;
+  try {
+    const result = await appContext.streamBgJob({
+      helperUrl: job.helperUrl,
+      jobId: job.jobId,
+      token: job.token,
+      onDelta: appContext.onStreamDelta,
+      signal: genCtrl ? genCtrl.signal : null
+    });
+    const applied = applyGeneratedTurnResult(result, {
+      playerChoice: job.playerChoice || null,
+      aiNotes: Array.isArray(job.aiNotes) ? job.aiNotes : [],
+      beforeSnap: job.beforeSnap || null,
+      availableChoices: Array.isArray(job.availableChoices) ? job.availableChoices : []
+    });
+    if (appContext.state.view !== 'game') {
+      appContext.state.unreadTurnRound = appContext.currentRound();
+      appContext.showToast('第 ' + appContext.state.unreadTurnRound + ' 回已生成完成，可以回到主線閱讀');
+    } else if (applied.addedNpcNames.length) {
+      setTimeout(function () {
+        appContext.showToast('新角色已加入「其他角色」：' + applied.addedNpcNames.join('、'));
+      }, 300);
+    }
+    generatedTurn = true;
+    return true;
+  } catch (err) {
+    if (err && err.aborted) {
+      appContext.lastGenAborted = true;
+      appContext.showToast('已取消生成');
+    } else if (err && err.bgDetached) {
+      appContext.showToast('已切到背景繼續生成，回來後會自動領回這回合');
+    } else {
+      appContext.showToast('背景生成失敗：' + ((err && err.message) || err));
+    }
+    return false;
+  } finally {
+    const streamedLive = !!appContext.streamHadNarrative;
+    const userScrolledAway = checkStreamUserScrolled(getGameScroller());
+    pendingPlayerChoice = null;
+    streamAutoScrollTop = null;
+    appContext.stopStreamPreviewTimers();
+    if (appContext.activeGenAbort === genCtrl) appContext.activeGenAbort = null;
+    appContext.state.isGenerating = false;
+    appContext.releaseScreenWakeLock();
+    if (appContext.state.view === 'game') {
+      appContext.render();
+      if (generatedTurn) {
+        if (!streamedLive || !userScrolledAway) scrollGameToTurnStart(appContext.state.turns.length - 1);
+      } else {
+        scrollGameToBottom();
+      }
+    } else {
+      appContext.syncTurnReadyIndicator();
+    }
+  }
+}
+
 async function sendPlayerAction(tag, text, turnAiNotes) {
   if (appContext.state.isGenerating) return false;
   const cleanText = String(text || '').trim();
@@ -2109,58 +2262,39 @@ async function sendPlayerAction(tag, text, turnAiNotes) {
   let generatedTurn = false;
   try {
     const requestMessages = appContext.buildMessages(cleanText, aiNoteEntries);
-    const request = appContext.callLLM(requestMessages, function () {
+    const onDispatched = function () {
       // API 請求真的送出後才消耗「僅限下一輪」的指示；每輪持續的保留。
       if (!hasTurnAiNotes) consumeAiNoteOnceEntries(aiNoteEntries);
-    }, appContext.onStreamDelta, null, genCtrl ? genCtrl.signal : null);
+    };
+    const expectedRound = appContext.state.turns.length ? appContext.currentRound() + 1 : 1;
+    const request = appContext.isBgHelperReady()
+      ? appContext.startAndStreamBgTurn({
+          messages: requestMessages,
+          onDispatched: onDispatched,
+          onDelta: appContext.onStreamDelta,
+          profile: null,
+          signal: genCtrl ? genCtrl.signal : null,
+          meta: {
+            kind: 'turn',
+            scriptId: appContext.state.activeScriptId || '',
+            expectedRound: expectedRound,
+            playerChoice: playerChoice,
+            aiNotes: aiNoteEntries.map((entry) => entry.text),
+            beforeSnap: beforeSnap,
+            availableChoices: availableChoices
+          }
+        })
+      : appContext.callLLM(requestMessages, onDispatched, appContext.onStreamDelta, null, genCtrl ? genCtrl.signal : null);
 
     const result = await request;
-    const parsed = appContext.parseAIResponse(result.content);
-    if (!parsed.blocks || !parsed.blocks.length) {
-      throw new Error('模型沒有回傳可用正文，請重試');
-    }
-
-    if (parsed.meta.time) appContext.state.meta.time = parsed.meta.time;
-    if (parsed.meta.location) appContext.state.meta.location = parsed.meta.location;
-
-    if (parsed.nowUpdates && Object.keys(parsed.nowUpdates).length) {
-      if (!appContext.state.nowValues) appContext.state.nowValues = {};
-      Object.keys(parsed.nowUpdates).forEach(function (k) {
-        appContext.state.nowValues[k] = parsed.nowUpdates[k];
-      });
-    }
-
-    if (parsed.charNowUpdates && Object.keys(parsed.charNowUpdates).length) {
-      if (!appContext.state.charNow) appContext.state.charNow = {};
-      Object.keys(parsed.charNowUpdates).forEach(function (cid) {
-        if (!appContext.state.charNow[cid]) appContext.state.charNow[cid] = {};
-        Object.assign(appContext.state.charNow[cid], parsed.charNowUpdates[cid]);
-      });
-    }
-    const addedNpcNames = applyParsedNewNpcs(appContext.getActiveScriptObj(), parsed.newNpcs);
-
-    // 模型沒回 <choices> 時就清空，不沿用上一回的舊選項
-    appContext.state.choices = Array.isArray(parsed.choices) ? parsed.choices : [];
-    appContext.state.selectedChoiceKeys = [];
-    appContext.state.choicesExpanded = false;
-    appContext.state.choicesAutoSuppressed = false;
-
-    appContext.state.turns.push(buildTurnRecord({
-      parsed: parsed,
-      result: result,
-      round: appContext.state.turns.length ? appContext.currentRound() + 1 : 1,
+    const applied = applyGeneratedTurnResult(result, {
       playerChoice: playerChoice,
       aiNotes: aiNoteEntries.map((entry) => entry.text),
       beforeSnap: beforeSnap,
       availableChoices: availableChoices
-    }));
-    appContext.gameVisibleCount += 1;
-    appContext.activeRunSaveOverride = null;
-    appContext.upsertAutoSave();
-    appContext.saveSoon();
-    if (appContext.state.storySummary && appContext.currentRound() >= (appContext.state.storySummary.nextAutoRound || 21) && !appContext.state.isSummarizing) {
-      runStorySummary(true);
-    }
+    });
+    const parsed = applied.parsed;
+    const addedNpcNames = applied.addedNpcNames;
     if (appContext.state.view !== 'game') {
       appContext.state.unreadTurnRound = appContext.currentRound();
       appContext.showToast('第 ' + appContext.state.unreadTurnRound + ' 回已生成完成，可以回到主線閱讀');
@@ -2183,6 +2317,8 @@ async function sendPlayerAction(tag, text, turnAiNotes) {
     if (err && err.aborted) {
       appContext.lastGenAborted = true;
       appContext.showToast('已取消生成');
+    } else if (err && err.bgDetached) {
+      appContext.showToast('已切到背景繼續生成，回來後會自動領回這回合');
     } else {
       appContext.showToast('生成失敗：' + (err.message || err));
     }
@@ -2898,7 +3034,9 @@ function handleAction(act, d) {
 
 return {
   addAiNoteEntry,
+  applyCompletedBgTurn,
   applyParsedNewNpcs,
+  attachRunningBgTurn,
   buildTurnRecord,
   cancelAiNoteEdit,
   getGameScroller,

@@ -1,11 +1,11 @@
 /* 共用樣式入口。載入順序影響哪些規則優先，請沿用此順序。 */
 @import url("base.css");
-@import url("pages/story.css");
-@import url("pages/home.css");
-@import url("pages/setup.css");
-@import url("pages/script-editor.css");
-@import url("pages/settings.css");
-@import url("pages/sidebar.css");
+@import url("../main/story/story.css");
+@import url("../main/home/home.css");
+@import url("../main/setup/setup.css");
+@import url("../main/script-editor/script-editor.css");
+@import url("../main/settings/settings.css");
+@import url("../main/sidebar/sidebar.css");
 
 /* ---------- Modals (Search & Save Reminder) ---------- */
 .modal-backdrop {
