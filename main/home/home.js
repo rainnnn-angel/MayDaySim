@@ -50,6 +50,65 @@ function initAutumnHome() {
   };
 }
 
+function renderAutumnPrimaryCta(hasActive, isTurnReady, isChatMode) {
+  if (isChatMode) {
+    return '<button class="btn-action btn-continue" type="button" data-act="view-chat">' +
+      '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.5" width="15" height="11" rx="1.2" /><path d="M3.2 5.4 10 10.7l6.8-5.3" /></svg>' +
+      '<span>進入聊天室</span>' +
+    '</button>';
+  }
+  if (hasActive) {
+    return '<button class="btn-action btn-continue' + (isTurnReady ? ' is-turn-ready' : '') + '" type="button" data-act="view-game">' +
+      '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><polygon points="5.5,3.5 16.5,10 5.5,16.5" /></svg>' +
+      '<span>繼續主線</span>' +
+    '</button>';
+  }
+  return '<button class="btn-action btn-continue" type="button" data-act="view-scripts">' +
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/></svg>' +
+    '<span>選擇劇本</span>' +
+  '</button>';
+}
+
+function buildAutumnChatPresenceHtml() {
+  if (typeof window.maydayChatPreview !== 'function') {
+    return '<div class="memo-chat-fallback">暫時無法顯示成員，仍可進入聊天室</div>';
+  }
+  try {
+    const { time, members } = window.maydayChatPreview();
+    const pad = n => String(n).padStart(2, '0');
+    const stamp = time.month + ' 月 ' + time.day + ' 日 · 台北 ' + pad(time.hours) + ':' + pad(time.minutes);
+    const signature = JSON.stringify([stamp, members.map(({ id, name, avatar }) => [id, name, avatar])]);
+    const membersHtml = members.map(function (m) {
+      return '<button class="memo-chat-member" type="button" data-act="view-chat" data-id="' + appContext.esc(m.id) + '" aria-label="私訊' + appContext.esc(m.name) + '">' +
+        '<span class="memo-chat-avatar-wrap"><img class="memo-chat-avatar" src="' + appContext.esc(m.avatar) + '" alt="" /></span>' +
+        '<strong class="memo-chat-name">' + appContext.esc(m.name) + '</strong>' +
+      '</button>';
+    }).join('');
+    return {
+      signature,
+      html:
+        '<div class="memo-chat-stamp"><span class="memo-chat-dot" aria-hidden="true"></span><span>' + appContext.esc(stamp) + '</span></div>' +
+        '<div class="memo-chat-members">' + membersHtml + '</div>' +
+        '<div class="memo-chat-note">今天的小事，想先說給誰聽？</div>' +
+        '<div class="memo-chat-hint">點選頭像即可私訊</div>'
+    };
+  } catch (error) {
+    console.warn('無法讀取成員近況', error);
+    return {
+      signature: '',
+      html: '<div class="memo-chat-fallback">暫時無法顯示成員，仍可進入聊天室</div>'
+    };
+  }
+}
+
+function renderAutumnPaperTab(mode, label, isActive) {
+  const src = mode === 'story' ? 'assets/bg/home/tab-story.webp' : 'assets/bg/home/tab-chat.webp';
+  return '<button class="memo-tab memo-tab--' + mode + '" type="button" data-act="home-mode" data-mode="' + mode + '" data-toggle="1" aria-pressed="' + String(isActive) + '">' +
+    '<img class="memo-tab-img" src="' + src + '" alt="" />' +
+    '<span class="memo-tab-label">' + appContext.esc(label) + '</span>' +
+  '</button>';
+}
+
 function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
   const isTurnReady = !!appContext.state.unreadTurnRound;
   const apiHintHtml = apiReady
@@ -70,7 +129,6 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
   }
 
   let memoInnerHtml = '';
-  let navPrimaryHtml = '';
   let navRestartHtml = '';
 
   if (hasActive) {
@@ -124,44 +182,31 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
         timeHtml +
       '</div>';
 
-    navPrimaryHtml =
-      '<button class="btn-action btn-continue' + (isTurnReady ? ' is-turn-ready' : '') + '" type="button" data-act="view-game">' +
-        '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><polygon points="5.5,3.5 16.5,10 5.5,16.5" /></svg>' +
-        '<span>繼續主線</span>' +
-        (isTurnReady ? '<span class="save-ready-tag">新回合</span>' : '') +
-      '</button>';
     navRestartHtml = renderMemoryNav(
       'restart',
       'init-start',
       '重新開局',
       'Restart',
-      ' data-script-id="' + appContext.esc(activeScript.id) + '"',
+      ' data-script-id="' + appContext.esc(activeScript.id) + '"' + (showChat ? ' style="display:none"' : ''),
       '',
       ''
     );
   } else {
-    const titleParts = (appContext.state.simulatorTitle || '五月天｜戀愛模擬器').split('｜');
-    const titleName = titleParts[0] || '五月天';
-    const titleSub = titleParts.slice(1).join('｜') || '戀愛模擬器';
-
     memoInnerHtml =
-      '<div class="memo-status">故事尚未開始</div>' +
-      '<h1 class="memo-title">' +
-        '<span>' + appContext.esc(titleName) + '</span>' +
-        '<span class="memo-title-sep" aria-hidden="true"' + (titleSub ? '' : ' hidden') + '></span>' +
-        (titleSub ? '<span>' + appContext.esc(titleSub) + '</span>' : '') +
-      '</h1>' +
+      '<div class="memo-status memo-status--note">寫給你的備忘</div>' +
       '<div class="memo-details memo-details--empty">' +
         '<div class="memo-line memo-line--empty">燈海熄滅之後，</div>' +
         '<div class="memo-line memo-line--empty">屬於你們的夜晚才剛開始。</div>' +
+        '<div class="memo-line memo-line--sign">—— 第一頁，留給你</div>' +
       '</div>';
-
-    navPrimaryHtml =
-      '<button class="btn-action btn-continue" type="button" data-act="view-scripts">' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/></svg>' +
-        '<span>選擇劇本</span>' +
-      '</button>';
   }
+
+  const navPrimaryHtml = renderAutumnPrimaryCta(hasActive, isTurnReady, showChat);
+  const chatPreview = buildAutumnChatPresenceHtml();
+  const chatPresenceHtml = typeof chatPreview === 'string' ? chatPreview : chatPreview.html;
+  const chatSignatureAttr = (typeof chatPreview === 'object' && chatPreview.signature)
+    ? ' data-status="' + appContext.esc(chatPreview.signature) + '"'
+    : '';
 
   const homeLyric = appContext.pickRandomLyric() || '然後呢，一起走吧';
   const footerHtml =
@@ -174,6 +219,7 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
     '</footer>';
 
   const shellClasses = 'autumn-home-shell' +
+    (hasActive ? '' : ' is-empty-home') +
     (autumnFontsReady ? '' : ' fonts-pending') +
     (autumnFontsLocal ? ' fonts-local' : '');
 
@@ -246,19 +292,31 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
       '<header id="layer-header">' +
         '<div class="header-right">' +
           '<div class="brand-title">MAYDAY SIMULATOR</div>' +
-          '<div class="brand-version">' + appContext.esc(appContext.APP_VERSION) + '</div>' +
+          '<div class="brand-version" data-act="tap-version">' + appContext.esc(appContext.APP_VERSION) + '</div>' +
         '</div>' +
       '</header>' +
-      '<section id="layer-memo" class="' + (hasActive ? '' : 'is-empty-state') + '" aria-label="' + (hasActive ? '目前存檔資訊' : '故事尚未開始') + '">' +
-        '<div class="memo-sheet">' +
-          '<img class="memo-paper-img" src="assets/bg/home/memo-paper.png" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=\'assets/bg/home/memo-paper.PNG\';}else{this.onerror=null;}" alt="" />' +
-          '<div class="memo-content">' + memoInnerHtml + '</div>' +
+      '<section id="layer-memo" class="' + (hasActive ? '' : 'is-empty-state') + (showChat ? ' is-chat' : '') + '" aria-label="主線與聊天室便條紙">' +
+        '<div class="memo-stack">' +
+          '<div class="memo-sheet memo-sheet--story ' + (showChat ? 'is-back' : 'is-front') + '">' +
+            renderAutumnPaperTab('story', '主線', !showChat) +
+            '<img class="memo-paper-img" src="assets/bg/home/memo1.PNG" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=\'assets/bg/home/memo1.png\';}else{this.onerror=null;}" alt="" />' +
+            '<button class="memo-sheet-hit" type="button" data-act="home-mode" data-mode="story" aria-label="切換至主線紙張" tabindex="-1"></button>' +
+            '<div class="memo-content memo-content--story">' + memoInnerHtml + '</div>' +
+          '</div>' +
+          '<div class="memo-sheet memo-sheet--chat ' + (showChat ? 'is-front' : 'is-back') + '">' +
+            renderAutumnPaperTab('chat', '聊天室', showChat) +
+            '<img class="memo-paper-img" src="assets/bg/home/memo2.PNG" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=\'assets/bg/home/memo2.png\';}else{this.onerror=null;}" alt="" />' +
+            '<button class="memo-sheet-hit" type="button" data-act="home-mode" data-mode="chat" aria-label="切換至聊天室紙張" tabindex="-1"></button>' +
+            '<div class="memo-content memo-content--chat">' +
+              '<div class="memo-chat-presence"' + chatSignatureAttr + '>' + chatPresenceHtml + '</div>' +
+            '</div>' +
+          '</div>' +
         '</div>' +
       '</section>' +
       '<nav id="layer-menu" aria-label="主選單">' +
         renderMemoryNav('script', 'view-scripts', '劇本', 'Script', '', '', '') +
         renderMemoryNav('character', 'view-characters', '角色', 'Character', '', '', '') +
-        renderMemoryNav('settings', 'view-settings', '設定中心', 'Settings', '', '', '') +
+        renderMemoryNav('settings', 'view-settings', '設定', 'Settings', '', '', '') +
         navRestartHtml +
         navPrimaryHtml +
       '</nav>' +
@@ -273,6 +331,97 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
    ============================================================ */
 
 let homeIntroPlayed = false;
+const modeKey = 'mayday_sim_home_mode_v1';
+let showChat = false;
+try { showChat = localStorage.getItem(modeKey) === 'chat'; } catch {}
+
+function homeModes() {
+  const book =
+    '<g class="hm-book">' +
+      '<path class="hm-book-left" d="M36 12Q26 5 13 8Q11 8.5 11 11V35Q11 37 13 36.5Q26 34 36 41"/>' +
+      '<g class="hm-book-right">' +
+        '<path d="M36 12Q46 5 59 8Q61 8.5 61 11V35Q61 37 59 36.5Q46 34 36 41"/>' +
+        '<path class="hm-bookmark" d="M47 7.5V22L51 19L55 22V7.5"/>' +
+      '</g>' +
+      '<path class="hm-book-spine" d="M36 12V41"/>' +
+    '</g>' +
+    '<path class="hm-spark hm-spark-1" d="M4 -2.2L4.9 0.1L7.2 1L4.9 1.9L4 4.2L3.1 1.9L0.8 1L3.1 0.1Z" fill="currentColor" stroke="none"/>' +
+    '<path class="hm-spark hm-spark-2" d="M69 -0.3L69.6 1.4L71.3 2L69.6 2.6L69 4.3L68.4 2.6L66.7 2L68.4 1.4Z" fill="currentColor" stroke="none"/>';
+  const frontBubblePath = 'M20 5H39Q49 5 49 15V20Q49 30 39 30H26L15 37L16 29Q10 27 10 20V15Q10 5 20 5Z';
+  const bubbles =
+    '<defs><mask id="hm-chat-mask" maskUnits="userSpaceOnUse" x="-24" y="-24" width="120" height="96">' +
+      '<rect x="-24" y="-24" width="120" height="96" fill="#fff"/>' +
+      '<path class="hm-bubble-front" d="' + frontBubblePath + '" fill="#000" stroke="#000" stroke-width="8.8" stroke-linejoin="round"/>' +
+    '</mask></defs>' +
+    '<g mask="url(#hm-chat-mask)">' +
+      '<path class="hm-bubble-back" d="M38 16H53Q62 16 62 25V29Q62 35 57 37L58 43L49 38H38Q29 38 29 29V25Q29 16 38 16Z"/>' +
+    '</g>' +
+    '<g class="hm-bubble-front">' +
+      '<path d="' + frontBubblePath + '"/>' +
+      '<g class="hm-dots" fill="currentColor" stroke="none">' +
+        '<circle class="hm-dot hm-dot-1" cx="21" cy="17.5" r="1.9"/>' +
+        '<circle class="hm-dot hm-dot-2" cx="29.5" cy="17.5" r="1.9"/>' +
+        '<circle class="hm-dot hm-dot-3" cx="38" cy="17.5" r="1.9"/>' +
+      '</g>' +
+    '</g>' +
+    '<path class="hm-spark hm-spark-1" d="M66 -0.2L66.9 2.1L69.2 3L66.9 3.9L66 6.2L65.1 3.9L62.8 3L65.1 2.1Z" fill="currentColor" stroke="none"/>' +
+    '<path class="hm-spark hm-spark-2" d="M2 31.7L2.6 33.4L4.3 34L2.6 34.6L2 36.3L1.4 34.6L-0.3 34L1.4 33.4Z" fill="currentColor" stroke="none"/>';
+  function mode(id, name, english, art) {
+    return '<button class="home-mode home-mode--'+id+'" data-act="home-mode" data-mode="'+id+'" aria-pressed="'+(showChat === (id === 'chat'))+'">' +
+      '<span class="home-mode-icon" aria-hidden="true">' +
+        '<svg viewBox="0 0 72 48" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+art+'</svg>' +
+      '</span>' +
+      '<span>'+name+'</span><small lang="en">'+english+'</small></button>';
+  }
+  return '<div class="home-modes" role="group" aria-label="遊玩方式">'+
+    mode('story','主綫','STORY',book)+mode('chat','聊天室','MESSAGES',bubbles)+'</div>';
+}
+
+function refreshHomeChat() {
+  if (document.hidden) return;
+  const darkStrip = document.querySelector('.home-panels.is-chat .home-presence');
+  if (darkStrip) {
+    try {
+      const {time, members} = window.maydayChatPreview();
+      const pad = n => String(n).padStart(2,'0');
+      const shared = members.every(m => m.state === 'band' && m.label === members[0].label);
+      const stamp = time.month+' 月 '+time.day+' 日 · 台北 '+pad(time.hours)+':'+pad(time.minutes);
+      const signature = JSON.stringify([stamp, members]);
+      if (darkStrip.dataset.status !== signature) {
+        const focused = darkStrip.contains(document.activeElement) && document.activeElement.dataset.id;
+        darkStrip.innerHTML = '<div class="home-clock"><span class="dot"></span>'+stamp+'</div>' +
+          '<div class="home-members">'+members.map(m =>
+            '<button data-act="view-chat" data-id="'+m.id+'" aria-label="私訊'+appContext.esc(m.name+'，'+m.label)+'">'+
+              '<img class="home-face" src="'+appContext.esc(m.avatar)+'" alt=""><strong>'+appContext.esc(m.name)+'</strong>'+
+              (shared ? '' : '<small>'+appContext.esc(m.label)+'</small>')+'</button>'
+          ).join('')+'</div>'+(shared ? '<div class="home-band">♫　五月天 · '+appContext.esc(members[0].label)+'</div>' : '');
+        darkStrip.dataset.status = signature;
+        if (focused) darkStrip.querySelector('[data-id="'+focused+'"]')?.focus({preventScroll:true});
+      }
+    } catch (error) {
+      console.warn('無法讀取成員近況', error);
+      delete darkStrip.dataset.status;
+      darkStrip.textContent = '暫時無法顯示近況，仍可進入聊天室';
+    }
+  }
+  const autumnStrip = document.querySelector('.autumn-home-shell .memo-chat-presence');
+  if (autumnStrip) {
+    const result = buildAutumnChatPresenceHtml();
+    if (typeof result === 'string') {
+      delete autumnStrip.dataset.status;
+      autumnStrip.innerHTML = result;
+    } else if (!result.signature || autumnStrip.dataset.status !== result.signature) {
+      const focused = autumnStrip.contains(document.activeElement) && document.activeElement.dataset.id;
+      autumnStrip.innerHTML = result.html;
+      if (result.signature) autumnStrip.dataset.status = result.signature;
+      else delete autumnStrip.dataset.status;
+      if (focused) autumnStrip.querySelector('[data-id="'+focused+'"]')?.focus({preventScroll:true});
+    }
+  }
+}
+setInterval(refreshHomeChat, 15000);
+document.addEventListener('visibilitychange', refreshHomeChat);
+window.addEventListener('pageshow', refreshHomeChat);
 
 function renderHomeFeature(action, label, subtitle) {
   return '<button class="home-feature" type="button" data-act="' + appContext.esc(action) + '">' +
@@ -319,8 +468,9 @@ function renderHome() {
       '<span class="home-api-hint-action">前往設定 <span class="home-api-hint-arrow">→</span></span>' +
       '</button>';
 
+ if (showChat) requestAnimationFrame(refreshHomeChat);
  const stageActionHTML = hasActive
-   ? '<section class="session-card">' +
+   ? '<section class="home-story-panel">' +
        '<div class="session-kicker' + (appContext.state.unreadTurnRound ? ' is-turn-ready' : '') + '"><span class="dot"></span><span>' +
          (appContext.state.unreadTurnRound ? '新回合已就緒 · 第 ' + appContext.esc(appContext.currentRound()) + ' 回' : '進行中 · 第 ' + appContext.esc(appContext.currentRound()) + ' 回') +
        '</span></div>' +
@@ -334,15 +484,14 @@ function renderHome() {
        '<div class="session-actions">' +
          '<button class="home-cta' + (appContext.state.unreadTurnRound ? ' is-turn-ready' : '') + '" data-act="view-game">' +
            appContext.icon('book') + '<span>繼續主線</span>' +
-           (appContext.state.unreadTurnRound ? '<span class="turn-ready-badge">新回合</span>' : '') +
          '</button>' +
          '<button class="home-ghost-link" data-act="init-start" data-script-id="' + appContext.esc(activeScript.id) + '">' + appContext.icon('rotate') + '<span>重新開局</span></button>' +
        '</div>' +
      '</section>'
-   : '<div class="home-empty-action">' +
-       '<button class="home-cta" data-act="view-scripts">' + appContext.icon('layers') + '<span>選擇劇本</span></button>' +
-       '<span class="home-empty-note">目前尚未開場</span>' +
-     '</div>';
+   : '<section class="home-story-panel is-new"><div class="home-clock"><span class="dot"></span>尚未開局</div>' +
+       '<div class="session-title">選一個故事，遇見他們</div><div class="session-meta">從劇本開始，設定你的角色與故事背景。</div>' +
+       '<div class="session-actions"><button class="home-cta" data-act="view-scripts">' + appContext.icon('layers') + '<span>選擇劇本</span></button></div>' +
+     '</section>';
 
  return '<main class="main home' + (shouldIntro ? ' is-intro' : '') + '" id="main">' +
    '<div class="home-atmos" aria-hidden="true"></div>' +
@@ -351,10 +500,14 @@ function renderHome() {
        '<section class="home-hero">' +
          '<div class="home-emblem">' + appContext.icon('crown') + '</div>' +
          '<div class="home-kicker">AFTER THE ENCORE · MAYDAY</div>' +
-         '<h1 class="home-title">五月天模擬器</h1>' +
+         '<h1 class="home-title">五月紀事</h1>' +
          '<p class="home-quote">「燈海熄滅之後，屬於你們的夜晚才剛開始。」</p>' +
        '</section>' +
-       stageActionHTML +
+       homeModes() +
+       '<div class="session-card home-panels'+(showChat?' is-chat':'')+'">'+stageActionHTML+
+         '<section class="home-chat-panel"><div class="home-presence"></div>'+
+           '<div class="session-actions"><button class="home-cta" data-act="view-chat">進入聊天室 →</button>' +
+           '<span class="session-meta">點選頭像即可私訊</span></div></section></div>' +
         apiHintHTML +
      '</div>' +
 
@@ -369,18 +522,111 @@ function renderHome() {
          '</button>' +
          '<span class="util-sep" aria-hidden="true"></span>' +
          '<button class="util-btn" data-act="view-settings">' +
-           '<span class="util-main">' + appContext.icon('gear') + '<span>設定中心</span></span>' +
+           '<span class="util-main">' + appContext.icon('gear') + '<span>設定</span></span>' +
          '</button>' +
        '</nav>' +
-       '<footer class="home-foot">MAYDAY SIMULATOR · ' + appContext.esc(appContext.APP_VERSION) + '</footer>' +
+       '<footer class="home-foot" data-act="tap-version">MAYDAY SIMULATOR · ' + appContext.esc(appContext.APP_VERSION) + '</footer>' +
      '</div>' +
    '</div>' +
  '</main>';
 }
 
+const DEV_MODE_KEY = 'mayday_sim_dev_mode_v1';
+const DEV_MODE_PASS = 'angelina5525';
+let versionTapCount = 0;
+let versionTapTimer = null;
+
+function isDevModeOn() {
+  try { return localStorage.getItem(DEV_MODE_KEY) === '1'; } catch (e) { return false; }
+}
+
+function openDevModeModal() {
+  const existing = document.getElementById('dev-mode-modal');
+  if (existing) existing.remove();
+  const unlocked = isDevModeOn();
+  const bd = document.createElement('div');
+  bd.id = 'dev-mode-modal';
+  bd.className = 'modal-backdrop';
+  bd.innerHTML =
+    '<div class="modal-box" role="dialog" aria-modal="true" aria-label="開發者模式" style="max-width:360px">' +
+      '<div class="modal-head">' +
+        '<h3>' + (unlocked ? '開發者模式（已開啟）' : '進入開發者模式') + '</h3>' +
+        '<button class="icon-btn" type="button" data-dev-close="1" aria-label="關閉">✕</button>' +
+      '</div>' +
+      '<div class="modal-body">' +
+        (unlocked
+          ? '<p style="margin:0;line-height:1.7">目前為開發者模式，聊天列表會顯示獨立的 <b>Test</b> 測試窗口。要關閉並隱藏嗎？</p>'
+          : '<p style="margin:0 0 10px;line-height:1.6">請輸入開發者密碼以顯示 <b>Test</b> 測試窗口：</p>' +
+            '<input class="input" id="dev-mode-pass-input" type="password" autocomplete="off" placeholder="輸入密碼" />' +
+            '<div id="dev-mode-err" style="margin-top:8px;font-size:12px;color:var(--danger-text);min-height:16px"></div>') +
+      '</div>' +
+      '<div class="modal-foot">' +
+        '<button class="btn" type="button" data-dev-close="1">取消</button>' +
+        (unlocked
+          ? '<button class="btn danger" type="button" id="dev-mode-disable-btn">關閉開發者模式</button>'
+          : '<button class="btn primary" type="button" id="dev-mode-confirm-btn">確認開啟</button>') +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(bd);
+
+  const closeModal = function () { bd.remove(); };
+  bd.addEventListener('click', function (e) {
+    if (e.target === bd || (e.target && e.target.closest && e.target.closest('[data-dev-close]'))) {
+      closeModal();
+    }
+  });
+
+  if (unlocked) {
+    const offBtn = bd.querySelector('#dev-mode-disable-btn');
+    if (offBtn) {
+      offBtn.addEventListener('click', function () {
+        try { localStorage.removeItem(DEV_MODE_KEY); } catch (e) {}
+        closeModal();
+        appContext.showToast('已關閉開發者模式（Test 測試室已隱藏）');
+      });
+    }
+  } else {
+    const input = bd.querySelector('#dev-mode-pass-input');
+    const errEl = bd.querySelector('#dev-mode-err');
+    const confirmBtn = bd.querySelector('#dev-mode-confirm-btn');
+    const submit = function () {
+      const val = String((input && input.value) || '').trim();
+      if (val === DEV_MODE_PASS) {
+        try { localStorage.setItem(DEV_MODE_KEY, '1'); } catch (e) {}
+        closeModal();
+        appContext.showToast('已開啟開發者模式（Test 測試室已顯示）');
+      } else if (errEl) {
+        errEl.textContent = '密碼不正確';
+        if (input) input.focus();
+      }
+    };
+    if (confirmBtn) confirmBtn.addEventListener('click', submit);
+    if (input) {
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submit();
+        }
+      });
+      setTimeout(function () { input.focus(); }, 30);
+    }
+  }
+}
+
 /* ---------- 按鈕操作 ---------- */
 function handleAction(act, d) {
   switch (act) {
+    case 'tap-version':
+      versionTapCount += 1;
+      if (versionTapTimer) clearTimeout(versionTapTimer);
+      versionTapTimer = setTimeout(function () { versionTapCount = 0; }, 3000);
+      if (versionTapCount >= 5) {
+        versionTapCount = 0;
+        clearTimeout(versionTapTimer);
+        openDevModeModal();
+      }
+      return true;
+
     case 'view-home':
       appContext.state.view = 'home';
       appContext.state.settingsFromGame = false;
@@ -391,8 +637,81 @@ function handleAction(act, d) {
       appContext.render(true);
       break;
 
+    case 'home-mode': {
+      const nextChat = d.mode === 'chat';
+      const autumnMemo = document.querySelector('.autumn-home-shell #layer-memo');
+      if (autumnMemo) {
+        const targetMode = (d.toggle === '1' && nextChat === showChat)
+          ? (showChat ? 'story' : 'chat')
+          : d.mode;
+        const targetChat = targetMode === 'chat';
+        if (targetChat === showChat) break;
+        showChat = targetChat;
+        try { localStorage.setItem(modeKey, targetMode); } catch {}
+        document.querySelectorAll('.autumn-home-shell .memo-tab').forEach(btn => {
+          btn.setAttribute('aria-pressed', String(btn.dataset.mode === targetMode));
+        });
+        autumnMemo.classList.remove('is-swapping-to-chat', 'is-swapping-to-story');
+        void autumnMemo.offsetWidth;
+        autumnMemo.classList.toggle('is-chat', showChat);
+        const storySheet = autumnMemo.querySelector('.memo-sheet--story');
+        const chatSheet = autumnMemo.querySelector('.memo-sheet--chat');
+        if (storySheet) {
+          storySheet.classList.toggle('is-front', !showChat);
+          storySheet.classList.toggle('is-back', showChat);
+        }
+        if (chatSheet) {
+          chatSheet.classList.toggle('is-front', showChat);
+          chatSheet.classList.toggle('is-back', !showChat);
+        }
+        const swapClass = showChat ? 'is-swapping-to-chat' : 'is-swapping-to-story';
+        autumnMemo.classList.add(swapClass);
+        // 快速連點時，只讓最新一次交換清除動畫樣式。
+        const swap = storySheet?.getAnimations?.().find(a => a.animationName?.startsWith('autumn-paper-'));
+        autumnMemo._swapAnimation = swap;
+        const finishSwap = () => {
+          if (autumnMemo._swapAnimation !== swap) return;
+          autumnMemo.classList.remove(swapClass);
+          delete autumnMemo._swapAnimation;
+        };
+        if (swap) swap.finished.then(finishSwap, finishSwap);
+        else finishSwap();
+
+        const ctaBtn = document.querySelector('.autumn-home-shell .btn-action.btn-continue');
+        if (ctaBtn) {
+          const hasActive = !!(appContext.state.activeScriptId && appContext.state.scripts.some((s) => s.id === appContext.state.activeScriptId));
+          const isTurnReady = !!appContext.state.unreadTurnRound;
+          ctaBtn.outerHTML = renderAutumnPrimaryCta(hasActive, isTurnReady, showChat);
+        }
+        const restartBtn = document.querySelector('.autumn-home-shell .mem-nav-item--restart');
+        if (restartBtn) restartBtn.style.display = showChat ? 'none' : '';
+        if (showChat) refreshHomeChat();
+        break;
+      }
+
+      showChat = nextChat;
+      try { localStorage.setItem(modeKey, d.mode); } catch {}
+      document.querySelectorAll('.home-mode').forEach(btn => {
+        const active = btn.dataset.mode === d.mode;
+        btn.setAttribute('aria-pressed', String(active));
+        btn.classList.remove('is-just-picked');
+        if (active) {
+          void btn.offsetWidth;
+          btn.classList.add('is-just-picked');
+        }
+      });
+      const panels = document.querySelector('.home-panels');
+      if (panels) panels.classList.toggle('is-chat', showChat);
+      if (showChat) refreshHomeChat();
+      break;
+    }
     case 'view-chat':
-      window.location.href = 'chat.html?display-language=' + (appContext.displayLanguage?.isSimplified() ? 'zh-Hans' : 'zh-TW');
+      if (window.MaydayChatApp && typeof window.MaydayChatApp.open === 'function') {
+        window.MaydayChatApp.open(d.id || '');
+      } else {
+        window.location.href = 'chat.html?display-language=' + (appContext.displayLanguage?.isSimplified() ? 'zh-Hans' : 'zh-TW') +
+          (d.id ? '&room=' + encodeURIComponent(d.id) : '');
+      }
       break;
     default:
       return false;

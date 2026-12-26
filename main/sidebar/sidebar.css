@@ -440,3 +440,13 @@
 @media (max-width: 360px) {
 }
 
+@keyframes sidebarPageIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drawer-body.is-page-in {
+    animation: sidebarPageIn 190ms var(--ease-out) both;
+  }
+}
+

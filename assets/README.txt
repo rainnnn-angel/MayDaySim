@@ -4,6 +4,7 @@
 先看你想換的是主線頭像、獨立聊天室頭像，還是秋日背景。換圖前保留原圖，換好後重新整理頁面。
 
 內附檔案位置
+・home-balls/　保留五球原圖。深色首頁聊天室卡片改用 main/home/home.js 內的五球線稿，順序跟隨聊天室近況列，不影響聊天室本人頭像。
 ・app-icon-192.png、app-icon-512.png　瀏覽器與主畫面圖示。
 ・common/、chat/、social/x/、social/ig/、social/threads/　每處都有五位成員的 JPG。部分圖片相同，仍可分平台換圖。
 ・bg/home/　秋日首頁背景、紋理及便條紙。photos/ 內 home-polaroid 開頭的是照片，memory 開頭的是相框。windchime/ 放風鈴各部分與雨滴。

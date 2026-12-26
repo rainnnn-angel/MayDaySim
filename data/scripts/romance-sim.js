@@ -24,7 +24,7 @@
         "label": "姓名",
         "type": "short",
         "options": [],
-        "placeholder": "請輸入你的姓名"
+        "placeholder": ""
       },
       {
         "id": "f_age",
@@ -77,14 +77,14 @@
         "label": "外貌、身材、穿衣風格",
         "type": "long",
         "options": [],
-        "placeholder": "（留白或自由描述）"
+        "placeholder": ""
       },
       {
         "id": "f_personality",
         "label": "性格、說話習慣",
         "type": "long",
         "options": [],
-        "placeholder": "（留白或自由描述）"
+        "placeholder": ""
       }
     ],
     "p4Fields": [

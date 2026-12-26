@@ -196,6 +196,21 @@ function purgeAllStorage() {
   return idbDelete(DB_RECORD);
 }
 
+async function writeMinimalMainRecord(record) {
+  try {
+    await idbWrite(DB_RECORD, record);
+    clearLegacyLocal();
+    return true;
+  } catch (err) {
+    try {
+      if (window.localStorage) localStorage.setItem(appContext.STORAGE_KEY, JSON.stringify(record));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+}
+
 let saveErrorShown = false;
 
 let saveErrorTimer = null;
@@ -393,6 +408,7 @@ return {
   readWorldbooks,
   writeDefaultPlayerCard,
   purgeAllStorage,
+  writeMinimalMainRecord,
   saveNow,
   saveNowAsync,
   saveSoon

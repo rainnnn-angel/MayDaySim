@@ -165,6 +165,7 @@ const appContext = {
   get pickRandomLyric() { return pickRandomLyric; },
   get PLAYER_NOW_FIELDS() { return PLAYER_NOW_FIELDS; },
   get purgeAllStorage() { return purgeAllStorage; },
+  get writeMinimalMainRecord() { return writeMinimalMainRecord; },
   get RELATIONSHIP_GUIDE() { return RELATIONSHIP_GUIDE; },
   get releaseScreenWakeLock() { return releaseScreenWakeLock; },
   get render() { return render; },
@@ -281,6 +282,7 @@ const {
   isStandaloneApp,
   isWorldbookDefaultOnForRun,
   isWorldbookEnabledForRun,
+  mountVoiceSettings,
   paintModelRows,
   renderSettings,
   resolveAutoEntries
@@ -349,6 +351,7 @@ const {
   flushSaveNow,
   loadSaved,
   purgeAllStorage,
+  writeMinimalMainRecord,
   saveNow,
   saveNowAsync,
   saveSoon
@@ -372,7 +375,7 @@ const __copyData = function (v) { return JSON.parse(JSON.stringify(v)); };
 const APP_VERSION = (AIRP && AIRP.__version) || '';
 const displayLanguage = window.MaydayLanguage;
 // 分頁標題的版本號在這裡補上（index.html 的 <title> 不再寫死，避免兩份不同步）
-try { if (APP_VERSION) document.title = '五月天模擬器｜沉浸文游 ' + APP_VERSION; } catch (e) {}
+try { if (APP_VERSION) document.title = '五月紀事｜沉浸文游 ' + APP_VERSION; } catch (e) {}
 
 const STORAGE_KEY = AIRP.STORAGE_KEY;
 const MAYDAY_MEMBERS = __copyData(AIRP.MAYDAY_MEMBERS);
@@ -442,7 +445,8 @@ function autoGrowTextarea(el) {
   const maxAttr = el.getAttribute ? Number(el.getAttribute('data-max-height')) : NaN;
   const isWbAuto = el.classList && el.classList.contains('wb-auto');
   const min = Number.isFinite(minAttr) && minAttr > 0 ? minAttr : (isWbAuto ? 84 : 0);
-  const raw = Math.max(min, (el.scrollHeight || 0) + 2);
+  const extra = el.id === 'free-input' ? 0 : 2;
+  const raw = Math.max(min, (el.scrollHeight || 0) + extra);
   if (Number.isFinite(maxAttr) && maxAttr > 0 && raw > maxAttr) {
     el.style.height = maxAttr + 'px';
     el.style.overflowY = 'auto';
@@ -483,10 +487,12 @@ const ICONS = {
   alertTriangle: '<path d="M10.3 3.9 2.6 17.5A1.8 1.8 0 0 0 4.2 20h15.6a1.8 1.8 0 0 0 1.6-2.5L13.7 3.9a1.8 1.8 0 0 0-3.4 0Z"/><path d="M12 9v4.5M12 17h.01"/>',
   sliders: '<line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/>',
   gear: '<path d="M9.67 4.61 L10.49 1.91 L13.51 1.91 L14.33 4.61 L15.58 5.13 L18.07 3.80 L20.20 5.93 L18.87 8.42 L19.39 9.67 L22.09 10.49 L22.09 13.51 L19.39 14.33 L18.87 15.58 L20.20 18.07 L18.07 20.20 L15.58 18.87 L14.33 19.39 L13.51 22.09 L10.49 22.09 L9.67 19.39 L8.42 18.87 L5.93 20.20 L3.80 18.07 L5.13 15.58 L4.61 14.33 L1.91 13.51 L1.91 10.49 L4.61 9.67 L5.13 8.42 L3.80 5.93 L5.93 3.80 L8.42 5.13 Z"/><circle cx="12" cy="12" r="3.4"/>',
+  chatBubbles: '<path d="M5 4h8q4 0 4 4v2q0 4-4 4H8l-4 3 .4-3.4Q1 13 1 10V8q0-4 4-4ZM20 9q3 .5 3 4v2q0 2.5-2.5 3.5L21 21l-4-2h-4q-3 0-3.5-2"/>',
   book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5Z"/><path d="M8 3v18"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   pin: '<path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/>',
   plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-6 6 6 6 0 0 1-6-6Z"/><path d="M12 17v4"/>',
+  mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/>',
   bookmark: '<path d="M6 3h12v18l-6-4.5L6 21Z"/>',
   chevronRight: '<path d="m9 5 7 7-7 7"/>',
@@ -749,8 +755,8 @@ const aiNoteState = readAiNoteState();
 function compactBuiltinWorldbooks() {
   try {
     var builtinIds = {
-      wb_ashin_char: 1, wb_mayday_world: 1, wb_mayday_bond: 1, wb_ashin_romance: 1,
-      wb_monster_char: 1, wb_monster_romance: 1,
+      wb_ashin_char: 1, wb_ashin_trivia: 1, wb_mayday_world: 1, wb_mayday_bond: 1, wb_ashin_romance: 1,
+      wb_monster_char: 1, wb_monster_trivia: 1, wb_monster_romance: 1,
       wb_narrative_craft: 1, wb_language_standard: 1, wb_mayday_material: 1
     };
     function normText(value) {
@@ -784,8 +790,8 @@ function compactBuiltinWorldbooks() {
 
     (state.worldbooks || []).forEach(function (book) {
       if (!book || !builtinIds[book.id]) return;
-      if (book.id === 'wb_ashin_char') book.requireProtag = 'char_ashin';
-      if (book.id === 'wb_monster_char') book.requireProtag = 'char_monster';
+      if (book.id === 'wb_ashin_char' || book.id === 'wb_ashin_trivia') book.requireProtag = 'char_ashin';
+      if (book.id === 'wb_monster_char' || book.id === 'wb_monster_trivia') book.requireProtag = 'char_monster';
       (book.entries || []).forEach(function (entry) {
         if (!entry) return;
         if (book.id === 'wb_ashin_char' && entry.id === 'be_110') {
@@ -1247,9 +1253,9 @@ const CHAR_PROFILE_FIELDS = [
 
 const NPC_NOW_FIELDS = [
   { key: 'relation', label: '與你的關係', placeholder: '目前怎麼看待／對待你…' },
-  { key: 'doing', label: '在做什麼／接下來要做什麼', placeholder: '手邊正在忙的事或接下來的行程…' },
+  { key: 'doing', label: '在做什麼／接下來要做什麼', placeholder: '' },
   { key: 'thought', label: '內心想法', placeholder: '當下的情緒與沒說出口的獨白…' },
-  { key: 'knowledge', label: '知道／不知道', placeholder: '認知邊界：他知道什麼、不知道什麼…' },
+  { key: 'knowledge', label: '知道／不知道', placeholder: '' },
   { key: 'secret', label: '藏著的事', placeholder: '還沒說開的心思或秘密…' }
 ];
 
@@ -1257,7 +1263,7 @@ const NPC_NOW_FIELDS = [
 const OTHER_NPC_NOW_FIELDS = NPC_NOW_FIELDS.slice(0, 2);
 
 const PLAYER_NOW_FIELDS = [
-  { key: 'situation', label: '目前處境／在忙的事', placeholder: '你目前正在處理的事或處境…' },
+  { key: 'situation', label: '目前處境／在忙的事', placeholder: '' },
   { key: 'boundaries', label: '界線與備註', placeholder: '雷區、稱呼習慣或希望 AI 遵守的個人設定…' }
 ];
 
@@ -1482,7 +1488,8 @@ const BUILTIN_BASE_CHARACTER_SOURCES = (BUILTIN_CHARACTERS || []).filter(functio
 const CHAR_AVATAR_KEEP_FIELDS = [
   'avatar', 'avatarMain', 'socialX', 'socialIG', 'socialThreads', 'socialAvatar',
   'avatarCleared', 'avatarMainCleared', 'socialXCleared', 'socialIGCleared',
-  'socialThreadsCleared', 'socialAvatarCleared'
+  'socialThreadsCleared', 'socialAvatarCleared',
+  'customPreset'
 ];
 
 function getBuiltinWorldbookSource(id) {
@@ -1578,11 +1585,12 @@ function mergeBuiltinScript(existing, source) {
 }
 
 function markBuiltinWorldbookEdited(book) {
-  if (book && getBuiltinWorldbookSource(book.id) && !book.userEdited) book.userEdited = true;
+  if (!book || window.MaydayMemberProfile.isLockedBuiltinWorldbook(book)) return;
+  if (getBuiltinWorldbookSource(book.id) && !book.userEdited) book.userEdited = true;
 }
 function markBuiltinCharacterEdited(character) {
   if (!character) return;
-  if (getBuiltinCharacterSource(character.id) && !character.userEdited) character.userEdited = true;
+  if (!getMember(character.id) && getBuiltinCharacterSource(character.id) && !character.userEdited) character.userEdited = true;
   character._updatedAt = Date.now();
 }
 function markBuiltinScriptEdited(script) {
@@ -1642,9 +1650,9 @@ function syncBuiltinItems() {
   });
 
   const LOCKED_BUILTIN_WB_IDS = [
-    'wb_stone_char', 'wb_stone_romance',
-    'wb_masa_char', 'wb_masa_romance',
-    'wb_ming_char', 'wb_ming_romance'
+    'wb_stone_romance',
+    'wb_masa_romance',
+    'wb_ming_romance'
   ];
   for (const book of state.worldbooks) {
     if (window.MaydayMemberProfile.migrateAshinLoreIds(book)) changed = true;
@@ -1667,7 +1675,8 @@ function syncBuiltinItems() {
       return;
     }
     const cur = state.worldbooks[idx];
-    if (!cur || cur.userEdited) return;
+    const lockedBook = window.MaydayMemberProfile.isLockedBuiltinWorldbook(src);
+    if (!cur || (!lockedBook && cur.userEdited)) return;
     const merged = mergeBuiltinWorldbook(cur, src);
     if (stableStringify(merged) !== stableStringify(cur)) {
       state.worldbooks[idx] = merged;
@@ -1683,7 +1692,7 @@ function syncBuiltinItems() {
       return;
     }
     const cur = state.characters[idx];
-    if (!cur || cur.userEdited) return;
+    if (!cur) return;
     const merged = mergeBuiltinCharacter(cur, src);
     if (stableStringify(merged) !== stableStringify(cur)) {
       state.characters[idx] = merged;
@@ -1719,8 +1728,11 @@ function getBaseChar(id) {
 }
 
 // 舊劇本把內建背景複製到每位成員。只有仍是原文的欄位跟著本體走。
+// 舊劇本會把當時的預設背景抄進角色欄。只辨認完全相同的原文，劇本另寫的背景仍優先。
+const previousAshinBackground = "身分與邊界：陳信宏，1975 年生，台北北投人；五月天主唱、詞曲核心、造夢者；STAYREAL 主理人，相信音樂。生活進度獨立於任何人，練團、錄音、巡演、團員、獨處皆為優先項；有權說不，拒絕不需理由。\n能力與短板：強項在詞、文字、概念、旋律、舞台掌控、美感（問創作、美感、人生方向能給好觀察與比喻）。短板在數學（5 分）、3C 不熟、生活雜務、打遊戲菜——可愛不是笨，遇數學／邏輯／技術直接投降（「這我真的不會。叫怪獸教你。」）。\n閱讀與日常：書讀得多（含漫畫與雜書），聊天會突然引用冷門意象或書中句子，但不掉書袋、不解釋典故。忙起來會消失幾天，忙完就回來；會忘記約定、遲到、累到回家直接睡。";
 function memberBackground(id, scriptText) {
   const original = ORIGINAL_MAYDAY_DEFAULTS[id]?.background;
+  if (id === 'char_ashin' && scriptText === previousAshinBackground) return original;
   if (typeof scriptText === 'string' && scriptText !== original) return scriptText;
   return getBaseChar(id)?.profile?.background ?? original ?? '';
 }
@@ -1759,6 +1771,7 @@ function getMergedChar(script, id) {
       socialIG: base.socialIG || '',
       socialThreads: base.socialThreads || '',
       socialAvatar: base.socialAvatar || '',
+      customPreset: String(base.customPreset || '').trim(),
       profile: {
         ...window.MaydayMemberProfile.select(base.profile, null, window.MaydayMemberProfile.story),
         appearance: mergedApp,
@@ -1825,11 +1838,11 @@ const DEFAULT_GLOBAL_ONLY_WB_IDS = ['wb_narrative_craft', 'wb_chat_style', 'wb_l
 // 預設同時套用於「主線＋聊天」的內建世界書（角色書、戀愛書、五月天共用資料、語言規範）
 const DEFAULT_BOTH_SCOPE_WB_IDS = [
   'wb_mayday_world', 'wb_mayday_bond', 'wb_mayday_material', 'wb_language_standard',
-  'wb_ashin_char', 'wb_ashin_romance',
-  'wb_monster_char', 'wb_monster_romance',
-  'wb_stone_char', 'wb_stone_romance',
-  'wb_masa_char', 'wb_masa_romance',
-  'wb_ming_char', 'wb_ming_romance'
+  'wb_ashin_char', 'wb_ashin_trivia', 'wb_ashin_romance',
+  'wb_monster_char', 'wb_monster_trivia', 'wb_monster_romance',
+  'wb_stone_char', 'wb_stone_trivia', 'wb_stone_romance',
+  'wb_masa_char', 'wb_masa_trivia', 'wb_masa_romance',
+  'wb_ming_char', 'wb_ming_trivia', 'wb_ming_romance'
 ];
 function getDefaultWorldbookScopes(bookId) {
   if (bookId === 'wb_chat_style') return ['chat'];
@@ -2552,8 +2565,12 @@ function applyTheme() {
   } else {
     document.documentElement.removeAttribute('data-appearance');
   }
-
+  if (window.MaydayChatApp && typeof window.MaydayChatApp.syncTheme === 'function') {
+    window.MaydayChatApp.syncTheme(Boolean(state.lightTheme));
+  }
 }
+
+let modalCloseTimer = null;
 
 function renderModalHost() {
   const host = document.getElementById('modal-host');
@@ -2562,7 +2579,31 @@ function renderModalHost() {
   const html = renderNowModal() + renderCharStatusModal() + renderScriptSavesModal() + renderSaveConflictModal() + renderConfirmModal();
   const currentBox = host.querySelector('.modal-box');
 
-  // 若同一個彈窗已經開著，只更新內容，不重建 backdrop，
+  if (!html) {
+    const backdrops = host.querySelectorAll('.modal-backdrop');
+    if (!backdrops.length) {
+      host.innerHTML = '';
+      return;
+    }
+    const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (reduced) {
+      clearTimeout(modalCloseTimer);
+      host.innerHTML = '';
+      return;
+    }
+    backdrops.forEach(function (bd) { bd.classList.add('is-closing'); });
+    clearTimeout(modalCloseTimer);
+    modalCloseTimer = setTimeout(function () {
+      if (host.querySelector('.modal-backdrop.is-closing')) {
+        host.innerHTML = '';
+      }
+    }, 200);
+    return;
+  }
+
+  clearTimeout(modalCloseTimer);
+
+  // 若同一個彈窗已經開著（或正在關閉中被重新打開），只更新內容，不重建 backdrop，
   // 避免每次點擊彈窗內按鈕都重播 fade / modal-in 動畫而閃爍。
   if (currentBox && html) {
     const wrap = document.createElement('div');
@@ -2572,6 +2613,7 @@ function renderModalHost() {
       const nextBox = nextBackdrop ? nextBackdrop.querySelector('.modal-box') : null;
       const currentBackdrop = currentBox.parentElement;
       if (nextBox && currentBackdrop && nextBackdrop.getAttribute('data-act') === currentBackdrop.getAttribute('data-act')) {
+        currentBackdrop.classList.remove('is-closing');
         currentBox.innerHTML = nextBox.innerHTML;
         autoGrowAllTextareas(currentBox);
         return;
@@ -2581,6 +2623,14 @@ function renderModalHost() {
 
   host.innerHTML = html;
   autoGrowAllTextareas(host);
+  const newBox = host.querySelector('.modal-box');
+  if (newBox) {
+    const firstFocusable = newBox.querySelector('button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])');
+    if (firstFocusable && typeof firstFocusable.focus === 'function') {
+      firstFocusable.focus({ preventScroll: true });
+    }
+  }
+  syncBackGuard();
 }
 
 /* ---------- 主線閱讀位置：離開再回來時，停在上次看到的地方 ---------- */
@@ -2628,11 +2678,16 @@ const SIDEBAR_SESSION_FRAME =
   '</div>';
 
 function renderBookletStoryButton() {
-  if (!state.activeScriptId) return '';
-  return '<button type="button" class="btn settings-header-story' + (state.unreadTurnRound ? ' is-turn-ready' : '') + '" data-act="view-game">' +
-    icon('play') + '<span>主線</span>' +
-    (state.unreadTurnRound ? '<span class="turn-ready-badge">新回合</span>' : '') +
+  const storyBtn = state.activeScriptId
+    ? '<button type="button" class="btn settings-header-icon settings-header-story' + (state.unreadTurnRound ? ' is-turn-ready' : '') + '" data-act="view-game" aria-label="切換至主線">' +
+        '<svg class="ic" viewBox="8 -4 56 56" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M36 12Q26 5 13 8Q11 8.5 11 11V35Q11 37 13 36.5Q26 34 36 41V12Q46 5 59 8Q61 8.5 61 11V35Q61 37 59 36.5Q46 34 36 41"/></svg>' +
+      '</button>'
+    : '';
+  const toChatMenu = state.view === 'settings';
+  const chatBtn = '<button type="button" class="btn settings-header-icon" data-act="' + (toChatMenu ? 'open-chat-settings' : 'view-chat') + '" aria-label="' + (toChatMenu ? '切換至聊天室設定' : '切換至聊天室') + '">' +
+    icon('chatBubbles') +
   '</button>';
+  return '<div class="row settings-header-actions">' + storyBtn + chatBtn + '</div>';
 }
 
 function renderBookletTitle(title, subtitle, withLeaf) {
@@ -2647,6 +2702,104 @@ function renderBookletTitle(title, subtitle, withLeaf) {
     '</svg></h2>';
 }
 
+// 只在本分頁的瀏覽紀錄記住位置，不寫進玩家存檔，也不增加返回步數。
+function rememberPage(page) {
+  try {
+    if (JSON.stringify(history.state?.maydayPage) === JSON.stringify(page)) return;
+    history.replaceState({ ...history.state, maydayPage: page }, '');
+  } catch (e) { /* 瀏覽器限制時仍可照常遊玩 */ }
+}
+
+function canGoBackInMain() {
+  if (window.MaydayChatApp?.isOpen()) {
+    return Boolean(window.MaydayChatApp.canGoBack && window.MaydayChatApp.canGoBack());
+  }
+  if (
+    state.modelPickOpen || state.confirmKind || state.saveImportConflict ||
+    state.saveBrowserScriptId || aiNoteState.open || state.charStatusModalOpen ||
+    state.nowModalOpen || state.exitModalOpen || state.searchOpen || state.sidebarOpen
+  ) return true;
+  return state.view !== 'home';
+}
+
+function syncBackGuard() {
+  try {
+    if (!canGoBackInMain()) return;
+    if (history.state && history.state.maydayBackGuard) return;
+    history.pushState({ ...(history.state || {}), maydayBackGuard: true }, '');
+  } catch (e) { /* 瀏覽器限制時不影響遊玩 */ }
+}
+
+function handleMainSystemBack() {
+  if (window.MaydayChatApp?.isOpen()) {
+    return Boolean(window.MaydayChatApp.handleSystemBack && window.MaydayChatApp.handleSystemBack());
+  }
+  const roundJump = document.getElementById('round-jump');
+  if (roundJump && roundJump.open) { roundJump.open = false; return true; }
+  if (state.modelPickOpen) {
+    state.modelPickOpen = false;
+    state.modelQuery = '';
+    const menu = document.querySelector('.model-menu');
+    if (menu) menu.remove();
+    return true;
+  }
+  if (state.confirmKind) {
+    state.confirmKind = ''; state.confirmScriptId = ''; state.confirmReroll = null; state.confirmPayload = null;
+    renderModalHost();
+    return true;
+  }
+  if (state.saveImportConflict) { state.saveImportConflict = null; renderModalHost(); return true; }
+  if (state.saveBrowserScriptId) { state.saveBrowserScriptId = ''; renderModalHost(); return true; }
+  if (aiNoteState.open && aiNoteState.editingId) { cancelAiNoteEdit(); return true; }
+  if (aiNoteState.open) { setAiNoteOpen(false); return true; }
+  if (state.charStatusModalOpen) { state.charStatusModalOpen = false; state.editingNowState = false; renderModalHost(); return true; }
+  if (state.nowModalOpen) { state.nowModalOpen = false; state.editingNowState = false; renderModalHost(); return true; }
+  if (state.exitModalOpen) { state.exitModalOpen = false; render(); return true; }
+  if (state.searchOpen) { state.searchOpen = false; render(); return true; }
+  if (state.sidebarOpen) {
+    const dirty = !!state.sidebarDirty;
+    state.sidebarOpen = false;
+    state.sidebarDirty = false;
+    if (dirty) render();
+    else renderSidebarHost();
+    return true;
+  }
+  if (state.view === 'settings') {
+    if (state.settingsPage && state.settingsPage !== 'menu') {
+      state.settingsPage = 'menu';
+      render(true);
+      return true;
+    }
+    if (state.settingsFromChat && window.MaydayChatApp?.openProfileMenu) {
+      state.settingsFromChat = false;
+      window.MaydayChatApp.openProfileMenu();
+      return true;
+    }
+    state.view = 'home';
+    render(true);
+    return true;
+  }
+  if (state.view === 'char-detail') { state.view = 'characters'; render(true); return true; }
+  if (state.view === 'script-edit' || state.view === 'txt-import') { state.view = 'scripts'; render(true); return true; }
+  if (state.view !== 'home') { state.view = 'home'; render(true); return true; }
+  return false;
+}
+
+window.addEventListener('popstate', function () {
+  if (handleMainSystemBack()) {
+    syncBackGuard();
+  }
+});
+
+function getReloadPage() {
+  try {
+    if (!location.hash && performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+      return history.state?.maydayPage;
+    }
+  } catch (e) { /* 無法讀取時沿用原本入口 */ }
+  return null;
+}
+
 function render(resetScroll) {
   if (cleanupAutumnHome) cleanupAutumnHome();
   if (cleanupAutumnGameFrames) cleanupAutumnGameFrames();
@@ -2654,7 +2807,18 @@ function render(resetScroll) {
   // 刻意保留（稽核 MIX-02）：開局問答期間每次重畫都順手存一次草稿，確保中途離開不會丟。
   // 若要改成「畫歸畫、存歸存」，必須把各輸入事件都補上存檔，漏一個就會掉草稿。
   if (state.view === 'init') saveInitDraft();
+  if (state.view !== 'home' && window.MaydayChatApp && !window.MaydayChatApp.isOpen()) {
+    window.MaydayChatApp.dismissNotification();
+  }
   applyTheme();
+  if (!window.MaydayChatApp?.isOpen()) {
+    syncBackGuard();
+    rememberPage({
+      view: state.view,
+      scriptId: state.view === 'game' ? state.activeScriptId : undefined,
+      fromChat: state.view === 'settings' && !!state.settingsFromChat
+    });
+  }
   const oldMain = document.getElementById('main');
   const scroll = oldMain ? oldMain.scrollTop : 0;
   const pageScroll = (typeof window.pageYOffset === 'number') ? window.pageYOffset : 0;
@@ -2678,6 +2842,7 @@ function render(resetScroll) {
 
   renderModalHost();
   renderSidebarHost();
+  mountVoiceSettings();
   autoGrowAllTextareas(document.getElementById('app'));
 
   if (state.view === 'game') {
@@ -2759,12 +2924,12 @@ function render(resetScroll) {
 function renderHeader() {
   if (state.view !== 'game') return '';
   const inGame = true;
-  const headerTitle = inGame ? state.simulatorTitle : '五月天模擬器';
+  const headerTitle = inGame ? state.simulatorTitle : '五月紀事';
 
   return '' +
     '<header class="header' + (inGame && state.lightTheme ? ' autumn-game-header' : '') + '">' +
       '<div class="topbar">' +
-        '<button class="icon-btn" data-act="view-home" aria-label="回到五月天模擬器主頁">' + icon('crown') + '</button>' +
+        '<button class="icon-btn" data-act="view-home" aria-label="回到五月紀事主頁">' + icon('crown') + '</button>' +
         '<div class="brand">' +
           (inGame && state.editingTitle
             ? '<input id="title-input" class="title-input" data-bind="simulatorTitle" data-live="brand" value="' + esc(state.simulatorTitle) + '">'
@@ -2774,7 +2939,8 @@ function renderHeader() {
         '</div>' +
         '<div class="top-actions">' +
           (inGame
-            ? '<button class="icon-btn" data-act="search-open" aria-label="搜尋劇情紀錄">' + icon('search') + '</button>' +
+            ? '<button class="icon-btn" data-act="view-chat" aria-label="切換至聊天室">' + icon('chatBubbles') + '</button>' +
+              '<button class="icon-btn" data-act="search-open" aria-label="搜尋劇情紀錄">' + icon('search') + '</button>' +
               '<button class="icon-btn" data-act="open-sidebar" aria-label="開啟側邊欄選單">' + icon('menu') + '</button>'
             : '') +
           (!inGame && state.activeScriptId
@@ -3131,7 +3297,7 @@ function renderConfirmModal() {
     } else if (deferredInstallPrompt) {
       guideHtml = '<div class="install-card">' +
         '<div class="install-card-title">' + icon('smartphone') + '<span>目前瀏覽器支援一鍵加入</span></div>' +
-        '<div class="install-card-desc">點下方「立即加入主螢幕」按鈕，系統就會跳出安裝視窗，確認後桌面就會出現五月天模擬器圖示。</div>' +
+        '<div class="install-card-desc">確認安裝後即可從主螢幕開啟。</div>' +
       '</div>';
     } else if (ios) {
       guideHtml = '<div class="install-card">' +
@@ -3169,7 +3335,7 @@ function renderConfirmModal() {
           '<button class="icon-btn" data-act="confirm-modal-close" aria-label="關閉">' + icon('close') + '</button>' +
         '</div>' +
         '<div class="modal-body" style="gap:10px">' +
-          '<div class="install-lead">手機瀏覽器（特別是 iPhone）若超過一週沒打開網頁，可能會自動清掉存檔。加到主螢幕後，手機會把它當成獨立 App，存檔比較不會不見，也能全螢幕遊玩。</div>' +
+          '<div class="install-lead">手機瀏覽器（特別是 iPhone）若超過一週沒打開網頁，可能會自動清掉存檔。加到主螢幕後，手機會把它當成獨立 App，存檔比較不會不見、能全螢幕遊玩，iPhone 也能正常接收手機鎖屏通知。</div>' +
           guideHtml +
           migrateNote +
         '</div>' +
@@ -3178,7 +3344,27 @@ function renderConfirmModal() {
     '</div>';
   }
 
-  // 匯出全部資料：讓玩家決定是否一併匯出 API 連線設定與金鑰
+  if (kind === 'backupChoices') {
+    const p = state.confirmPayload;
+    const rows = p.choices.map(function (item) {
+      return '<div class="backup-choice"><label class="export-opt-row">' +
+        '<input type="checkbox" id="import-opt-' + item.key + '"' + (item.checked ? ' checked' : '') + '>' +
+        '<span class="export-opt-text"><strong>' + esc(item.label) + '</strong><small>' + esc(item.hint) + '</small></span></label>' +
+        (item.mode ? '<select id="import-mode-' + item.key + '" aria-label="' + esc(item.label) + '匯入方式">' +
+          '<option value="append">' + esc(item.mode) + '</option>' +
+          '<option value="replace">' + esc(item.replace) + '</option></select>' : '') + '</div>';
+    }).join('');
+    return '<div class="modal-backdrop center" data-act="confirm-modal-close-backdrop">' +
+      '<div class="modal-box compact" role="dialog" aria-label="匯入備份資料">' +
+        '<div class="modal-head"><div class="drawer-title">' + icon('upload') + '<span>匯入備份資料</span></div>' +
+          '<button class="icon-btn" data-act="confirm-modal-close" aria-label="取消">' + icon('close') + '</button></div>' +
+        '<div class="modal-body" style="gap:8px"><div>勾選要匯入的項目，未勾選的資料會保留。</div>' + rows + '</div>' +
+        '<div class="modal-foot"><button class="btn btn-primary btn-lg" data-act="backup-review">下一步</button>' +
+          '<button class="btn btn-lg" data-act="confirm-modal-close">取消</button></div>' +
+      '</div></div>';
+  }
+
+  // 匯出全部資料：預設勾選主線、聊天室、世界書與偏好設定；API 金鑰預設不勾選，皆可由玩家自選
   if (kind === 'exportData') {
     return '<div class="modal-backdrop center" data-act="confirm-modal-close-backdrop">' +
       '<div class="modal-box compact" role="dialog" aria-label="匯出全部資料">' +
@@ -3186,15 +3372,64 @@ function renderConfirmModal() {
           '<div class="drawer-title">' + icon('download') + '<span>匯出全部資料</span></div>' +
           '<button class="icon-btn" data-act="confirm-modal-close" aria-label="取消">' + icon('close') + '</button>' +
         '</div>' +
-        '<div class="modal-body" style="gap:10px">' +
-          '<div style="font-size:13px;line-height:1.6;color:var(--text)">是否一併匯出 API 連線設定與金鑰？</div>' +
+        '<div class="modal-body" style="gap:8px">' +
+          '<div style="font-size:13px;line-height:1.6;color:var(--text)">請勾選要一併打包的項目：</div>' +
+          '<label class="export-opt-row">' +
+            '<input type="checkbox" id="export-opt-story" checked>' +
+            '<span class="export-opt-text"><strong>主線故事與存檔</strong><small>劇本、目前進度、主線存檔、角色頭像與摘要</small></span>' +
+          '</label>' +
+          '<label class="export-opt-row">' +
+            '<input type="checkbox" id="export-opt-chat" checked>' +
+            '<span class="export-opt-text"><strong>聊天室資料</strong><small>所有聊天紀錄、個人檔案、記憶、行事曆與多存檔</small></span>' +
+          '</label>' +
+          '<label class="export-opt-row">' +
+            '<input type="checkbox" id="export-opt-settings" checked>' +
+            '<span class="export-opt-text"><strong>世界書與偏好設定</strong><small>世界書、文風素材、深淺色主題</small></span>' +
+          '</label>' +
+          '<label class="export-opt-row">' +
+            '<input type="checkbox" id="export-opt-api">' +
+            '<span class="export-opt-text"><strong>API 連線設定與金鑰</strong><small>包含 AI 金鑰與語音合成金鑰（預設不匯出）</small></span>' +
+          '</label>' +
           '<div class="warn-banner">' + icon('alertTriangle') +
-            '<div>含金鑰的檔案請妥善保管，切勿分享或公開上傳。</div>' +
+            '<div>若勾選含金鑰，匯出檔案請妥善保管，切勿分享或公開上傳。</div>' +
           '</div>' +
         '</div>' +
         '<div class="modal-foot" style="flex-direction:column;gap:8px">' +
-          '<button class="btn btn-primary btn-lg" style="width:100%" data-act="data-export-no-api">' + icon('download') + '<span>不含 API 設定</span></button>' +
-          '<button class="btn btn-lg" style="width:100%" data-act="data-export-with-api">' + icon('download') + '<span>包含 API 連線設定與金鑰</span></button>' +
+          '<button class="btn btn-primary btn-lg" style="width:100%" data-act="data-export-confirm">' + icon('download') + '<span>匯出備份檔</span></button>' +
+          '<button class="btn btn-lg" style="width:100%" data-act="confirm-modal-close">取消</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  // 清除資料：讓玩家自行勾選要清除的範圍（主線、聊天室、AI 與語音金鑰），預設不勾選以防誤刪
+  if (kind === 'clearDataChoices') {
+    return '<div class="modal-backdrop center" data-act="confirm-modal-close-backdrop">' +
+      '<div class="modal-box compact" role="dialog" aria-label="清除資料">' +
+        '<div class="modal-head">' +
+          '<div class="drawer-title">' + icon('trash') + '<span>清除資料</span></div>' +
+          '<button class="icon-btn" data-act="confirm-modal-close" aria-label="取消">' + icon('close') + '</button>' +
+        '</div>' +
+        '<div class="modal-body" style="gap:8px">' +
+          '<div style="font-size:13px;line-height:1.6;color:var(--text)">請勾選要刪除的項目，未勾選的資料會完整保留：</div>' +
+          '<label class="export-opt-row">' +
+            '<input type="checkbox" id="clear-opt-story">' +
+            '<span class="export-opt-text"><strong>主線故事與設定</strong><small>劇本、目前進度、主線存檔、角色頭像、世界書與偏好設定</small></span>' +
+          '</label>' +
+          '<label class="export-opt-row">' +
+            '<input type="checkbox" id="clear-opt-chat">' +
+            '<span class="export-opt-text"><strong>獨立聊天室</strong><small>所有世界線、對話紀錄、個人檔案、記憶、行事曆、壁紙與主動設定</small></span>' +
+          '</label>' +
+          '<label class="export-opt-row">' +
+            '<input type="checkbox" id="clear-opt-api">' +
+            '<span class="export-opt-text"><strong>AI 與語音金鑰</strong><small>主線 API 連線設定與金鑰、Fish Audio 語音金鑰與語音快取</small></span>' +
+          '</label>' +
+          '<div class="warn-banner">' + icon('alertTriangle') +
+            '<div>刪除後無法復原，建議先使用「匯出全部資料」留一份備份。</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="modal-foot" style="flex-direction:column;gap:8px">' +
+          '<button class="btn btn-danger btn-lg" style="width:100%" data-act="data-clear-review">' + icon('trash') + '<span>下一步</span></button>' +
           '<button class="btn btn-lg" style="width:100%" data-act="confirm-modal-close">取消</button>' +
         '</div>' +
       '</div>' +
@@ -3374,6 +3609,28 @@ function handleAction(act, el, e) {
   if (actionHandlers.backups.handleAction(act, el, e, d) !== false) return;
 
   switch (act) {
+
+    case 'back-to-init':
+      state.settingsFromInit = false;
+      state.view = 'init';
+      render(true);
+      break;
+
+    case 'back-to-chat':
+    case 'open-chat-settings':
+    case 'back-to-chat-settings':
+      if (window.MaydayChatApp && typeof window.MaydayChatApp.openProfileMenu === 'function') {
+        state.settingsFromChat = false;
+        state.settingsReturnToChat = false;
+        window.MaydayChatApp.openProfileMenu();
+      } else if (window.MaydayChatApp && typeof window.MaydayChatApp.open === 'function') {
+        state.settingsFromChat = false;
+        state.settingsReturnToChat = false;
+        window.MaydayChatApp.open('');
+      } else {
+        location.href = 'chat.html';
+      }
+      break;
 
     case 'title-edit':
       state.editingTitle = true;
@@ -3616,6 +3873,7 @@ document.addEventListener('click', function (e) {
   });
 });
 document.addEventListener('click', function (e) {
+  if (e.target && e.target.closest && (e.target.closest('#chat-host') || e.target.closest('#chat-dm-notify-banner'))) return;
   const t = e.target.closest ? e.target.closest('[data-act]') : null;
   if (!t) return;
   if (t.tagName === 'INPUT' && t.type === 'file') return;
@@ -4056,6 +4314,34 @@ document.addEventListener('focusout', function (e) {
 });
 
 document.addEventListener('keydown', function (e) {
+  if (window.MaydayChatApp && window.MaydayChatApp.isOpen()) return;
+  if (e.key === 'Tab') {
+    const host = document.getElementById('modal-host');
+    const boxes = host ? host.querySelectorAll('.modal-backdrop:not(.is-closing) .modal-box') : null;
+    const activeBox = boxes && boxes.length ? boxes[boxes.length - 1] : null;
+    if (activeBox) {
+      const focusables = Array.from(activeBox.querySelectorAll(
+        'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+      )).filter(function (el) {
+        return el.offsetParent !== null && !el.closest('[hidden]');
+      });
+      if (focusables.length) {
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (!activeBox.contains(document.activeElement)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        } else if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
+    }
+  }
   if (e.key === 'Escape') {
     if (state.apiPickOpen) {
       state.apiPickOpen = false;
@@ -4090,6 +4376,14 @@ document.addEventListener('keydown', function (e) {
     }
   }
   if (!e.target) return;
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.tagName === 'LABEL' && e.target.getAttribute('role') === 'button') {
+    const fileInput = e.target.querySelector('input[type="file"]');
+    if (fileInput) {
+      e.preventDefault();
+      fileInput.click();
+      return;
+    }
+  }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
     if (e.target.id === 'aiNoteInput') {
       e.preventDefault();
@@ -4131,6 +4425,69 @@ const detectedInApp = detectInAppBrowser();
 if (detectedInApp && !state.confirmKind) {
   state.confirmKind = 'inAppBrowser';
   state.confirmPayload = { appName: detectedInApp };
+} else if (!detectedInApp && !state.confirmKind && location.protocol !== 'file:' && !isStandaloneApp()) {
+  const isMobile = isIOSDevice() || /Android|webOS|Mobile|Tablet/i.test(navigator.userAgent || '');
+  let seenInstallTip = false;
+  try { seenInstallTip = localStorage.getItem('mayday_sim_install_tip_seen_v1') === '1'; } catch (e) {}
+  if (isMobile && !seenInstallTip) {
+    try { localStorage.setItem('mayday_sim_install_tip_seen_v1', '1'); } catch (e) {}
+    state.confirmKind = 'installApp';
+  }
+}
+const reloadPage = getReloadPage();
+if (typeof location !== 'undefined' && (location.hash === '#settings' || location.hash === '#settings-from-chat')) {
+  state.view = 'settings';
+  state.settingsPage = 'menu';
+  state.settingsFromChat = (location.hash === '#settings-from-chat');
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+} else if (reloadPage && !window.MaydayChatApp?.isOpen()) {
+  if (reloadPage.view === 'game' && state.activeScriptId && state.activeScriptId === reloadPage.scriptId &&
+      state.scripts.some(s => s.id === state.activeScriptId)) {
+    state.view = 'game';
+    state.unreadTurnRound = 0;
+    pendingGameScrollRestore = true;
+  } else if (['scripts', 'saves', 'characters', 'settings'].includes(reloadPage.view)) {
+    state.view = reloadPage.view;
+    state.settingsFromChat = state.view === 'settings' && !!reloadPage.fromChat;
+  }
+}
+window.MaydayMainHost = {
+  rememberPage,
+  syncBackGuard,
+  getView: function () { return state.view; },
+  openHome: function () {
+    state.view = 'home';
+    state.settingsFromChat = false;
+    render(true);
+  },
+  openStory: function (btn, event) {
+    state.settingsFromChat = false;
+    const hasActive = state.activeScriptId && state.scripts.some(s => s.id === state.activeScriptId);
+    handleAction(hasActive ? 'view-game' : 'view-scripts', btn, event);
+  },
+  openSettingsFromChat: function (page) {
+    const target = (page === 'api' || page === 'voice') ? page : 'menu';
+    state.view = 'settings';
+    state.settingsPage = target;
+    state.settingsFromChat = true;
+    state.settingsReturnToChat = target !== 'menu';
+    if (target === 'api') {
+      state.apiEditOpen = false;
+      state.apiEditId = '';
+      state.showApiKey = false;
+    }
+    render(true);
+  },
+  isLightTheme: function () { return Boolean(state.lightTheme); },
+  toggleLightTheme: function () {
+    state.lightTheme = !state.lightTheme;
+    applyTheme();
+    saveSoon();
+    return Boolean(state.lightTheme);
+  }
+};
+if (reloadPage?.view === 'chat' && window.MaydayChatApp && !window.MaydayChatApp.isOpen()) {
+  window.MaydayChatApp.open('', reloadPage);
 }
 render();
 window.__MDS_BOOTED = true;

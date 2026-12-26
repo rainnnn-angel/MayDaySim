@@ -40,13 +40,59 @@ function apiProviderOf(p) { return (p && p.provider) || 'custom'; }
 
 function apiProviderLabel(p) { return (API_PRESETS[apiProviderOf(p)] || API_PRESETS.custom).label; }
 
+let lastRenderedSettingsPage = '';
+const wbOpenFolders = {};
+const VOICE_MEMBERS = {
+  char_ashin: { name: '阿信' },
+  char_monster: { name: '怪獸' },
+  char_stone: { name: '石頭' },
+  char_masa: { name: '瑪莎' },
+  char_ming: { name: '冠佑' }
+};
+let mountedVoiceSettings = null;
+
+function closeMountedVoiceSettings() {
+  if (!mountedVoiceSettings) return;
+  try { mountedVoiceSettings.stopPreview(); } catch (e) {}
+  mountedVoiceSettings = null;
+}
+
+function mountVoiceSettings() {
+  const isVoice = appContext.state.view === 'settings' && appContext.state.settingsPage === 'voice';
+  const host = isVoice ? document.getElementById('settings-voice-mount') : null;
+  if (!host || !window.MaydayChatVoice || typeof window.MaydayChatVoice.createSettings !== 'function') {
+    closeMountedVoiceSettings();
+    return;
+  }
+  if (!mountedVoiceSettings) {
+    mountedVoiceSettings = window.MaydayChatVoice.createSettings(VOICE_MEMBERS, function () {
+      const returnToChat = !!appContext.state.settingsReturnToChat;
+      closeMountedVoiceSettings();
+      if (returnToChat && window.MaydayChatApp && typeof window.MaydayChatApp.openProfileMenu === 'function') {
+        appContext.state.settingsFromChat = false;
+        appContext.state.settingsReturnToChat = false;
+        window.MaydayChatApp.openProfileMenu();
+      } else {
+        appContext.state.settingsPage = 'menu';
+        appContext.state.settingsReturnToChat = false;
+        appContext.render(true);
+      }
+    });
+  }
+  host.append(mountedVoiceSettings.guide, mountedVoiceSettings.panel);
+}
+
 function renderSettings() {
+  const page = appContext.state.settingsPage || 'menu';
+  const pageChanged = page !== lastRenderedSettingsPage;
+  lastRenderedSettingsPage = page;
   let inner;
-  if (appContext.state.settingsPage === 'api') inner = renderApiPage();
-  else if (appContext.state.settingsPage === 'lorebook') inner = renderLorebookPage();
-  else if (appContext.state.settingsPage === 'style') inner = renderStylePage();
+  if (page === 'api') inner = renderApiPage();
+  else if (page === 'voice') inner = renderVoicePage();
+  else if (page === 'lorebook') inner = renderLorebookPage();
+  else if (page === 'style') inner = renderStylePage();
   else inner = renderSettingsMenu();
-  return '<main class="main settings settings-booklet' + (appContext.state.settingsPage === 'menu' ? '' : ' settings-inner-page') + '" id="main"><div class="settings-wrap">' + inner + '</div></main>';
+  return '<main class="main settings settings-center settings-booklet' + (page === 'menu' ? '' : ' settings-inner-page') + '" id="main"><div class="settings-wrap' + (pageChanged ? ' is-page-in' : '') + '">' + inner + '</div></main>';
 }
 
 function isStandaloneApp() {
@@ -178,15 +224,18 @@ function renderSettingsMenu() {
       : bgNotifyOn
         ? '已開啟 · 鎖屏寫完會通知「新一回合已經寫好了」'
         : '鎖屏或離開畫面時，寫完會提醒你回來閱讀';
+  const voiceOn = Boolean(window.MaydayChatVoice && typeof window.MaydayChatVoice.enabled === 'function' && window.MaydayChatVoice.enabled());
   return '<div class="page-head">' +
-      appContext.backButton('返回主頁', 'view-home') +
-      appContext.renderBookletTitle('設定中心', 'Settings', true) +
+      (appContext.state.settingsFromChat
+        ? appContext.backButton('返回聊天室設定', 'back-to-chat')
+        : appContext.backButton('返回主頁', 'view-home')) +
+      appContext.renderBookletTitle('設定', 'Settings', true) +
       appContext.renderBookletStoryButton() +
     '</div>' +
     '<div class="settings-nav">' +
       '<button class="nav-card settings-menu-card" data-act="settings-page" data-page="lorebook">' +
         '<span class="nav-icon">' + appContext.icon('bookmark') + '</span>' +
-        '<span class="nav-text"><span class="nav-title">世界書</span><span class="nav-desc">共 ' + availableBooks().length + ' 本世界書</span></span>' +
+        '<span class="nav-text"><span class="nav-title">世界書</span><span class="nav-desc">' + availableBooks().length + ' 本</span></span>' +
         '<span class="nav-arrow">' + appContext.icon('chevronRight') + '</span>' +
       '</button>' +
       '<button class="nav-card settings-menu-card" data-act="settings-page" data-page="style">' +
@@ -197,6 +246,16 @@ function renderSettingsMenu() {
       '<button class="nav-card settings-menu-card" data-act="settings-page" data-page="api">' +
         '<span class="nav-icon">' + appContext.icon('plug') + '</span>' +
         '<span class="nav-text"><span class="nav-title">API 連線設定</span><span class="nav-desc">' + (activeProfile() ? appContext.esc(activeProfile().name) + ' · 共 ' + appContext.state.apiProfiles.length + ' 組來源' : '無') + '</span></span>' +
+        '<span class="nav-arrow">' + appContext.icon('chevronRight') + '</span>' +
+      '</button>' +
+      '<button class="nav-card settings-menu-card" data-act="settings-page" data-page="voice">' +
+        '<span class="nav-icon">' + appContext.icon('mic') + '</span>' +
+        '<span class="nav-text"><span class="nav-title">語音合成</span><span class="nav-desc">Fish Audio · ' + (voiceOn ? '已開啟，點播放才生成' : '已關閉，使用模擬播放') + '</span></span>' +
+        '<span class="nav-arrow">' + appContext.icon('chevronRight') + '</span>' +
+      '</button>' +
+      '<button class="nav-card settings-menu-card" data-act="open-chat-settings">' +
+        '<span class="nav-icon">' + appContext.icon('chatBubbles') + '</span>' +
+        '<span class="nav-text"><span class="nav-title">聊天室設定</span><span class="nav-desc">個人檔案、總記憶庫、行事曆、主動訊息、聊天存檔</span></span>' +
         '<span class="nav-arrow">' + appContext.icon('chevronRight') + '</span>' +
       '</button>' +
     '</div>' +
@@ -256,12 +315,12 @@ function renderSettingsMenu() {
     '<div class="stack settings-data">' +
       '<div class="backup-group settings-data-actions settings-menu-card">' +
         '<button class="backup-row accent" data-act="data-export">匯出全部資料</button>' +
-        '<label class="backup-row">匯入全部資料' +
+        '<label class="backup-row" tabindex="0" role="button">匯入全部資料' +
           '<input type="file" accept=".json,application/json" data-backup-import style="display:none">' +
         '</label>' +
         '<button class="backup-row settings-delete" data-act="data-clear-all">刪除所有資料</button>' +
       '</div>' +
-      '<div class="backup-hint">劇本、遊玩進度、人物與頭像、世界書、文風素材與摘要將打包成一個 JSON 檔案；匯出時可選擇是否包含 API 連線設定與金鑰。</div>' +
+      '<div class="backup-hint">匯出時可自選主線故事、聊天室、世界書與偏好設定，以及 API 金鑰（預設全選、不含金鑰）；匯入時只會覆蓋備份檔內包含的項目。</div>' +
     '</div>';
 }
 
@@ -361,11 +420,11 @@ function renderStyleListPage() {
       '<div class="wb-scope-grid">' +
         '<button type="button" class="wb-scope-opt ' + (injectMode === 'anchor3' ? 'active' : '') + '" data-act="style-mode" data-mode="anchor3">' +
           '<div class="wb-scope-title">前 3 回錨定（推薦）</div>' +
-          '<div class="wb-scope-desc">開啟或修改後套用前 3 回，之後讓 AI 延續自己的近期語氣，避免反覆照抄。</div>' +
+          '<div class="wb-scope-desc">開啟或修改後僅套用前 3 回。</div>' +
         '</button>' +
         '<button type="button" class="wb-scope-opt ' + (injectMode === 'periodic' ? 'active' : '') + '" data-act="style-mode" data-mode="periodic">' +
           '<div class="wb-scope-title">定期校準</div>' +
-          '<div class="wb-scope-desc">前 2 回套用，之後每 8 回再提醒一次，防止長局文風走偏。</div>' +
+          '<div class="wb-scope-desc">前 2 回套用，之後每 8 回一次。</div>' +
         '</button>' +
       '</div>' +
     '</div>';
@@ -394,8 +453,8 @@ function renderStyleListPage() {
           '</select>' +
         '</div>' +
         '<div class="field">' +
-          '<div class="row between"><label class="label">貼上範例段落</label><span class="count" id="style-new-char-count">' + draftLen + ' 字</span></div>' +
-          '<textarea class="textarea style-editor" data-bind="styleNewDraft.content" placeholder="在這裡貼上你想讓 AI 參考的範例文字…">' + appContext.esc(draft.content || '') + '</textarea>' +
+          '<div class="row between"><label class="label">範例段落</label><span class="count" id="style-new-char-count">' + draftLen + ' 字</span></div>' +
+          '<textarea class="textarea style-editor" data-bind="styleNewDraft.content">' + appContext.esc(draft.content || '') + '</textarea>' +
           '<div class="hint" id="style-new-length-hint"' + (draftLen > 2000 ? '' : ' style="display:none"') + '>這則素材超過 2,000 字，建議精簡成最具代表性的片段，AI 更容易抓到語氣節奏。</div>' +
         '</div>' +
         '<div class="row" style="justify-content:flex-end;gap:8px">' +
@@ -406,7 +465,7 @@ function renderStyleListPage() {
     : '';
 
   const rowsHtml = list.length === 0
-    ? '<div class="empty">目前還沒有文風素材，點上方「貼上新增」或「匯入 .txt」開始建立。</div>'
+    ? '<div class="empty">尚無文風素材</div>'
     : '<div class="stack">' + list.map(function (item) {
         const isOn = item.enabled !== false;
         const applicable = !inGame || isStyleApplicableToCurrentRun(item);
@@ -436,13 +495,13 @@ function renderStyleListPage() {
       }).join('') + '</div>';
 
   return '<div class="page-head">' +
-      appContext.backButton('設定中心', 'settings-page', ' data-page="menu"') +
+      appContext.backButton('設定', 'settings-page', ' data-page="menu"') +
       appContext.renderBookletTitle('文風素材', 'Writing Samples', false) +
       appContext.renderBookletStoryButton() +
     '</div>' +
     '<div class="row between" style="gap:12px;flex-wrap:wrap">' +
-      '<div class="wb-tab-hint" style="flex:1;min-width:220px">可同時開啟多則文風素材；內建預設為唯讀不可修改內容，但可自由開關與指定適用劇本。</div>' +
-      '<label class="btn" style="cursor:pointer;flex:0 0 auto">' + appContext.icon('fileImport') + '<span>匯入 .txt</span>' +
+      '<div class="wb-tab-hint" style="flex:1;min-width:220px">可同時啟用多則素材。內建素材唯讀。</div>' +
+      '<label class="btn" tabindex="0" role="button" style="cursor:pointer;flex:0 0 auto">' + appContext.icon('fileImport') + '<span>匯入 .txt</span>' +
         '<input type="file" accept=".txt,text/plain" data-style-import style="display:none">' +
       '</label>' +
     '</div>' +
@@ -470,15 +529,12 @@ function renderStyleDetailPage() {
           : '<button type="button" class="trash" data-act="style-delete" data-id="' + appContext.esc(item.id) + '" aria-label="刪除此文風素材">' + appContext.icon('trash') + '</button>') +
       '</div>' +
     '</div>' +
-    (item.isDefault
-      ? '<div class="wb-edit-notice">這是內建預設文風素材，文字內容為唯讀不可修改；你仍可切換啟用開關，或設定套用於所有劇本／單一劇本。</div>'
-      : '') +
     '<div class="card" style="gap:10px">' +
       (item.isDefault
         ? ''
         : '<div class="field">' +
             '<label class="label">名稱</label>' +
-            '<input class="input" data-bind="styleExcerpts.' + idx + '.title" value="' + appContext.esc(item.title || '') + '" placeholder="輸入素材名稱">' +
+            '<input class="input" data-bind="styleExcerpts.' + idx + '.title" value="' + appContext.esc(item.title || '') + '">' +
           '</div>' +
           '<div class="field">' +
             '<label class="label">參考重點（選填）</label>' +
@@ -486,8 +542,7 @@ function renderStyleDetailPage() {
           '</div>') +
       '<div class="wb-global-toggle-row">' +
         '<div class="wb-global-toggle-text">' +
-          '<div class="label" style="color:var(--text)">啟用這則素材</div>' +
-          '<div class="hint">可與其他文風素材同時開啟。</div>' +
+          '<div class="label" style="color:var(--text)">啟用</div>' +
         '</div>' +
         '<button type="button" class="switch ' + (isOn ? 'on' : '') + '" data-act="style-toggle" data-id="' + appContext.esc(item.id) + '" aria-pressed="' + (isOn ? 'true' : 'false') + '"></button>' +
       '</div>' +
@@ -505,14 +560,14 @@ function renderStyleDetailPage() {
       '<div class="row between">' +
         '<div class="row" style="gap:6px"><span class="label">範例內容</span><span class="count" id="style-char-count">' + charLen + ' 字</span></div>' +
         (item.isDefault
-          ? '<span class="tiny muted">唯讀</span>'
-          : '<label class="mini-btn">' + appContext.icon('fileImport') + '<span>從 .txt 覆寫</span>' +
+          ? ''
+          : '<label class="mini-btn" tabindex="0" role="button">' + appContext.icon('fileImport') + '<span>從 .txt 覆寫</span>' +
               '<input type="file" accept=".txt,text/plain" data-style-replace="' + appContext.esc(item.id) + '" style="display:none">' +
             '</label>') +
       '</div>' +
       (item.isDefault
         ? '<div class="style-readonly-box">' + appContext.esc(item.content || '') + '</div>'
-        : '<textarea class="textarea style-editor-lg" data-bind="styleExcerpts.' + idx + '.content" placeholder="貼上你想讓 AI 參考的範例段落…">' + appContext.esc(item.content || '') + '</textarea>' +
+        : '<textarea class="textarea style-editor-lg" data-bind="styleExcerpts.' + idx + '.content">' + appContext.esc(item.content || '') + '</textarea>' +
           '<div class="hint" id="style-length-hint"' + (charLen > 2000 ? '' : ' style="display:none"') + '>這則素材超過 2,000 字，建議精簡成最具代表性的片段，AI 更容易抓到語氣節奏。</div>') +
     '</div>';
 }
@@ -611,18 +666,112 @@ function renderApiTutorialCard() {
     '</div>';
 }
 
+const CHAT_API_OVERRIDE_KEY = 'mayday_sim_chat_api_id_v1';
+let apiAssignOpenSlot = '';
+
+function readChatApiOverrideId() {
+  try { return String(localStorage.getItem(CHAT_API_OVERRIDE_KEY) || '').trim(); } catch (e) { return ''; }
+}
+
+function saveChatApiOverrideId(id) {
+  try {
+    const val = String(id || '').trim();
+    if (val) localStorage.setItem(CHAT_API_OVERRIDE_KEY, val);
+    else localStorage.removeItem(CHAT_API_OVERRIDE_KEY);
+  } catch (e) {}
+}
+
+function renderApiAssignCard() {
+  const profiles = appContext.state.apiProfiles || [];
+  if (!profiles.length) return '';
+  const storyProf = activeProfile();
+  const chatOverrideId = readChatApiOverrideId();
+  const chatOverrideProf = chatOverrideId ? profiles.find((p) => p.id === chatOverrideId) : null;
+  const chatProf = chatOverrideProf || storyProf;
+
+  const renderSlot = function (slot, label, activeProf, isFollowStory) {
+    const isOpen = apiAssignOpenSlot === slot;
+    const rightTitle = activeProf ? (activeProf.name || '未命名 API 來源') : '未設定';
+    const rightSub = activeProf
+      ? ((isFollowStory ? '沿用主線 · ' : '') + (activeProf.model || '未填寫模型'))
+      : '請先新增 API 來源';
+    const panelHTML = isOpen
+      ? '<div class="api-pick-panel api-assign-panel">' +
+          (slot === 'chat'
+            ? '<button class="api-pick-item' + (!chatOverrideProf ? ' on' : '') + '" type="button" data-act="api-assign-pick" data-slot="chat" data-id="">' +
+                '<span class="api-pick-main">' +
+                  '<span class="api-pick-name-row"><span class="api-pick-name">沿用主線 AI</span>' + (!chatOverrideProf ? '<span class="mini-tag">使用中</span>' : '') + '</span>' +
+                  '<span class="api-pick-model">' + appContext.esc(storyProf ? ((storyProf.name || '未命名來源') + ' · ' + (storyProf.model || '未填寫模型')) : '跟隨主線設定') + '</span>' +
+                '</span>' +
+                (!chatOverrideProf ? '<span class="api-pick-check">' + appContext.icon('check') + '</span>' : '') +
+              '</button>'
+            : '') +
+          profiles.map(function (p) {
+            const isOn = slot === 'story' ? (p.id === appContext.state.activeApiId) : (chatOverrideProf && p.id === chatOverrideProf.id);
+            return '<button class="api-pick-item' + (isOn ? ' on' : '') + '" type="button" data-act="api-assign-pick" data-slot="' + slot + '" data-id="' + appContext.esc(p.id) + '">' +
+              '<span class="api-pick-main">' +
+                '<span class="api-pick-name-row">' +
+                  '<span class="api-pick-name">' + appContext.esc(p.name || '未命名 API 來源') + '</span>' +
+                  (isOn ? '<span class="mini-tag">使用中</span>' : '') +
+                '</span>' +
+                '<span class="api-pick-model">' + appContext.esc(p.model || '未填寫模型') + '</span>' +
+              '</span>' +
+              (isOn ? '<span class="api-pick-check">' + appContext.icon('check') + '</span>' : '') +
+            '</button>';
+          }).join('') +
+        '</div>'
+      : '';
+    return '<div class="api-assign-group">' +
+      '<button class="api-assign-row" type="button" data-act="api-assign-toggle" data-slot="' + slot + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '">' +
+        '<span class="api-assign-label">' + label + '</span>' +
+        '<span class="api-assign-val">' +
+          '<span class="api-assign-name">' + appContext.esc(rightTitle) + '</span>' +
+          '<span class="api-assign-sub">' + appContext.esc(rightSub) + '</span>' +
+        '</span>' +
+        '<span class="api-assign-arrow">' + appContext.icon(isOpen ? 'chevronDown' : 'chevronRight') + '</span>' +
+      '</button>' +
+      panelHTML +
+    '</div>';
+  };
+
+  return '<div class="card api-assign-card">' +
+    '<div class="card-title">每個地方用什麼</div>' +
+    '<div class="api-assign-list">' +
+      renderSlot('story', '主線', storyProf, false) +
+      renderSlot('chat', '聊天', chatProf, !chatOverrideProf) +
+    '</div>' +
+  '</div>';
+}
+
+function renderVoicePage() {
+  return '<div class="page-head">' +
+      (appContext.state.settingsReturnToChat
+        ? appContext.backButton('返回聊天室設定', 'back-to-chat-settings')
+        : appContext.backButton('設定', 'settings-page', ' data-page="menu"')) +
+      appContext.renderBookletTitle('語音合成', 'Voice Synthesis', false) +
+      appContext.renderBookletStoryButton() +
+    '</div>' +
+    '<div class="stack settings-voice-wrap" id="settings-voice-mount"></div>';
+}
+
 function renderApiPage() {
   const profile = appContext.state.apiEditOpen ? editProfile() : null;
   const idx = profile ? appContext.state.apiProfiles.indexOf(profile) : -1;
+  const chatOverrideId = readChatApiOverrideId();
   return '<div class="page-head">' +
-      appContext.backButton('設定中心', 'settings-page', ' data-page="menu"') +
+      (appContext.state.settingsFromInit
+        ? appContext.backButton('返回開局設定', 'back-to-init')
+        : (appContext.state.settingsReturnToChat
+          ? appContext.backButton('返回聊天室設定', 'back-to-chat-settings')
+          : appContext.backButton('設定', 'settings-page', ' data-page="menu"'))) +
       appContext.renderBookletTitle('API 連線設定', 'API Connections', false) +
       appContext.renderBookletStoryButton() +
     '</div>' +
     renderApiTutorialCard() +
+    renderApiAssignCard() +
     '<div class="card">' +
       '<div class="row between">' +
-        '<div><div class="card-title">API 來源</div><div class="hint">目前沒有預設來源。按「新增來源」再選 OpenAI、DeepSeek 或「其他」；點一下來源可展開編輯，再點一次收起；要換實際使用的來源，按那一張右邊的「使用」</div></div>' +
+        '<div><div class="card-title">管理自己的 API' + (appContext.state.apiProfiles.length ? ' <span class="mini-tag subtle">' + appContext.state.apiProfiles.length + ' 個</span>' : '') + '</div><div class="hint">按「新增來源」選 OpenAI、DeepSeek 或「其他」；點一下來源可展開編輯，再點一次收起。</div></div>' +
         '<button class="btn btn-primary" data-act="api-add">' + appContext.icon('plus') + '<span>新增來源</span></button>' +
       '</div>' +
       '<div class="stack">' +
@@ -631,12 +780,13 @@ function renderApiPage() {
           '<div class="list-item ' + (appContext.state.apiEditOpen && p.id === appContext.state.apiEditId ? 'on' : '') + '" data-act="api-select" data-id="' + appContext.esc(p.id) + '">' +
             '<span class="grow"><span class="row" style="gap:6px"><span class="item-name">' + appContext.esc(p.name || '未命名 API 來源') + '</span>' +
               (String(p.name || '').indexOf(apiProviderLabel(p)) !== 0 ? '<span class="mini-tag subtle">' + appContext.esc(apiProviderLabel(p)) + '</span>' : '') +
-              (p.id === appContext.state.activeApiId ? '<span class="mini-tag">使用中</span>' : '') + '</span>' +
+              (p.id === appContext.state.activeApiId ? '<span class="mini-tag">主線</span>' : '') +
+              (chatOverrideId && p.id === chatOverrideId ? '<span class="mini-tag">聊天</span>' : '') + '</span>' +
               '<span class="item-sub">' + appContext.esc(p.model || '未填寫模型') + '</span>' +
             '</span>' +
             (p.id === appContext.state.activeApiId
               ? ''
-              : '<button class="api-use-btn" data-act="api-use" data-id="' + appContext.esc(p.id) + '">使用</button>') +
+              : '<button class="api-use-btn" data-act="api-use" data-id="' + appContext.esc(p.id) + '">設為主線</button>') +
             '<button class="trash" data-act="api-del" data-id="' + appContext.esc(p.id) + '" aria-label="刪除此 API 來源">' + appContext.icon('trash') + '</button>' +
           '</div>'
         ).join('') +
@@ -801,7 +951,7 @@ function renderBookListPage() {
           '<strong style="font-size:14px">新建世界書</strong>' +
           '<button type="button" class="mini-btn" data-act="wb-new-cancel" aria-label="取消新建">' + appContext.icon('close') + '</button>' +
         '</div>' +
-        '<input id="wb-new-title-input" class="input" placeholder="輸入世界書名稱（例如：霍格華茲日常、文風規範）" value="' + appContext.esc(appContext.state.wbNewTitle || '') + '">' +
+        '<input id="wb-new-title-input" class="input" placeholder="世界書名稱" value="' + appContext.esc(appContext.state.wbNewTitle || '') + '">' +
         '<div class="wb-global-toggle-row">' +
           '<div class="wb-global-toggle-text">' +
             '<div class="wb-scope-title" style="margin-bottom:1px">跨存檔固定</div>' +
@@ -810,15 +960,14 @@ function renderBookListPage() {
           '<button type="button" class="switch ' + (newGlobalOnly ? 'on' : '') + '" data-act="wb-new-global-only" aria-pressed="' + (newGlobalOnly ? 'true' : 'false') + '"></button>' +
         '</div>' +
         (newGlobalOnly
-          ? '<div class="wb-tab-hint">已設為跨存檔固定，建立後將直接全域開啟並套用於所有存檔。</div>'
+          ? '<div class="wb-tab-hint">建立後自動套用至所有存檔。</div>'
           : '<div class="wb-scope-grid">' +
               '<button type="button" class="wb-scope-opt ' + (newScope === 'run' ? 'active' : '') + '" data-act="wb-new-scope" data-scope="run">' +
                 '<div class="wb-scope-title">僅在本局啟用</div>' +
-                '<div class="wb-scope-desc">適合單一世界觀設定（如《霍格華茲日常》），不會影響其他存檔。</div>' +
               '</button>' +
               '<button type="button" class="wb-scope-opt ' + (newScope === 'global' ? 'active' : '') + '" data-act="wb-new-scope" data-scope="global">' +
                 '<div class="wb-scope-title">全域預設啟用</div>' +
-                '<div class="wb-scope-desc">適合通用規則（如文風／語言規範），套用到所有未特別關閉的存檔。</div>' +
+                '<div class="wb-scope-desc">套用至所有未停用的存檔。</div>' +
               '</button>' +
             '</div>') +
         '<div class="row" style="justify-content:flex-end;gap:8px">' +
@@ -844,10 +993,11 @@ function renderBookListPage() {
           '<span>' + appContext.esc(b.title || '未命名世界書') + '</span>' +
           '<span class="count">' + (b.entries ? b.entries.length : 0) + ' 條目</span>' +
           scopeTagsHtml +
+          (window.MaydayMemberProfile.isLockedBuiltinWorldbook(b) ? '<span class="wb-global-tag">預設唯讀</span>' : '') +
           (isGlobalOnly ? '<span class="wb-global-tag">全域固定</span>' : '') +
           (isCustom ? '<span class="wb-custom-tag">本局已自訂</span>' : '') +
         '</div>' +
-        '<div class="wb-desc">' + appContext.esc(b.description || '點擊此處設定此世界書的條目內容…') + (b.requireScript ? '（只限：' + appContext.esc((appContext.state.scripts.find(function (x) { return x.id === b.requireScript; }) || {}).title || '指定劇本') + '）' : '') + '</div>' +
+        (b.description || b.requireScript ? '<div class="wb-desc">' + appContext.esc(b.description || '') + (b.requireScript ? '（只限：' + appContext.esc((appContext.state.scripts.find(function (x) { return x.id === b.requireScript; }) || {}).title || '指定劇本') + '）' : '') + '</div>' : '') +
       '</div>' +
       '<div class="row" style="gap:7px;align-items:center">' +
         '<button class="mini-btn" data-act="wb-export" data-id="' + appContext.esc(b.id) + '" aria-label="匯出這本世界書">' + appContext.icon('download') + '</button>' +
@@ -856,36 +1006,83 @@ function renderBookListPage() {
     '</div>';
   }
 
-  let listHtml = '';
-  if (activeTab === 'run') {
-    const runEditable = books.filter(function (b) { return !b.globalOnly; });
-    const runLocked = books.filter(function (b) { return !!b.globalOnly; });
-    if (runEditable.length && runLocked.length) {
-      listHtml =
-        '<div class="wb-group-head">本局可調</div>' +
-        '<div class="stack">' + runEditable.map(function (b) { return renderWbRow(b, true); }).join('') + '</div>' +
-        '<div class="wb-group-head">全域固定 <span class="tiny muted">（以下開關會套用到所有存檔）</span></div>' +
-        '<div class="stack">' + runLocked.map(function (b) { return renderWbRow(b, true); }).join('') + '</div>';
-    } else if (runLocked.length) {
-      listHtml =
-        '<div class="wb-group-head">全域固定 <span class="tiny muted">（以下開關會套用到所有存檔）</span></div>' +
-        '<div class="stack">' + runLocked.map(function (b) { return renderWbRow(b, true); }).join('') + '</div>';
-    } else {
-      listHtml = '<div class="stack">' + runEditable.map(function (b) { return renderWbRow(b, true); }).join('') + '</div>';
-    }
-  } else {
-    listHtml = '<div class="stack">' + books.map(function (b) { return renderWbRow(b, false); }).join('') + '</div>';
+  const MAYDAY_BAND_WB_IDS = ['wb_mayday_bond', 'wb_mayday_world', 'wb_mayday_material'];
+  const SYSTEM_RULE_WB_IDS = ['wb_narrative_craft', 'wb_chat_style', 'wb_language_standard', 'wb_custom_slot', 'wb_by77_zonghe'];
+  const isRunTab = activeTab === 'run';
+
+  function memberIdOfBook(b) {
+    if (!b) return '';
+    if (b.requireProtag && appContext.getMember(b.requireProtag)) return b.requireProtag;
+    const m = /^wb_(ashin|monster|stone|masa|ming)_(char|romance|trivia)$/.exec(String(b.id || ''));
+    return m ? ('char_' + m[1]) : '';
   }
 
+  const memberGroups = {};
+  const bandBooks = [];
+  const systemBooks = [];
+  const customBooks = [];
+
+  books.forEach(function (b) {
+    const mid = memberIdOfBook(b);
+    if (mid) {
+      if (!memberGroups[mid]) memberGroups[mid] = [];
+      memberGroups[mid].push(b);
+    } else if (MAYDAY_BAND_WB_IDS.indexOf(b.id) >= 0) {
+      bandBooks.push(b);
+    } else if (SYSTEM_RULE_WB_IDS.indexOf(b.id) >= 0) {
+      systemBooks.push(b);
+    } else {
+      customBooks.push(b);
+    }
+  });
+
+  const memberFoldersHtml = (appContext.MAYDAY_MEMBERS || []).map(function (m) {
+    const list = memberGroups[m.id];
+    if (!list || !list.length) return '';
+    const isOpen = !!wbOpenFolders[m.id];
+    const onCount = list.filter(function (b) { return isRunTab ? isWorldbookEnabledForRun(b) : (b.enabled !== false); }).length;
+    return '<div class="wb-folder' + (isOpen ? ' is-open' : '') + '">' +
+      '<button type="button" class="wb-item wb-folder-head" data-act="wb-folder-toggle" data-id="' + appContext.esc(m.id) + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '">' +
+        '<div class="wb-main">' +
+          '<div class="wb-title">' +
+            '<span class="cast-dot" style="background:' + appContext.esc(m.color) + '"></span>' +
+            '<span>' + appContext.esc(m.shortName) + '</span>' +
+            '<span class="count">' + list.length + ' 本</span>' +
+            '<span class="wb-folder-meta">' + (isRunTab ? '本局啟用 ' : '已啟用 ') + onCount + ' / ' + list.length + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<span class="wb-folder-arrow" aria-hidden="true">' + appContext.icon('chevronRight') + '</span>' +
+      '</button>' +
+      (isOpen
+        ? '<div class="stack wb-folder-body">' + list.map(function (b) { return renderWbRow(b, isRunTab); }).join('') + '</div>'
+        : '') +
+    '</div>';
+  }).filter(Boolean).join('');
+
+  const sectionParts = [];
+  if (memberFoldersHtml) {
+    sectionParts.push('<div class="wb-group-head">成員設定 <span class="tiny muted">（點名字展開）</span></div><div class="stack">' + memberFoldersHtml + '</div>');
+  }
+  if (bandBooks.length) {
+    sectionParts.push('<div class="wb-group-head">五月天樂團</div><div class="stack">' + bandBooks.map(function (b) { return renderWbRow(b, isRunTab); }).join('') + '</div>');
+  }
+  if (systemBooks.length) {
+    sectionParts.push('<div class="wb-group-head">寫作與規範</div><div class="stack">' + systemBooks.map(function (b) { return renderWbRow(b, isRunTab); }).join('') + '</div>');
+  }
+  if (customBooks.length) {
+    sectionParts.push('<div class="wb-group-head">劇本與自訂</div><div class="stack">' + customBooks.map(function (b) { return renderWbRow(b, isRunTab); }).join('') + '</div>');
+  }
+  const listHtml = sectionParts.join('');
+
   return '<div class="page-head">' +
-      appContext.backButton('設定中心', 'settings-page', ' data-page="menu"') +
+      appContext.backButton('設定', 'settings-page', ' data-page="menu"') +
       appContext.renderBookletTitle('世界書', 'Lorebooks', false) +
       appContext.renderBookletStoryButton() +
     '</div>' +
     tabsHtml +
     '<div class="row-wrap" style="gap:8px">' +
       '<button class="btn btn-primary" data-act="wb-new">' + appContext.icon('plus') + '<span>New（新建世界書）</span></button>' +
-      '<label class="btn" style="cursor:pointer">' + appContext.icon('fileImport') + '<span>Import（匯入 JSON）</span>' +
+      '<label class="btn" tabindex="0" role="button" style="cursor:pointer">' + appContext.icon('fileImport') + '<span>Import（匯入 JSON）</span>' +
         '<input type="file" accept=".json,application/json" data-wb-import style="display:none">' +
       '</label>' +
     '</div>' +
@@ -1005,26 +1202,36 @@ function renderBookPage() {
   const bookScopes = appContext.normalizeWorldbookScopes(book.scopes, appContext.getDefaultWorldbookScopes(book.id));
   const bookHasStory = bookScopes.indexOf('story') >= 0;
   const bookHasChat = bookScopes.indexOf('chat') >= 0;
+  const isLockedBook = window.MaydayMemberProfile.isLockedBuiltinWorldbook(book);
   return '<div class="page-head">' +
       appContext.backButton('世界書列表', 'wb-back') +
       appContext.renderBookletTitle(appContext.esc(book.title || '未命名世界書'), 'Lorebook', false) +
       '<div class="row" style="gap:6px;justify-content:flex-end">' +
-        (appContext.getBuiltinWorldbookSource(book.id) && book.userEdited
-          ? '<button class="btn" data-act="wb-reset-default">' + appContext.icon('rotate') + '<span>還原預設</span></button>'
-          : '') +
+        (isLockedBook
+          ? '<span class="wb-global-tag">預設唯讀</span>'
+          : (appContext.getBuiltinWorldbookSource(book.id) && book.userEdited
+              ? '<button class="btn" data-act="wb-reset-default">' + appContext.icon('rotate') + '<span>還原預設</span></button>'
+              : '')) +
         '<button class="btn" data-act="wb-export" data-id="' + appContext.esc(book.id) + '">' + appContext.icon('download') + '<span>匯出</span></button>' +
-        (appContext.state.worldbooks.length > 1 ? '<button class="trash" data-act="wb-delete" data-id="' + appContext.esc(book.id) + '">' + appContext.icon('trash') + '</button>' : '') +
+        (!isLockedBook && appContext.state.worldbooks.length > 1 ? '<button class="trash" data-act="wb-delete" data-id="' + appContext.esc(book.id) + '">' + appContext.icon('trash') + '</button>' : '') +
       '</div>' +
     '</div>' +
     '<div class="wb-edit-notice">' +
-      (book.globalOnly
-        ? '這本書已設為跨存檔固定；下方修改內容或條目會直接套用到所有存檔。'
-        : '下方修改書名或條目內容會直接改到全域書庫，同步影響所有使用這本書的存檔。') +
+      (isLockedBook
+        ? '這本為官方性格設定書，內建條目唯讀並會隨版本自動更新；你仍可調整開關、套用模式，或新增自己的補充條目。'
+        : (book.globalOnly
+            ? '這本書已設為跨存檔固定；下方修改內容或條目會直接套用到所有存檔。'
+            : '下方修改書名或條目內容會直接改到全域書庫，同步影響所有使用這本書的存檔。')) +
     '</div>' +
-    '<div class="card">' +
-      '<div class="field"><label class="label">世界書名稱</label><input class="input" data-bind="worldbooks.' + bi + '.title" value="' + appContext.esc(book.title) + '"></div>' +
-      '<div class="field"><label class="label">Description（簡介備註）</label><textarea class="textarea auto-grow compact-auto" rows="1" data-bind="worldbooks.' + bi + '.description">' + appContext.esc(book.description) + '</textarea></div>' +
-    '</div>' +
+    (isLockedBook
+      ? '<div class="card">' +
+          '<div class="field"><div class="label">世界書名稱</div><div class="style-readonly-box">' + appContext.esc(book.title || '未命名世界書') + '</div></div>' +
+          (book.description ? '<div class="field"><div class="label">簡介</div><div class="style-readonly-box">' + appContext.esc(book.description) + '</div></div>' : '') +
+        '</div>'
+      : '<div class="card">' +
+          '<div class="field"><label class="label">世界書名稱</label><input class="input" data-bind="worldbooks.' + bi + '.title" value="' + appContext.esc(book.title) + '"></div>' +
+          '<div class="field"><label class="label">簡介</label><textarea class="textarea auto-grow compact-auto" rows="1" data-bind="worldbooks.' + bi + '.description">' + appContext.esc(book.description) + '</textarea></div>' +
+        '</div>') +
 
     '<div class="card" style="gap:8px">' +
       '<div class="row between"><span class="label">套用模式（可複選）</span></div>' +
@@ -1032,7 +1239,7 @@ function renderBookPage() {
         '<button type="button" class="wb-pill ' + (bookHasStory ? 'on' : '') + '" data-act="wb-scope-toggle" data-id="' + appContext.esc(book.id) + '" data-val="story" aria-pressed="' + (bookHasStory ? 'true' : 'false') + '"><span>主線</span></button>' +
         '<button type="button" class="wb-pill ' + (bookHasChat ? 'on' : '') + '" data-act="wb-scope-toggle" data-id="' + appContext.esc(book.id) + '" data-val="chat" aria-pressed="' + (bookHasChat ? 'true' : 'false') + '"><span>聊天</span></button>' +
       '</div>' +
-      '<div class="hint">預設套用到這本書的所有條目；進入單一條目後可再單獨覆寫。</div>' +
+      '<div class="hint">套用至所有條目，可逐條修改。</div>' +
       '<div class="row between" style="padding-top:8px;border-top:1px solid rgba(var(--border-rgb),.75)"><span class="label">主線劇本範圍</span></div>' +
       '<select class="select" data-bind="worldbooks.' + bi + '.requireScript">' +
         '<option value=""' + (!book.requireScript ? ' selected' : '') + '>所有劇本</option>' +
@@ -1059,7 +1266,7 @@ function renderBookPage() {
       '<button class="btn btn-primary" data-act="entry-new">' + appContext.icon('plus') + '<span>新增條目</span></button>' +
     '</div>' +
     (book.entries.length === 0
-      ? '<div class="empty">這本世界書目前沒有條目，點擊右上角「新增條目」開始建立。</div>'
+      ? '<div class="empty">尚無條目</div>'
       : '<div class="stack">' + book.entries.map((en) => {
           const hasOverride = Array.isArray(en.scopes);
           const ovScopes = hasOverride ? appContext.normalizeWorldbookScopes(en.scopes, []) : null;
@@ -1073,9 +1280,10 @@ function renderBookPage() {
             '<div class="entry-main">' +
               '<div class="entry-title">' +
                 '<span>' + appContext.esc(en.title || '未命名條目') + '</span>' +
+                (isLockedBook && !window.MaydayMemberProfile.isLockedBuiltinEntry(book, en) ? ' <span class="wb-custom-tag">自訂</span>' : '') +
                 (ovLabel ? ' <span class="wb-mode-tag is-override">' + ovLabel + '</span>' : '') +
               '</div>' +
-              '<div class="entry-desc">' + appContext.esc(en.description || en.content || '尚無說明與內容') + '</div>' +
+              '<div class="entry-desc">' + appContext.esc(en.description || en.content || '尚無內容') + '</div>' +
             '</div>' +
             '<div class="row" style="gap:7px">' +
               '<button class="switch ' + (en.enabled ? 'on' : '') + '" data-act="entry-toggle" data-id="' + appContext.esc(en.id) + '"></button>' +
@@ -1157,6 +1365,58 @@ function renderEntryPage() {
     { id: 'after_char', label: '人物設定之後' },
     { id: 'at_depth', label: '聊天記錄裡（深度）' }
   ];
+
+  const isLockedEntry = window.MaydayMemberProfile.isLockedBuiltinEntry(book, entry);
+  if (isLockedEntry) {
+    const strategyLabel = entry.strategy === 'constant' ? '常駐' : (entry.strategy === 'auto' ? '開場判定' : '關鍵字');
+    const posObj = posList.find(function (p) { return p.id === entry.position; });
+    const posLabel = posObj ? posObj.label : entry.position;
+    return '<div class="page-head">' +
+        appContext.backButton('返回條目列表', 'entry-back') +
+        appContext.renderBookletTitle('檢視條目', 'Entry', false) +
+        '<span class="wb-global-tag">預設唯讀</span>' +
+      '</div>' +
+
+      '<div class="card">' +
+        '<div class="row between"><span class="label">啟用此條目</span><button class="switch ' + (entry.enabled ? 'on' : '') + '" data-act="entry-toggle" data-id="' + appContext.esc(entry.id) + '"></button></div>' +
+        '<div class="field"><div class="label">條目標題</div><div class="style-readonly-box">' + appContext.esc(entry.title || '未命名條目') + '</div></div>' +
+        (entry.description ? '<div class="field"><div class="label">簡短摘要</div><div class="style-readonly-box">' + appContext.esc(entry.description) + '</div></div>' : '') +
+      '</div>' +
+
+      '<div class="card">' +
+        '<div class="row between">' +
+          '<span class="label">套用模式（可複選）</span>' +
+          (entryIsOverride
+            ? '<button type="button" class="mini-btn" data-act="entry-scope-reset">跟隨世界書</button>'
+            : '<span class="tiny muted">跟隨世界書</span>') +
+        '</div>' +
+        '<div class="wb-seg">' +
+          '<button type="button" class="wb-pill ' + (entryHasStory ? 'on' : '') + '" data-act="entry-scope-toggle" data-val="story" aria-pressed="' + (entryHasStory ? 'true' : 'false') + '"><span>主線</span></button>' +
+          '<button type="button" class="wb-pill ' + (entryHasChat ? 'on' : '') + '" data-act="entry-scope-toggle" data-val="chat" aria-pressed="' + (entryHasChat ? 'true' : 'false') + '"><span>聊天</span></button>' +
+        '</div>' +
+        '<div class="hint">' + (entryIsOverride
+          ? '已單獨覆寫這則條目的套用模式，不受外層世界書設定影響。'
+          : '目前跟隨這本世界書的設定；點上方按鈕即可只覆寫這則條目。') + '</div>' +
+      '</div>' +
+
+      '<div class="card">' +
+        '<div class="label">觸發設定（唯讀）</div>' +
+        '<div class="wb-readonly-meta">' +
+          '<span>激活方式：' + appContext.esc(strategyLabel) + '</span>' +
+          '<span>注入位置：' + appContext.esc(posLabel) + (entry.position === 'at_depth' ? '（深度 ' + appContext.esc(entry.depth) + '）' : '') + '</span>' +
+          '<span>優先級：' + appContext.esc(entry.order) + '</span>' +
+          '<span>觸發機率：' + appContext.esc(entry.probability) + '%</span>' +
+        '</div>' +
+        (entry.strategy !== 'constant' && entry.keys
+          ? '<div class="field"><div class="label">' + (entry.strategy === 'auto' ? '開場參考詞' : '關鍵字') + '</div><div class="style-readonly-box">' + appContext.esc(entry.keys) + '</div></div>'
+          : '') +
+      '</div>' +
+
+      '<div class="card">' +
+        '<div class="field"><div class="label">條目內容</div><div class="style-readonly-box">' + appContext.esc(entry.content || '') + '</div></div>' +
+      '</div>' +
+      '<button class="btn btn-primary btn-lg" data-act="entry-back">返回條目列表</button>';
+  }
 
   return '<div class="page-head">' +
       appContext.backButton('返回條目列表', 'entry-back') +
@@ -1243,7 +1503,7 @@ function renderEntryPage() {
     '</div>' +
 
     '<div class="card">' +
-      '<div class="field"><label class="label">條目正文內容</label><textarea class="textarea wb-auto wb-auto-lg" rows="6" data-min-height="150" data-bind="' + base + '.content" placeholder="當此條目被觸發時，要注入給 AI 的設定內容…">' + appContext.esc(entry.content) + '</textarea></div>' +
+      '<div class="field"><label class="label">條目內容</label><textarea class="textarea wb-auto wb-auto-lg" rows="6" data-min-height="150" data-bind="' + base + '.content" placeholder="觸發後提供給 AI 的設定">' + appContext.esc(entry.content) + '</textarea></div>' +
     '</div>' +
     '<button class="btn btn-primary btn-lg" data-act="entry-done">完成並返回條目列表</button>';
 }
@@ -1278,6 +1538,7 @@ function handleAction(act, el, e, d) {
 
     case 'settings-page':
       appContext.state.settingsPage = d.page;
+      appContext.state.settingsReturnToChat = false;
       if (d.page === 'lorebook') {
         appContext.state.wbPage = 1;
         appContext.state.wbNewFormOpen = false;
@@ -1394,6 +1655,34 @@ function handleAction(act, el, e, d) {
       appContext.state.showApiKey = false;
       appContext.saveSoon();
       appContext.render();
+      break;
+    }
+
+    case 'api-assign-toggle': {
+      const slot = String(d.slot || '');
+      apiAssignOpenSlot = (apiAssignOpenSlot === slot) ? '' : slot;
+      appContext.render();
+      break;
+    }
+
+    case 'api-assign-pick': {
+      const slot = String(d.slot || '');
+      const id = String(d.id || '');
+      if (slot === 'story') {
+        const target = appContext.state.apiProfiles.find((p) => p.id === id);
+        if (!target) break;
+        appContext.state.activeApiId = target.id;
+        apiAssignOpenSlot = '';
+        appContext.saveSoon();
+        appContext.render();
+        appContext.showToast('已切換主線 API：' + (target.name || '未命名來源'));
+      } else if (slot === 'chat') {
+        saveChatApiOverrideId(id);
+        apiAssignOpenSlot = '';
+        appContext.render();
+        const target = id ? appContext.state.apiProfiles.find((p) => p.id === id) : null;
+        appContext.showToast(target ? ('已切換聊天室 API：' + (target.name || '未命名來源')) : '聊天室已改為沿用主線 AI');
+      }
       break;
     }
 
@@ -1765,6 +2054,7 @@ function handleAction(act, el, e, d) {
     }
 
     case 'wb-delete': {
+      if (window.MaydayMemberProfile.isLockedBuiltinWorldbook(d.id)) return;
       if (availableBooks().length <= 1) return;
       appContext.state.worldbooks = appContext.state.worldbooks.filter((x) => x.id !== d.id);
       if (appContext.state.worldbookOverrides && typeof appContext.state.worldbookOverrides === 'object') {
@@ -1809,6 +2099,13 @@ function handleAction(act, el, e, d) {
     case 'wb-back':
       appContext.state.wbPage = 1;
       appContext.render(true);
+      break;
+
+    case 'wb-folder-toggle':
+      if (d.id) {
+        wbOpenFolders[d.id] = !wbOpenFolders[d.id];
+        appContext.render();
+      }
       break;
 
     case 'entry-new': {
@@ -1859,6 +2156,8 @@ function handleAction(act, el, e, d) {
     case 'entry-delete': {
       const b = currentBook();
       if (!b) return;
+      const target = (b.entries || []).find((x) => x.id === d.id);
+      if (window.MaydayMemberProfile.isLockedBuiltinEntry(b, target)) return;
       b.entries = b.entries.filter((x) => x.id !== d.id);
       appContext.state.activeEntryId = '';
       appContext.state.wbPage = 2;
@@ -1893,8 +2192,9 @@ function handleAction(act, el, e, d) {
       break;
 
     case 'entry-strategy-pick': {
+      const b = currentBook();
       const en = currentEntry();
-      if (en) {
+      if (en && !window.MaydayMemberProfile.isLockedBuiltinEntry(b, en)) {
         en.strategy = (d.val === 'constant' || d.val === 'auto') ? d.val : 'keyword';
         appContext.saveSoon();
         appContext.render();
@@ -1926,8 +2226,9 @@ function handleAction(act, el, e, d) {
     }
 
     case 'entry-pos-pick': {
+      const b = currentBook();
       const en = currentEntry();
-      if (en) {
+      if (en && !window.MaydayMemberProfile.isLockedBuiltinEntry(b, en)) {
         en.position = appContext.normalizeWorldbookPosition(d.val);
         appContext.saveSoon();
         appContext.render();
@@ -1936,8 +2237,9 @@ function handleAction(act, el, e, d) {
     }
 
     case 'entry-step': {
+      const b = currentBook();
       const en = currentEntry();
-      if (en) {
+      if (en && !window.MaydayMemberProfile.isLockedBuiltinEntry(b, en)) {
         const field = d.field;
         const delta = Number(d.delta) || 0;
         const min = d.min === undefined || d.min === '' ? NaN : Number(d.min);
@@ -1971,6 +2273,7 @@ return {
   isStandaloneApp,
   isWorldbookDefaultOnForRun,
   isWorldbookEnabledForRun,
+  mountVoiceSettings,
   paintModelRows,
   renderSettings,
   resolveAutoEntries,

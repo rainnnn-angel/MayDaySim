@@ -15,11 +15,13 @@
   }
 
   function traditionalize(text) {
-    // 保留五月天專輯／主題名稱「后青春期的詩」與瑪莎本名「昇晏」。
+    // 保留專輯名稱、瑪莎本名、音樂用語，以及修正繁體原文被簡轉繁字典誤改的詞。
     return toTraditional
       ? toTraditional(text)
           .replaceAll('後青春期的詩', '后青春期的詩')
+          .replaceAll('和絃', '和弦')
           .replaceAll('升晏', '昇晏')
+          .replaceAll('懷唸', '懷念')
       : text;
   }
 

@@ -879,14 +879,14 @@ function renderTurn(turn, i) {
                 '</button>'
               ).join('') +
             '</div>'
-          : '<div class="tiny muted">（此為舊紀錄，未保存當時選項，可直接修改下方文字）</div>') +
-        '<textarea class="textarea auto-grow" rows="3" data-min-height="84" data-bind="choiceEditDraft.text" placeholder="輸入或微調你想做的事、想說的話...">' + appContext.esc(draft.text) + '</textarea>' +
+          : '<div class="tiny muted">舊紀錄未保留選項</div>') +
+        '<textarea class="textarea auto-grow" rows="3" data-min-height="84" data-bind="choiceEditDraft.text" placeholder="想做的事、想說的話…">' + appContext.esc(draft.text) + '</textarea>' +
         '<div class="edit-section">' +
           '<div class="edit-section-head">' +
             '<span class="edit-section-title">給 AI 的指示</span>' +
             '<button type="button" class="mini-btn" data-act="choice-edit-note-add">' + appContext.icon('plus') + '<span>新增指示</span></button>' +
           '</div>' +
-          '<div class="hint">' + (Array.isArray(turn.aiNotes) ? '這裡的修改只套用到這一回。' : '此回合原本的指示未留存。可為這次重生新增指示。') + '</div>' +
+          '<div class="hint">' + (Array.isArray(turn.aiNotes) ? '僅套用本回' : '原指示未保留，可重新新增。') + '</div>' +
           draft.aiNotes.map((note, noteIdx) =>
             '<div class="row">' +
               '<textarea class="textarea auto-grow grow" rows="2" data-min-height="48" data-max-height="132" data-bind="choiceEditDraft.aiNotes.' + noteIdx + '" aria-label="第 ' + (noteIdx + 1) + ' 條 AI 指示" placeholder="希望 AI 這一回怎麼寫？">' + appContext.esc(note) + '</textarea>' +
@@ -1168,18 +1168,21 @@ function renderPov(turn, i) {
           '<span class="dot"></span><span>' + appContext.esc(label) + '</span></button>';
       }).join('') + '</div>'
     : '';
-  const bodyHTML = collapsed ? '' : (
-    tabsHTML +
-    '<div class="pov-body">' +
-      (current.paragraphs || []).map(function (p) { return '<p>' + appContext.nl2br(p) + '</p>'; }).join('') +
-    '</div>'
-  );
+  const bodyHTML =
+    '<div class="pov-collapse-wrap' + (collapsed ? ' is-collapsed' : '') + '">' +
+      '<div class="pov-collapse-inner">' +
+        tabsHTML +
+        '<div class="pov-body">' +
+          (current.paragraphs || []).map(function (p) { return '<p>' + appContext.nl2br(p) + '</p>'; }).join('') +
+        '</div>' +
+      '</div>' +
+    '</div>';
   return '<div class="pov">' +
-    '<button class="pov-head ' + (collapsed ? 'collapsed' : '') + '" data-act="pov-collapse" data-t="' + i + '">' +
+    '<button class="pov-head ' + (collapsed ? 'collapsed' : '') + '" data-act="pov-collapse" data-t="' + i + '" aria-expanded="' + (collapsed ? 'false' : 'true') + '">' +
       '<span>' + appContext.icon('eye') + '<span>' + appContext.esc(headerTitle) + '</span></span>' +
       (appContext.state.lightTheme
-        ? '<span class="ag-pov-right">' + appContext.AG_LEAF_SVG + appContext.icon(collapsed ? 'chevronDown' : 'chevronUp') + '</span>'
-        : appContext.icon(collapsed ? 'chevronDown' : 'chevronUp')) +
+        ? '<span class="ag-pov-right">' + appContext.AG_LEAF_SVG + appContext.icon('chevronDown') + '</span>'
+        : appContext.icon('chevronDown')) +
     '</button>' +
     bodyHTML +
   '</div>';
@@ -1338,13 +1341,12 @@ function renderTurnEditor(turn, i) {
       '<span>' + appContext.icon('pen') + '單回合完整編輯（依原始順序保留區塊）</span>' +
       '<span class="muted tiny">第 ' + appContext.esc(turn.round) + ' 回</span>' +
     '</div>' +
-    '<div class="hint tiny">連續正文已合併為同一個編輯框（以空行分段）；聊天室與貼文前後會自然分段。可用 ↑ ↓ 調整順序或下方按鈕新增區塊。</div>' +
     (blocks.length === 0
-      ? '<div class="empty">目前沒有內容區塊，請從下方按鈕新增。</div>'
+      ? '<div class="empty">尚無內容</div>'
       : blocks.map((b, bi) => {
       const bPath = base + '.blocks.' + bi;
       const moveBtns =
-        '<span class="row" style="gap:4px">' +
+        '<span class="row" role="group" aria-label="區塊操作" style="gap:4px">' +
           '<button class="mini-btn" data-act="block-move" data-t="' + i + '" data-b="' + bi + '" data-dir="-1"' + (bi === 0 ? ' disabled' : '') + ' aria-label="上移">↑</button>' +
           '<button class="mini-btn" data-act="block-move" data-t="' + i + '" data-b="' + bi + '" data-dir="1"' + (bi === blocks.length - 1 ? ' disabled' : '') + ' aria-label="下移">↓</button>' +
           '<button class="icon-del" data-act="block-del" data-t="' + i + '" data-b="' + bi + '" aria-label="刪除此區塊">' + appContext.icon('trash') + '</button>' +
@@ -1397,7 +1399,7 @@ function renderTurnEditor(turn, i) {
           '<span class="edit-section-title">' + appContext.icon('fileText') + '正文區塊 #' + (bi + 1) + '</span>' +
           moveBtns +
         '</div>' +
-        '<div class="field"><textarea class="textarea auto-grow" rows="' + textRows + '" data-bind="' + bPath + '.content" placeholder="輸入敘事內容（空白行分段）...">' + appContext.esc(b.content) + '</textarea></div>' +
+        '<div class="field"><textarea class="textarea auto-grow" rows="' + textRows + '" data-bind="' + bPath + '.content" placeholder="正文（空行分段）">' + appContext.esc(b.content) + '</textarea></div>' +
       '</div>';
     }).join('')) +
     '<div class="edit-add-bar">' +
@@ -1412,7 +1414,7 @@ function renderTurnEditor(turn, i) {
         '<button class="btn" data-act="pov-add" data-t="' + i + '">' + appContext.icon('plus') + '<span>新增視角</span></button>' +
       '</div>' +
       (povs.length === 0
-        ? '<div class="hint tiny">本回目前沒有角色視角，可點右上角「新增視角」。</div>'
+        ? '<div class="hint tiny">尚無角色視角</div>'
         : povs.map(function (p, pi) {
             const pPath = base + '.povs.' + pi;
             return '<div class="edit-pov-item">' +
@@ -1421,7 +1423,7 @@ function renderTurnEditor(turn, i) {
                 '<button class="icon-del" data-act="pov-remove" data-t="' + i + '" data-p="' + pi + '" aria-label="移除此視角">' + appContext.icon('trash') + '</button>' +
               '</div>' +
               '<div class="field"><input class="input" data-bind="' + pPath + '.title" placeholder="視角標題（例：【怪獸視角】）" value="' + appContext.esc(p.title) + '"></div>' +
-              '<div class="field"><textarea class="textarea auto-grow" rows="4" data-bind="' + pPath + '.text" placeholder="輸入視角內心獨白（以空白行分段）...">' + appContext.esc(p.text) + '</textarea></div>' +
+              '<div class="field"><textarea class="textarea auto-grow" rows="4" data-bind="' + pPath + '.text" placeholder="內心獨白（空行分段）">' + appContext.esc(p.text) + '</textarea></div>' +
             '</div>';
           }).join('')) +
     '</div>' +
@@ -1450,7 +1452,7 @@ function renderMessageEditor(m, ti, bi, mi) {
       '<span class="badge ' + (me ? 'me' : '') + '">' + (me ? '靠右發送' : '靠左接收') + '</span>' +
       '<button class="icon-del" data-act="msg-del" data-t="' + ti + '" data-b="' + bi + '" data-m="' + mi + '" aria-label="刪除此則訊息">' + appContext.icon('trash') + '</button>' +
     '</div>' +
-    '<textarea class="textarea auto-grow compact-auto" rows="1" data-bind="' + base + '.text" placeholder="輸入訊息內容...">' + appContext.esc(m.text) + '</textarea>' +
+    '<textarea class="textarea auto-grow compact-auto" rows="1" data-bind="' + base + '.text" placeholder="訊息內容">' + appContext.esc(m.text) + '</textarea>' +
   '</div>';
 }
 
@@ -1505,7 +1507,7 @@ function renderFooter() {
       '<div class="choices-drawer-inner">' +
         (list.length
           ? renderChoicesList('choices', busy)
-          : '<div class="hint" style="padding:8px 14px 2px">本回未生成選項，請直接輸入行動，或按「重骰」重新生成。</div>') +
+          : '<div class="hint" style="padding:8px 14px 2px">本回無選項，可直接輸入或重骰。</div>') +
       '</div>' +
     '</div>' +
     '<div class="free-row">' +
@@ -1546,7 +1548,7 @@ function aiNoteEntryHTML(entry) {
         '<span class="ai-note-edit-label">編輯指示</span>' +
         aiNoteModeSwitchHTML('edit', appContext.aiNoteState.editMode) +
       '</div>' +
-      '<textarea id="aiNoteEditInput" class="ai-note-textarea ai-note-edit-input auto-grow" rows="2" data-max-height="160" aria-label="編輯指示" placeholder="輸入給 AI 的指示...">' + appContext.esc(appContext.aiNoteState.editText) + '</textarea>' +
+      '<textarea id="aiNoteEditInput" class="ai-note-textarea ai-note-edit-input auto-grow" rows="2" data-max-height="160" aria-label="編輯指示" placeholder="指示內容">' + appContext.esc(appContext.aiNoteState.editText) + '</textarea>' +
       '<div class="ai-note-edit-actions">' +
         '<button type="button" class="btn ai-note-mini-btn" data-act="ai-note-edit-cancel">取消</button>' +
         '<button type="button" class="btn btn-primary ai-note-mini-btn" data-act="ai-note-edit-save" data-id="' + appContext.esc(entry.id) + '">儲存</button>' +
@@ -1569,13 +1571,13 @@ function aiNotePopoverHTML() {
       aiNoteModeSwitchHTML('draft', appContext.aiNoteState.draftMode) +
     '</div>' +
     '<div class="ai-note-compose">' +
-      '<textarea id="aiNoteInput" class="ai-note-textarea ai-note-draft auto-grow" rows="2" data-max-height="160" aria-label="新的 AI 指示" placeholder="輸入給 AI 的指示...">' + appContext.esc(appContext.aiNoteState.draftText) + '</textarea>' +
+      '<textarea id="aiNoteInput" class="ai-note-textarea ai-note-draft auto-grow" rows="2" data-max-height="160" aria-label="新的 AI 指示" placeholder="指示內容">' + appContext.esc(appContext.aiNoteState.draftText) + '</textarea>' +
       '<button type="button" class="btn btn-primary ai-note-add-btn" data-act="ai-note-add">新增</button>' +
     '</div>' +
     '<div class="ai-note-list" id="aiNoteList">' +
       (entries.length
         ? entries.map(aiNoteEntryHTML).join('')
-        : '<div class="ai-note-empty">尚無指示。輸入後按「新增」或 Enter 加入。</div>') +
+        : '<div class="ai-note-empty">Enter 可新增指示</div>') +
     '</div>' +
     (entries.length
       ? '<div class="ai-note-footer"><button type="button" class="btn ai-note-clear-all" data-act="ai-note-clear">全部清除</button></div>'
@@ -2878,10 +2880,21 @@ function handleAction(act, d) {
     }
 
     case 'pov-collapse': {
-      const turn = appContext.state.turns[Number(d.t)];
-      if (turn) turn.povCollapsed = !turn.povCollapsed;
+      const turnIdx = Number(d.t);
+      const turn = appContext.state.turns[turnIdx];
+      if (!turn) break;
+      turn.povCollapsed = !turn.povCollapsed;
       appContext.saveSoon();
-      appContext.render();
+      const headBtn = document.querySelector('.pov-head[data-act="pov-collapse"][data-t="' + turnIdx + '"]');
+      const povBox = headBtn ? headBtn.closest('.pov') : null;
+      const wrap = povBox ? povBox.querySelector('.pov-collapse-wrap') : null;
+      if (headBtn && wrap) {
+        headBtn.classList.toggle('collapsed', !!turn.povCollapsed);
+        headBtn.setAttribute('aria-expanded', turn.povCollapsed ? 'false' : 'true');
+        wrap.classList.toggle('is-collapsed', !!turn.povCollapsed);
+      } else {
+        appContext.render();
+      }
       break;
     }
 
@@ -2942,26 +2955,36 @@ function handleAction(act, d) {
         drawer.classList.remove('is-scroll-revealing');
         drawer.style.opacity = '';
         drawer.style.pointerEvents = '';
+        if (drawer._onTransitionEnd) {
+          drawer.removeEventListener('transitionend', drawer._onTransitionEnd);
+          drawer._onTransitionEnd = null;
+        }
         const fullH = inner.offsetHeight;
         if (nextExpanded) {
           drawer.style.height = drawer.offsetHeight + 'px';
           void drawer.offsetHeight;
           f.classList.add('expanded');
           drawer.style.height = fullH + 'px';
-          const onEnd = function () {
+          const onEnd = function (ev) {
+            if (ev && ev.propertyName !== 'height') return;
             drawer.removeEventListener('transitionend', onEnd);
+            if (drawer._onTransitionEnd === onEnd) drawer._onTransitionEnd = null;
             if (appContext.state.choicesExpanded) drawer.style.height = '';
           };
+          drawer._onTransitionEnd = onEnd;
           drawer.addEventListener('transitionend', onEnd);
         } else {
           drawer.style.height = drawer.offsetHeight + 'px';
           void drawer.offsetHeight;
           f.classList.remove('expanded');
           drawer.style.height = '0px';
-          const onEnd = function () {
+          const onEnd = function (ev) {
+            if (ev && ev.propertyName !== 'height') return;
             drawer.removeEventListener('transitionend', onEnd);
+            if (drawer._onTransitionEnd === onEnd) drawer._onTransitionEnd = null;
             if (!appContext.state.choicesExpanded) drawer.style.height = '';
           };
+          drawer._onTransitionEnd = onEnd;
           drawer.addEventListener('transitionend', onEnd);
         }
         const chevronBtn = f.querySelector('.footer-head .mini-btn');

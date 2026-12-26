@@ -14,19 +14,19 @@ function renderScriptsView() {
         '<span class="import-sim-icon">' + appContext.icon('wand') + '</span>' +
         '<span style="display:flex;flex-direction:column;gap:2px;min-width:0">' +
           '<span class="import-sim-title">導入模擬器</span>' +
-          '<span class="hint" style="text-align:left">把現成的規則書 TXT 拆成可用劇本</span>' +
+          '<span class="hint" style="text-align:left">把規則書拆成可用劇本</span>' +
         '</span>' +
       '</button>' +
 
       (appContext.state.txtImportOpen
         ? '<div class="row" style="justify-content:flex-end;padding-top:9px;margin-top:2px;border-top:1px solid rgba(var(--cobalt-rgb),.32)">' +
-            '<button class="mini-btn" data-act="txt-import-mode-toggle">' + appContext.icon(appContext.state.txtImportMode === 'file' ? 'fileText' : 'fileUp') + '<span>' + (appContext.state.txtImportMode === 'file' ? '貼上' : '導入') + '</span></button>' +
+            '<button class="mini-btn" data-act="txt-import-mode-toggle">' + appContext.icon(appContext.state.txtImportMode === 'file' ? 'fileText' : 'fileUp') + '<span>' + (appContext.state.txtImportMode === 'file' ? '貼上' : '匯入 TXT 檔案') + '</span></button>' +
           '</div>' +
           (appContext.state.txtImportMode === 'file'
             ? '<label class="dropzone">' +
                 '<div class="drop-icon">' + appContext.icon('fileUp') + '</div>' +
-                '<div class="drop-title">點擊選擇導入文件</div>' +
-                '<div class="hint">支援 UTF-8 檔案；這種方式適合已經有 .txt 檔的人</div>' +
+                '<div class="drop-title">選擇檔案</div>' +
+                '<div class="hint">支援 UTF-8 .txt</div>' +
                 '<input type="file" accept=".txt,text/plain" data-script-file style="display:none">' +
               '</label>'
             : '<div class="paste-panel">' +
@@ -34,7 +34,7 @@ function renderScriptsView() {
                 '<div class="field"><label class="label">規則書名稱（選填）</label>' +
                   '<input class="input" data-bind="txtPasteDraft.name" placeholder="例：曖昧關係模擬器" value="' + appContext.esc(appContext.state.txtPasteDraft.name) + '"></div>' +
                 '<div class="field"><label class="label">規則書全文</label>' +
-                  '<textarea class="textarea mono" rows="12" data-bind="txtPasteDraft.text" placeholder="把導入內容直接貼在這裡…">' + appContext.esc(appContext.state.txtPasteDraft.text) + '</textarea></div>' +
+                  '<textarea class="textarea mono" rows="12" data-bind="txtPasteDraft.text">' + appContext.esc(appContext.state.txtPasteDraft.text) + '</textarea></div>' +
                 '<div class="row" style="justify-content:flex-end">' +
                   '<button class="btn btn-primary" data-act="txt-paste-start">' + appContext.icon('wand') + '<span>開始分析</span></button></div>' +
               '</div>') +
@@ -48,9 +48,9 @@ function renderScriptsView() {
 
     '<div class="stack">' +
       '<div class="row between" style="gap:8px;flex-wrap:wrap">' +
-        '<div><div class="card-title">選擇模擬器劇本</div><div class="hint">點擊「開啟新局」或「重新開局」進入四階段初始化流程</div></div>' +
+        '<div><div class="card-title">選擇劇本</div></div>' +
         '<div class="row" style="gap:6px;flex-wrap:wrap">' +
-          '<label class="btn" style="cursor:pointer">' + appContext.icon('upload') + '<span>匯入劇本</span>' +
+          '<label class="btn" tabindex="0" role="button" style="cursor:pointer">' + appContext.icon('upload') + '<span>匯入劇本</span>' +
             '<input type="file" accept=".json,application/json" data-script-json-import style="display:none">' +
           '</label>' +
           '<button class="btn" data-act="script-add-toggle">' + appContext.icon('plus') + '<span>新增劇本</span></button>' +
@@ -104,15 +104,15 @@ function renderScriptCard(s) {
 function renderAddScriptForm() {
   const d = appContext.state.newScriptDraft;
   return '<div class="card" style="border-color:rgba(var(--bright-rgb),.65)">' +
-    '<div class="row between"><span class="card-title" style="color:var(--bright)">手動新增劇本</span>' +
+    '<div class="row between"><span class="card-title" style="color:var(--bright)">新增劇本</span>' +
       '<button class="mini-btn" data-act="script-add-toggle">' + appContext.icon('close') + '<span>取消</span></button></div>' +
     '<div class="field"><label class="label">劇本名稱</label>' +
       '<input class="input" data-bind="newScriptDraft.title" placeholder="例：校園樂團時期 / 平行世界線" value="' + appContext.esc(d.title) + '"></div>' +
-    '<div class="field"><label class="label">簡短簡介</label>' +
-      '<textarea class="textarea" rows="2" data-bind="newScriptDraft.shortDesc" placeholder="描述這個模擬器的背景與氛圍...">' + appContext.esc(d.shortDesc) + '</textarea></div>' +
+    '<div class="field"><label class="label">簡介</label>' +
+      '<textarea class="textarea" rows="2" data-bind="newScriptDraft.shortDesc" placeholder="背景與氛圍">' + appContext.esc(d.shortDesc) + '</textarea></div>' +
     '<div class="field"><label class="label">開頭引言（選填）</label>' +
       '<textarea class="textarea auto-grow compact-auto" rows="1" data-bind="newScriptDraft.quote" placeholder="例：「如果那天沒有下雨……」">' + appContext.esc(d.quote) + '</textarea></div>' +
-    '<button class="btn btn-primary" data-act="script-add-save">' + appContext.icon('check') + '<span>加入劇本列表</span></button>' +
+    '<button class="btn btn-primary" data-act="script-add-save">' + appContext.icon('check') + '<span>新增劇本</span></button>' +
   '</div>';
 }
 
@@ -437,14 +437,14 @@ function renderTxtImportView() {
      '<span class="tag">REVIEW</span>' +
    '</div>' +
 
-   '<div class="hint">AI 已將「' + appContext.esc(ti.fileName) + '」的導入內容拆解完成。你可以直接修改文字、開關條目，確認無誤後點最下方寫入。</div>' +
+   '<div class="hint">「' + appContext.esc(ti.fileName) + '」分析完成，可修改內容與條目。</div>' +
    renderImportLedger(ti, r) +
 
    renderAccCard('basic', 'book', '1. 劇本基本與開局', r.title || '標題與簡介', open.basic,
      '<div class="field"><label class="label">劇本標題</label><input class="input" data-bind="txtImport.result.title" value="' + appContext.esc(r.title) + '"></div>' +
      '<div class="field"><label class="label">一句話簡介</label><textarea class="textarea auto-grow compact-auto" rows="1" data-bind="txtImport.result.shortDesc">' + appContext.esc(r.shortDesc) + '</textarea></div>' +
      '<div class="field"><label class="label">開頭引言（選填）</label><textarea class="textarea auto-grow compact-auto" rows="1" data-bind="txtImport.result.quote">' + appContext.esc(r.quote) + '</textarea></div>' +
-     '<div class="field"><label class="label">開局第一頁世界觀長文（空行分段）</label><textarea class="textarea" rows="5" data-bind="txtImport.result.longDescText">' + appContext.esc(r.longDescText) + '</textarea></div>'
+     '<div class="field"><label class="label">開場世界觀（空行分段）</label><textarea class="textarea" rows="5" data-bind="txtImport.result.longDescText">' + appContext.esc(r.longDescText) + '</textarea></div>'
    ) +
 
    renderAccCard('system', 'fileText', '2. 系統規則（System Prompt）', '完整保留 ' + r.systemPrompt.length + ' 字（僅剔除表單、過濾項與情境分支）', open.system,
@@ -454,9 +454,9 @@ function renderTxtImportView() {
    renderAccCard('fields', 'compass', '3. 數值疊加與開局欄位',
      '疊加數值 ' + nowOnCount + '/' + r.nowFields.length + ' 項・P3 ' + r.p3Fields.length + ' 項・P4 ' + r.p4Fields.length + ' 項',
      open.fields,
-     '<div class="hint">已自動保留基底數值（本局動態＋重要 NPC／可攻略的好感度、信任度、熟悉度）。下方為本劇額外疊加的參數，可逐條開關：</div>' +
+     '<div class="hint">已保留本局動態、好感度、信任度與熟悉度。以下為劇本額外數值。</div>' +
      (r.nowFields.length === 0
-       ? '<div class="tiny muted">本劇無額外疊加數值，將直接使用基底預設。</div>'
+       ? '<div class="tiny muted">僅使用預設數值</div>'
        : r.nowFields.map(function (f, i) {
            return '<div class="fb-card" style="padding:8px 10px;' + (f.enabled ? '' : 'opacity:.5') + '">' +
              '<div class="row between">' +
@@ -481,9 +481,9 @@ function renderTxtImportView() {
            (r.p4Fields.length
              ? '<div class="tiny muted">【P4 故事設定】' + r.p4Fields.map(describeImportField).join('；') + '</div>'
              : '') +
-             '<div class="tiny muted">〔開關〕＝玩家在這題會看到的按鈕；導入後仍可在劇本編輯器逐題調整。</div>' +
+             '<div class="tiny muted">〔開關〕為玩家可見按鈕，匯入後可修改。</div>' +
          '</div>'
-       : '<div class="tiny muted">已關閉：將沿用系統預設的開局表單。</div>')
+       : '<div class="tiny muted">使用預設開局表單</div>')
    ) +
 
    renderAccCard('wb', 'bookmark', '4. 自動拆解的世界書條目', '將導入 ' + wbOnCount + ' / ' + r.worldbookEntries.length + ' 則條目', open.wb,
@@ -509,7 +509,7 @@ function renderTxtImportView() {
      '共 ' + r.filteredItems.length + ' 項（預設不導入，已手動保留 ' + fltOnCount + ' 項）',
      open.filtered,
      (r.filteredItems.length === 0
-       ? '<div class="empty">沒有偵測到衝突或需過濾的項目。</div>'
+       ? '<div class="empty">無衝突或過濾項目</div>'
        : '<div class="warn-banner">' + appContext.icon('alertTriangle') + '<div>以下項目與通用世界書重複、與 XML 格式衝突，或可能造成角色 OOC，已預設關閉。若確定要併入 System Prompt，請手動開啟開關。</div></div>' +
          r.filteredItems.map(function (f, i) {
            return '<div class="fb-card" style="' + (f.include ? 'border-color:var(--warn-border)' : 'opacity:.72') + '">' +
@@ -637,12 +637,12 @@ function ensureScriptSchema(s) {
   if (typeof s.systemPrompt !== 'string') s.systemPrompt = '';
   if (!Array.isArray(s.p3Fields)) {
     s.p3Fields = [
-      { id: 'f_name', label: '姓名', type: 'short', options: [], placeholder: '請輸入你的姓名' },
+      { id: 'f_name', label: '姓名', type: 'short', options: [], placeholder: '' },
       { id: 'f_age', label: '年齡', type: 'short', options: [], placeholder: '須成年' },
       { id: 'f_id', label: '身份', type: 'select', options: ['娛樂圈', '音樂產業', '五月天團隊', '上班族', '自由工作者', '學生', '粉絲歌迷'], placeholder: '可自定義補充' },
       { id: 'f_rel', label: '和他的關係', type: 'select', options: ['陌生人', '見過幾次', '普通朋友', '熟識好友', '曖昧中', '交往中', '前任重逢'], placeholder: '' },
-      { id: 'f_appearance', label: '外貌、身材、穿衣風格', type: 'long', options: [], placeholder: '（留白或自由描述）' },
-      { id: 'f_personality', label: '性格、說話習慣', type: 'long', options: [], placeholder: '（留白或自由描述）' }
+      { id: 'f_appearance', label: '外貌、身材、穿衣風格', type: 'long', options: [], placeholder: '' },
+      { id: 'f_personality', label: '性格、說話習慣', type: 'long', options: [], placeholder: '' }
     ];
   }
   if (!Array.isArray(s.p4Fields)) {
@@ -792,39 +792,40 @@ function renderScriptEditView() {
     '<div class="page-head">' +
       appContext.backButton('返回', 'view-scripts') +
       '<h2 class="page-title">編輯劇本</h2>' +
-      '<div class="row" style="gap:6px;justify-self:end">' +
+      '<div class="row" style="gap:8px;justify-self:end;align-items:center">' +
+        '<span class="hint" style="font-size:12px">已自動儲存</span>' +
         (isBuiltin && s.userEdited ? '<button class="btn" data-act="script-reset-default">' + appContext.icon('rotate') + '<span>還原預設</span></button>' : '') +
-        '<button class="btn btn-primary" data-act="script-edit-save">' + appContext.icon('check') + '<span>保存</span></button>' +
+        '<button class="btn btn-primary" data-act="script-edit-save">' + appContext.icon('check') + '<span>完成</span></button>' +
       '</div>' +
     '</div>' +
 
     '<div class="card">' +
       '<div class="field"><label class="label">劇本標題</label>' +
-        '<input class="input" data-bind="' + base + '.title" placeholder="劇本標題" value="' + appContext.esc(s.title) + '"></div>' +
+        '<input class="input" aria-label="劇本標題" data-bind="' + base + '.title" value="' + appContext.esc(s.title) + '"></div>' +
       '<div class="field"><label class="label">一句話簡介</label>' +
-        '<textarea class="textarea auto-grow compact-auto" rows="1" data-bind="' + base + '.shortDesc" placeholder="一句話描述這個劇本...">' + appContext.esc(s.shortDesc) + '</textarea></div>' +
+        '<textarea class="textarea auto-grow compact-auto" rows="1" aria-label="一句話簡介" data-bind="' + base + '.shortDesc">' + appContext.esc(s.shortDesc) + '</textarea></div>' +
     '</div>' +
 
     renderAccCard('system', 'fileText', '系統規則（System Prompt）',
       s.systemPrompt ? '已填寫 ' + s.systemPrompt.length + ' 字' : '去除角色與初始化後的核心規則',
       open.system,
-      '<div class="hint">此區存放整理後的核心系統規則（不含角色設定與初始化流程）。</div>' +
-      '<textarea class="textarea mono" rows="10" data-bind="' + base + '.systemPrompt" placeholder="貼上或微調 AI 整理後的 System Prompt...">' + appContext.esc(s.systemPrompt) + '</textarea>'
+      '<div class="hint">不含角色設定與開局流程。</div>' +
+      '<textarea class="textarea mono" rows="10" aria-label="系統規則（System Prompt）" data-bind="' + base + '.systemPrompt">' + appContext.esc(s.systemPrompt) + '</textarea>'
     ) +
 
     renderAccCard('opening', 'book', '開局設定',
-      s.shortDesc || '世界觀簡介・開局第一頁給玩家看',
+      s.shortDesc || '開場世界觀',
       open.opening,
-      '<div class="row between"><span class="label">世界觀簡介</span><span class="tiny muted">開局第一頁給玩家看</span></div>' +
-      '<textarea class="textarea" rows="7" data-script-longdesc="' + si + '" placeholder="輸入開局第一頁的世界觀與開場文字（以空白行分段）...">' + appContext.esc(longText) + '</textarea>' +
+      '<div class="row between"><span class="label">世界觀簡介</span></div>' +
+      '<textarea class="textarea" rows="7" aria-label="世界觀簡介" data-script-longdesc="' + si + '" placeholder="空行分段">' + appContext.esc(longText) + '</textarea>' +
       '<div class="field"><label class="label">開頭引言（選填）</label>' +
-        '<textarea class="textarea auto-grow compact-auto" rows="1" data-bind="' + base + '.quote" placeholder="例：「有些人，認識很久才開始心動。」">' + appContext.esc(s.quote || '') + '</textarea></div>'
+        '<textarea class="textarea auto-grow compact-auto" rows="1" aria-label="開頭引言（選填）" data-bind="' + base + '.quote" placeholder="例：「有些人，認識很久才開始心動。」">' + appContext.esc(s.quote || '') + '</textarea></div>'
     ) +
 
     renderAccCard('player', 'users', '玩家資料',
       s.p3Fields.length + ' 項',
       open.player,
-      '<div class="row between"><span class="hint">開局時玩家要填的資料</span>' +
+      '<div class="row" style="justify-content:flex-end">' +
         '<button class="btn" data-act="sf-add" data-group="p3Fields">' + appContext.icon('plus') + '<span>新增欄位</span></button></div>' +
       renderFieldBuilderList(si, 'p3Fields', s.p3Fields)
     ) +
@@ -832,7 +833,7 @@ function renderScriptEditView() {
     renderAccCard('story', 'sliders', '故事設定',
       s.p4Fields.length + ' 項',
       open.story,
-      '<div class="row between"><span class="hint">開局時玩家要選的劇情走向與風格</span>' +
+      '<div class="row" style="justify-content:flex-end">' +
         '<button class="btn" data-act="sf-add" data-group="p4Fields">' + appContext.icon('plus') + '<span>新增欄位</span></button></div>' +
       renderFieldBuilderList(si, 'p4Fields', s.p4Fields)
     ) +
@@ -857,10 +858,10 @@ function renderScriptEditView() {
             return '<button class="opt-pill ' + (curTab === t.id ? 'on' : '') + '" data-act="script-now-tab" data-tab="' + t.id + '">' + t.label + '</button>';
           }).join('') +
         '</div>' +
-        '<div class="row between"><span class="hint">此分頁的欄位會套用到對應對象</span>' +
+        '<div class="row" style="justify-content:flex-end">' +
           '<button class="btn" data-act="script-now-add">' + appContext.icon('plus') + '<span>新增欄位</span></button></div>' +
         (filtered.length === 0
-          ? '<div class="empty">此分頁目前沒有欄位，點擊右上角「新增欄位」建立。</div>'
+          ? '<div class="empty">尚無欄位</div>'
           : filtered.map(function (item) {
               const f = item.f, fi = item.fi;
               const nb = base + '.nowFields.' + fi;
@@ -868,14 +869,14 @@ function renderScriptEditView() {
               const locked = isLockedAffinityField(f);
               return '<div class="editor-msg">' +
                 '<div class="editor-msg-top">' +
-                  '<input class="input grow" data-bind="' + nb + '.key" placeholder="欄位名稱（例：好感度 / 掉馬度）" value="' + appContext.esc(f.key) + '"' + (locked ? ' disabled' : '') + '>' +
+                  '<input class="input grow" aria-label="狀態欄位名稱" data-bind="' + nb + '.key" placeholder="欄位名稱（例：好感度 / 掉馬度）" value="' + appContext.esc(f.key) + '"' + (locked ? ' disabled' : '') + '>' +
                   (locked
                     ? '<span class="mini-tag subtle">必備</span>'
                     : '<button class="icon-del" data-act="script-now-del" data-i="' + fi + '" aria-label="刪除此欄位">' + appContext.icon('trash') + '</button>') +
                 '</div>' +
                 '<div class="row" style="gap:6px">' +
                   '<span class="tiny muted">類型</span>' +
-                  '<select class="select-mini" style="flex:0 0 96px;min-width:0" data-act="script-now-type" data-i="' + fi + '"' + (locked ? ' disabled' : '') + '>' +
+                  '<select class="select-mini" aria-label="狀態欄位類型" style="flex:0 0 96px;min-width:0" data-act="script-now-type" data-i="' + fi + '"' + (locked ? ' disabled' : '') + '>' +
                     '<option value="text"' + (!isNum ? ' selected' : '') + '>文字</option>' +
                     '<option value="number"' + (isNum ? ' selected' : '') + '>數值</option>' +
                   '</select>' +
@@ -883,15 +884,15 @@ function renderScriptEditView() {
                 (isNum
                   ? '<div class="grid2">' +
                       '<div class="field"><label class="label">起始值</label>' +
-                        '<input class="input mono" type="number" data-bind="' + nb + '.startVal" data-type="number" placeholder="0" value="' + appContext.esc(f.startVal != null ? f.startVal : 0) + '"></div>' +
+                        '<input class="input mono" type="number" aria-label="起始值" data-bind="' + nb + '.startVal" data-type="number" placeholder="0" value="' + appContext.esc(f.startVal != null ? f.startVal : 0) + '"></div>' +
                       '<div class="field"><label class="label">結束值（上限）</label>' +
-                        '<input class="input mono" type="number" data-bind="' + nb + '.endVal" data-type="number" placeholder="' + (f.noEnd ? '無上限' : '100') + '" value="' + (f.noEnd ? '' : appContext.esc(f.endVal != null ? f.endVal : 100)) + '"' + (f.noEnd ? ' disabled' : '') + '></div>' +
+                        '<input class="input mono" type="number" aria-label="結束值（上限）" data-bind="' + nb + '.endVal" data-type="number" placeholder="' + (f.noEnd ? '無上限' : '100') + '" value="' + (f.noEnd ? '' : appContext.esc(f.endVal != null ? f.endVal : 100)) + '"' + (f.noEnd ? ' disabled' : '') + '></div>' +
                     '</div>' +
                     '<div class="row between" style="padding-top:2px">' +
-                      '<span class="tiny muted">無結束值（不設上限）</span>' +
+                      '<span class="tiny muted">無上限</span>' +
                       '<button class="switch ' + (f.noEnd ? 'on' : '') + '" data-act="script-now-noend" data-i="' + fi + '"></button>' +
                     '</div>'
-                  : '<input class="input" data-bind="' + nb + '.defaultVal" placeholder="初始值（選填）" value="' + appContext.esc(f.defaultVal || '') + '">') +
+                  : '<input class="input" aria-label="初始值（選填）" data-bind="' + nb + '.defaultVal" placeholder="初始值（選填）" value="' + appContext.esc(f.defaultVal || '') + '">') +
               '</div>';
             }).join(''));
       })()
@@ -912,7 +913,7 @@ function renderAccCard(secKey, icName, title, sub, isOpen, bodyHTML) {
 }
 
 function renderFieldBuilderList(si, group, list) {
-  if (!list.length) return '<div class="empty">尚無欄位，點擊右上角「新增欄位」建立。</div>';
+  if (!list.length) return '<div class="empty">尚無欄位</div>';
   return list.map(function (f, fi) {
     const fb = 'scripts.' + si + '.' + group + '.' + fi;
     const opts = Array.isArray(f.options) ? f.options : [];
@@ -920,7 +921,7 @@ function renderFieldBuilderList(si, group, list) {
     return '<div class="fb-card">' +
 
       '<div class="fb-top">' +
-        '<input class="input grow" data-bind="' + fb + '.label" placeholder="欄位名稱（例：姓名 / 身份 / 想發展的關係）" value="' + appContext.esc(f.label) + '">' +
+        '<input class="input grow" aria-label="開局表單欄位名稱" data-bind="' + fb + '.label" placeholder="欄位名稱（例：姓名 / 身份 / 想發展的關係）" value="' + appContext.esc(f.label) + '">' +
         '<button class="icon-move" data-act="sf-move" data-group="' + group + '" data-i="' + fi + '" data-dir="-1" aria-label="上移">↑</button>' +
         '<button class="icon-move" data-act="sf-move" data-group="' + group + '" data-i="' + fi + '" data-dir="1" aria-label="下移">↓</button>' +
         '<button class="icon-del" data-act="sf-del" data-group="' + group + '" data-i="' + fi + '" aria-label="刪除此欄位">' + appContext.icon('trash') + '</button>' +
@@ -940,10 +941,10 @@ function renderFieldBuilderList(si, group, list) {
                     '<button data-act="sf-opt-del" data-group="' + group + '" data-i="' + fi + '" data-oi="' + oi + '" aria-label="移除選項">' + appContext.icon('close') + '</button>' +
                   '</span>';
                 }).join('')
-              : '<span class="tiny muted">尚未新增選項</span>') +
+              : '<span class="tiny muted">尚無選項</span>') +
           '</div>' +
           '<div class="row" style="gap:6px">' +
-            '<input class="input grow" id="' + optInputId + '" placeholder="輸入選項，可用 / 一次新增多個">' +
+            '<input class="input grow" aria-label="新增選項" id="' + optInputId + '" placeholder="多個選項用 / 分隔">' +
             '<button class="btn" data-act="sf-opt-add" data-group="' + group + '" data-i="' + fi + '" data-input="' + optInputId + '">' + appContext.icon('plus') + '<span>加入</span></button>' +
           '</div>' +
           '<div class="row between" style="padding-top:2px">' +
@@ -955,12 +956,12 @@ function renderFieldBuilderList(si, group, list) {
             '<button class="switch ' + (f.allowCustom === true ? 'on' : '') + '" data-act="sf-toggle-custom" data-group="' + group + '" data-i="' + fi + '"></button>' +
           '</div>' +
           '<div class="row between" style="padding-top:2px">' +
-            '<span class="tiny muted">允許玩家補充這題</span>' +
+            '<span class="tiny muted">允許補充</span>' +
             '<button class="switch ' + (f.allowNote !== false ? 'on' : '') + '" data-act="sf-toggle-note" data-group="' + group + '" data-i="' + fi + '"></button>' +
           '</div>'
         : '') +
 
-      '<input class="input" data-bind="' + fb + '.placeholder" placeholder="提示文字（玩家看到的說明，選填）" value="' + appContext.esc(f.placeholder) + '">' +
+      '<input class="input" aria-label="輸入框提示文字" data-bind="' + fb + '.placeholder" placeholder="提示文字（選填）" value="' + appContext.esc(f.placeholder) + '">' +
 
     '</div>';
   }).join('');
@@ -991,7 +992,7 @@ function deleteScriptById(id) {
     appContext.state.choices = [];
     appContext.state.selectedChoiceKeys = [];
     appContext.state.storySummary = appContext.clone(appContext.DEFAULTS.storySummary);
-    appContext.state.simulatorTitle = '五月天模擬器';
+    appContext.state.simulatorTitle = '五月紀事';
     appContext.state.searchQuery = '';
     appContext.state.freeText = '';
     appContext.state.view = 'scripts';

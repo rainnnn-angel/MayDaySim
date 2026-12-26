@@ -1,64 +1,158 @@
 /* 全資料、單局與劇本匯入匯出、存檔格 */
 (window.MaydayFeatures ||= {}).backups = function (appContext) {
 
-/* ---------- 全部資料匯出／匯入（匯出時由玩家決定是否含 API 連線設定與金鑰） ---------- */
-function exportAllData(includeApi) {
+/* ---------- 全部資料匯出／匯入（可自選主線、聊天室、世界書與偏好設定、API 金鑰） ---------- */
+const BACKUP_LIMIT = 100 * 1024 * 1024;
+
+function backupBlob(value) {
+  return new Blob([JSON.stringify(value)], { type: 'application/json' });
+}
+
+function downloadBackup(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name + '.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+}
+
+function offerSeparateBackups(payload, name) {
+  const { format, schemaVersion, appVersion, exportedAt, sections, chatBackup, apiProfiles, activeApiId,
+    voiceApi, lightTheme, activeWbId, worldbooks, styleExcerpts, styleInjectMode, styleEnabledAt, ...story } = payload;
+  const files = [];
+  function add(key, label, content) {
+    const blob = backupBlob({ format, schemaVersion, appVersion, exportedAt, sections: { [key]: true }, ...content });
+    if (blob.size > BACKUP_LIMIT) throw new Error(label + '單獨仍超過 100 MB，請先分別匯出個別存檔');
+    files.push({ key, label, blob });
+  }
+  if (sections.story) add('story', '主線故事與存檔', story);
+  if (sections.settings) add('settings', '世界書與偏好設定', { lightTheme, activeWbId, worldbooks, styleExcerpts, styleInjectMode, styleEnabledAt });
+  if (sections.chat) {
+    const chat = Object.assign({}, chatBackup);
+    if (chat.voice) chat.voice = Object.assign({}, chat.voice, { key: '', enabled: false });
+    if (backupBlob(chat).size < BACKUP_LIMIT - 1024) add('chat', '聊天室存檔', { chatBackup: chat });
+    else {
+      const ordered = chat.saves.slice().sort((a, b) => Number(b.id === chat.activeId) - Number(a.id === chat.activeId));
+      ordered.forEach(function (rec, i) {
+        add('chat', '聊天存檔 ' + (i + 1) + '（' + rec.name + '）', {
+          chatBackup: Object.assign({}, chat, { activeId: rec.id, saves: [rec] })
+        });
+      });
+    }
+  }
+  if (sections.api) add('api', 'API 設定與金鑰', { apiProfiles, activeApiId, voiceApi: voiceApi || chatBackup?.voice });
+  // 每次由玩家按一下下載，避免手機瀏覽器擋下連續下載。
+  function promptFile(i) {
+    const part = files[i];
+    appContext.openAppConfirm({
+      title: '分開匯出（' + (i + 1) + ' / ' + files.length + '）',
+      lead: (i ? '' : '整份備份超過 100 MB，請分開下載。') + part.label + '（' + (part.blob.size / 1048576).toFixed(1) + ' MB）',
+      detail: part.key === 'api' ? '這份檔案含金鑰，請妥善保管。' : '各檔可分別匯入。多份聊天檔請選「保留並新增」。',
+      iconName: 'download', danger: false, confirmLabel: '下載這份備份',
+      onConfirm: function () {
+        downloadBackup(part.blob, name + '-' + (i + 1) + '-' + part.key);
+        if (files[i + 1]) promptFile(i + 1);
+        else appContext.showToast('已送出全部下載，請確認檔案都已儲存');
+      }
+    });
+  }
+  promptFile(0);
+}
+
+async function exportAllData(opts) {
   try {
-    const withApi = !!includeApi;
+    const isObj = typeof opts === 'object' && opts !== null;
+    const withStory = isObj ? opts.includeStory !== false : true;
+    const withChat = isObj ? opts.includeChat !== false : false;
+    const withSettings = isObj ? opts.includeSettings !== false : true;
+    const withApi = isObj ? !!opts.includeApi : !!opts;
+    if (!withStory && !withChat && !withSettings && !withApi) {
+      appContext.showToast('請至少勾選一項要匯出的資料');
+      return;
+    }
     const payload = {
       format: 'mayday_sim_backup_v1',
-      schemaVersion: 1,
+      schemaVersion: 2,
       appVersion: appContext.APP_VERSION || 'unknown',
       exportedAt: new Date().toISOString(),
-      simulatorTitle: appContext.state.simulatorTitle,
-      scripts: appContext.state.scripts,
-      activeScriptId: appContext.state.activeScriptId,
-      activeProtagonistIds: appContext.state.activeProtagonistIds,
-      showPov: appContext.state.showPov,
-      lightTheme: !!appContext.state.lightTheme,
-      activeWbId: appContext.state.activeWbId,
-      worldbooks: appContext.state.worldbooks,
-      styleExcerpts: appContext.state.styleExcerpts,
-      styleInjectMode: appContext.state.styleInjectMode === 'periodic' ? 'periodic' : 'anchor3',
-      styleEnabledAt: (appContext.state.styleEnabledAt && typeof appContext.state.styleEnabledAt === 'object') ? appContext.state.styleEnabledAt : {},
-      characters: appContext.state.characters,
-      meta: appContext.state.meta,
-      nowState: appContext.state.nowState,
-      nowValues: appContext.state.nowValues,
-      wbAuto: appContext.state.wbAuto,
-      worldbookOverrides: (appContext.state.worldbookOverrides && typeof appContext.state.worldbookOverrides === 'object') ? appContext.state.worldbookOverrides : {},
-      storyEngine: appContext.state.storyEngine,
-      initSummary: appContext.state.initSummary,
-      runInitAnswers: appContext.state.runInitAnswers || null,
-      charNow: appContext.state.charNow,
-      storySummary: appContext.state.storySummary,
-      saves: appContext.state.saves,
-      turns: (appContext.state.turns || []).map(function (t) {
+      sections: {
+        story: withStory,
+        chat: withChat,
+        settings: withSettings,
+        api: withApi
+      }
+    };
+    if (withStory) {
+      payload.simulatorTitle = appContext.state.simulatorTitle;
+      payload.titleManual = !!appContext.state.titleManual;
+      payload.scripts = appContext.state.scripts;
+      payload.activeScriptId = appContext.state.activeScriptId;
+      payload.activeProtagonistIds = appContext.state.activeProtagonistIds;
+      payload.showPov = appContext.state.showPov;
+      payload.characters = appContext.state.characters;
+      payload.meta = appContext.state.meta;
+      payload.nowState = appContext.state.nowState;
+      payload.nowValues = appContext.state.nowValues;
+      payload.wbAuto = appContext.state.wbAuto;
+      payload.worldbookOverrides = (appContext.state.worldbookOverrides && typeof appContext.state.worldbookOverrides === 'object') ? appContext.state.worldbookOverrides : {};
+      payload.storyEngine = appContext.state.storyEngine;
+      payload.initSummary = appContext.state.initSummary;
+      payload.runInitAnswers = appContext.state.runInitAnswers || null;
+      payload.charNow = appContext.state.charNow;
+      payload.storySummary = appContext.state.storySummary;
+      payload.saves = appContext.state.saves;
+      payload.turns = (appContext.state.turns || []).map(function (t) {
         const copy = Object.assign({}, t);
         delete copy.isEditing;
         delete copy.editBuffer;
         return copy;
-      }),
-      choices: appContext.state.choices
-    };
+      });
+      payload.choices = appContext.state.choices;
+    }
+    if (withSettings) {
+      payload.lightTheme = !!appContext.state.lightTheme;
+      payload.activeWbId = appContext.state.activeWbId;
+      payload.worldbooks = appContext.state.worldbooks;
+      payload.styleExcerpts = appContext.state.styleExcerpts;
+      payload.styleInjectMode = appContext.state.styleInjectMode === 'periodic' ? 'periodic' : 'anchor3';
+      payload.styleEnabledAt = (appContext.state.styleEnabledAt && typeof appContext.state.styleEnabledAt === 'object') ? appContext.state.styleEnabledAt : {};
+    }
     if (withApi) {
       payload.apiProfiles = appContext.clone(appContext.state.apiProfiles || []);
       payload.activeApiId = appContext.state.activeApiId || '';
+      if (!withChat) {
+        try {
+          const rawVoice = localStorage.getItem('mayday_sim_chat_fish_v1');
+          if (rawVoice) payload.voiceApi = JSON.parse(rawVoice);
+        } catch (e) {}
+      }
+    }
+    let chatIncluded = false;
+    if (withChat && !window.MaydayChatApp?.exportFullBackup) throw new Error('聊天室尚未就緒');
+    if (withChat) {
+      payload.chatBackup = await window.MaydayChatApp.exportFullBackup(withApi);
+      chatIncluded = true;
     }
 
     const now = new Date();
     const pad = function (n) { return String(n).padStart(2, '0'); };
     const stamp = now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '-' + pad(now.getHours()) + pad(now.getMinutes());
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'mayday-sim-backup-' + stamp + (withApi ? '-with-api' : '') + '.json';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-    appContext.showToast(withApi ? '已匯出全部資料（含 API 連線設定與金鑰，請妥善保管）' : '已匯出全部資料（不含 API 設定與金鑰）');
+    const blob = backupBlob(payload);
+    const name = 'mayday-sim-backup-' + stamp;
+    if (blob.size > BACKUP_LIMIT) {
+      offerSeparateBackups(payload, name);
+      return;
+    }
+    downloadBackup(blob, name + (withApi ? '-with-api' : ''));
+    const parts = [];
+    if (withStory) parts.push('主線故事');
+    if (chatIncluded) parts.push('聊天室');
+    if (withSettings) parts.push('世界書與偏好設定');
+    parts.push(withApi ? '含 API 金鑰，請妥善保管' : '不含 API 金鑰');
+    appContext.showToast('已匯出備份（' + parts.join('、') + '）');
   } catch (err) {
     appContext.showToast('匯出失敗：' + (err.message || err));
   }
@@ -103,8 +197,8 @@ function normalizeImportedTurn(t) {
 function importAllData(file) {
   if (!file) return;
   if (appContext.guardNotGenerating('匯入備份')) return;
-  if (file.size > 25 * 1024 * 1024) {
-    appContext.showToast('備份檔超過 25MB，請先確認檔案內容');
+  if (file.size > BACKUP_LIMIT) {
+    appContext.showToast('備份檔超過 100 MB，請在原裝置分開匯出');
     return;
   }
   const reader = new FileReader();
@@ -127,45 +221,78 @@ function importAllData(file) {
       appContext.showToast('備份格式不相容：' + data.format);
       return;
     }
-    if (!Array.isArray(data.scripts) || !data.scripts.length || !Array.isArray(data.characters) || !data.characters.length) {
-      appContext.showToast('備份缺少劇本或角色資料，無法匯入');
+    const sec = (data.sections && typeof data.sections === 'object') ? data.sections : null;
+    const hasStory = sec
+      ? (!!sec.story && Array.isArray(data.scripts) && data.scripts.length > 0 && Array.isArray(data.characters) && data.characters.length > 0)
+      : (Array.isArray(data.scripts) && data.scripts.length > 0 && Array.isArray(data.characters) && data.characters.length > 0);
+    const hasSettings = sec
+      ? (!!sec.settings && (Array.isArray(data.worldbooks) || Array.isArray(data.styleExcerpts) || typeof data.lightTheme === 'boolean'))
+      : (hasStory || Array.isArray(data.worldbooks) || Array.isArray(data.styleExcerpts));
+    const hasChat = Boolean((!sec || sec.chat) && data.chatBackup && typeof data.chatBackup === 'object' && Array.isArray(data.chatBackup.saves) && data.chatBackup.saves.length);
+    const hasApi = sec
+      ? (!!sec.api && ((Array.isArray(data.apiProfiles) && data.apiProfiles.length > 0) || Boolean(data.voiceApi || data.chatBackup?.voice)))
+      : (Array.isArray(data.apiProfiles) && data.apiProfiles.length > 0);
+    if (!hasStory && !hasSettings && !hasChat && !hasApi) {
+      appContext.showToast('備份檔裡沒有可匯入的資料');
       return;
     }
-    appContext.openAppConfirm({
-      title: '匯入全部資料',
-      lead: '匯入將會覆蓋目前所有劇本、世界書、角色與遊玩進度，確定要繼續嗎？',
-      iconName: 'upload',
-      confirmLabel: '確定匯入並覆蓋',
-      danger: true,
-      onConfirm: async function () {
+    const choices = [];
+    if (hasStory) {
+      const count = (Array.isArray(data.saves) ? data.saves.length : 0) + (data.turns?.length ? 1 : 0);
+      choices.push({ key: 'story', label: '主線故事與存檔', hint: '新增會將備份中正在玩的進度另存一份。覆蓋會替換進度、存檔、劇本和角色。',
+        mode: '新增為存檔（' + count + ' 份），保留目前進度', replace: '覆蓋整套主線，含劇本與角色' });
+    }
+    if (hasChat) {
+      const count = window.MaydayChatSaves?.getCachedState().count || 0;
+      const incoming = data.chatBackup.saves.length;
+      choices.push({ key: 'chat', label: '聊天室存檔', checked: true,
+        hint: '本機 ' + count + ' 份，備份 ' + incoming + ' 份。新增會保留目前使用的世界線和聊天設定。',
+        mode: '保留並新增，匯入後共 ' + (count + incoming) + ' 份', replace: '覆蓋全部聊天存檔，改用備份的 ' + incoming + ' 份' });
+    }
+    if (hasSettings) choices.push({ key: 'settings', label: '世界書與偏好設定', hint: '覆蓋備份中的世界書、文風素材和主題設定。' });
+    if (hasApi) choices.push({ key: 'api', label: 'API 連線設定與金鑰', hint: '覆蓋備份中的 AI 與語音連線設定，請確認備份來源可信。' });
+    appContext.state.confirmPayload = { choices, apply: applyBackup };
+    appContext.openConfirmModal('backupChoices');
+
+    async function applyBackup(selected, sectionLabels) {
+    if (appContext.guardNotGenerating('匯入備份')) return;
+    const hasStory = !!selected.story;
+    const hasChat = !!selected.chat;
+    const hasSettings = !!selected.settings;
+    const hasApi = !!selected.api;
+    const voiceKey = 'mayday_sim_chat_fish_v1';
+    let previousVoice;
+    let savedMain = false;
     const before = {
       simulatorTitle: appContext.state.simulatorTitle,
-      scripts: appContext.state.scripts,
+      titleManual: appContext.state.titleManual,
+      lightTheme: appContext.state.lightTheme,
+      scripts: appContext.clone(appContext.state.scripts),
       activeScriptId: appContext.state.activeScriptId,
-      activeProtagonistIds: appContext.state.activeProtagonistIds,
+      activeProtagonistIds: appContext.clone(appContext.state.activeProtagonistIds),
       showPov: appContext.state.showPov,
-      apiProfiles: appContext.state.apiProfiles,
+      apiProfiles: appContext.clone(appContext.state.apiProfiles),
       activeApiId: appContext.state.activeApiId,
       activeWbId: appContext.state.activeWbId,
-      worldbooks: appContext.state.worldbooks,
-      styleExcerpts: appContext.state.styleExcerpts,
+      worldbooks: appContext.clone(appContext.state.worldbooks),
+      styleExcerpts: appContext.clone(appContext.state.styleExcerpts),
       styleInjectMode: appContext.state.styleInjectMode === 'periodic' ? 'periodic' : 'anchor3',
-      styleEnabledAt: (appContext.state.styleEnabledAt && typeof appContext.state.styleEnabledAt === 'object') ? appContext.state.styleEnabledAt : {},
-      characters: appContext.state.characters,
-      meta: appContext.state.meta,
-      nowState: appContext.state.nowState,
-      nowValues: appContext.state.nowValues,
-      wbAuto: appContext.state.wbAuto,
-      worldbookOverrides: (appContext.state.worldbookOverrides && typeof appContext.state.worldbookOverrides === 'object') ? appContext.state.worldbookOverrides : {},
+      styleEnabledAt: appContext.clone((appContext.state.styleEnabledAt && typeof appContext.state.styleEnabledAt === 'object') ? appContext.state.styleEnabledAt : {}),
+      characters: appContext.clone(appContext.state.characters),
+      meta: appContext.clone(appContext.state.meta),
+      nowState: appContext.clone(appContext.state.nowState),
+      nowValues: appContext.clone(appContext.state.nowValues),
+      wbAuto: appContext.clone(appContext.state.wbAuto),
+      worldbookOverrides: appContext.clone((appContext.state.worldbookOverrides && typeof appContext.state.worldbookOverrides === 'object') ? appContext.state.worldbookOverrides : {}),
       storyEngine: appContext.state.storyEngine,
       initSummary: appContext.state.initSummary,
-      runInitAnswers: appContext.state.runInitAnswers || null,
-      charNow: appContext.state.charNow,
-      storySummary: appContext.state.storySummary,
-      saves: appContext.state.saves,
-      turns: appContext.state.turns,
-      choices: appContext.state.choices,
-      init: appContext.state.init,
+      runInitAnswers: appContext.clone(appContext.state.runInitAnswers || null),
+      charNow: appContext.clone(appContext.state.charNow),
+      storySummary: appContext.clone(appContext.state.storySummary),
+      saves: appContext.clone(appContext.state.saves),
+      turns: appContext.clone(appContext.state.turns),
+      choices: appContext.clone(appContext.state.choices),
+      init: appContext.clone(appContext.state.init),
       view: appContext.state.view,
       settingsPage: appContext.state.settingsPage,
       searchOpen: appContext.state.searchOpen,
@@ -176,194 +303,238 @@ function importAllData(file) {
     };
 
     try {
-      // 若備份檔內含金鑰則還原；否則僅在本機同 id 且網址完全一致時才沿用本機金鑰，避免把金鑰配到陌生網址
-      const normApiUrl = function (raw) {
-        const formatted = appContext.formatApiBaseUrl(raw);
-        if (formatted) return formatted.toLowerCase();
-        return String(raw == null ? '' : raw).trim().replace(/\/+$/, '').toLowerCase();
-      };
-      const localKeyMap = {};
-      (appContext.state.apiProfiles || []).forEach(function (p) {
-        if (p && p.id && p.apiKey) {
-          localKeyMap[p.id] = { apiKey: p.apiKey, baseUrl: normApiUrl(p.baseUrl) };
+      // 先檢查聊天室備份是否完整，有錯就立刻停下來，完全不動到主線與金鑰設定
+      if (hasChat) {
+        if (!window.MaydayChatApp?.importFullBackup) throw new Error('聊天室尚未就緒');
+        if (typeof window.MaydayChatApp.validateFullBackup === 'function') {
+          await window.MaydayChatApp.validateFullBackup(data.chatBackup, { append: selected.chat === 'append' });
         }
-      });
+      }
       let skippedKeyMismatch = 0;
-      const incomingProfiles = Array.isArray(data.apiProfiles) && data.apiProfiles.length
-        ? data.apiProfiles
-        : (appContext.state.apiProfiles || []);
-      appContext.state.apiProfiles = incomingProfiles.map(function (p, i) {
-        const copy = Object.assign({}, p || {});
-        copy.id = copy.id || ('api_imported_' + i);
-        copy.name = copy.name || ('匯入來源 #' + (i + 1));
-        if (typeof copy.apiKey === 'string' && copy.apiKey.trim()) {
-          copy.apiKey = copy.apiKey.trim();
-        } else if (localKeyMap[copy.id]) {
-          const incomingUrl = normApiUrl(copy.baseUrl);
-          if (incomingUrl && localKeyMap[copy.id].baseUrl && incomingUrl === localKeyMap[copy.id].baseUrl) {
-            copy.apiKey = localKeyMap[copy.id].apiKey;
+      if (hasApi && Array.isArray(data.apiProfiles) && data.apiProfiles.length) {
+        // 若備份檔內含金鑰則還原；否則僅在本機同 id 且網址完全一致時才沿用本機金鑰，避免把金鑰配到陌生網址
+        const normApiUrl = function (raw) {
+          const formatted = appContext.formatApiBaseUrl(raw);
+          if (formatted) return formatted.toLowerCase();
+          return String(raw == null ? '' : raw).trim().replace(/\/+$/, '').toLowerCase();
+        };
+        const localKeyMap = {};
+        (appContext.state.apiProfiles || []).forEach(function (p) {
+          if (p && p.id && p.apiKey) {
+            localKeyMap[p.id] = { apiKey: p.apiKey, baseUrl: normApiUrl(p.baseUrl) };
+          }
+        });
+        appContext.state.apiProfiles = data.apiProfiles.map(function (p, i) {
+          const copy = Object.assign({}, p || {});
+          copy.id = copy.id || ('api_imported_' + i);
+          copy.name = copy.name || ('匯入來源 #' + (i + 1));
+          if (typeof copy.apiKey === 'string' && copy.apiKey.trim()) {
+            copy.apiKey = copy.apiKey.trim();
+          } else if (localKeyMap[copy.id]) {
+            const incomingUrl = normApiUrl(copy.baseUrl);
+            if (incomingUrl && localKeyMap[copy.id].baseUrl && incomingUrl === localKeyMap[copy.id].baseUrl) {
+              copy.apiKey = localKeyMap[copy.id].apiKey;
+            } else {
+              copy.apiKey = '';
+              skippedKeyMismatch++;
+            }
           } else {
             copy.apiKey = '';
-            skippedKeyMismatch++;
           }
-        } else {
-          copy.apiKey = '';
-        }
-        return copy;
-      });
-      if (typeof data.activeApiId === 'string' && appContext.state.apiProfiles.some(function (p) { return p && p.id === data.activeApiId; })) {
-        appContext.state.activeApiId = data.activeApiId;
-      }
-
-      if (!data.scripts.every(function (s) { return s && typeof s === 'object' && s.id && s.title; })) {
-        throw new Error('劇本資料格式錯誤');
-      }
-      appContext.state.scripts = data.scripts.map(function (s) { return Object.assign({}, s); });
-      appContext.state.scripts.forEach(appContext.ensureScriptSchema);
-
-      if (Array.isArray(data.styleExcerpts)) {
-        appContext.state.styleExcerpts = data.styleExcerpts.map(function (x, i) {
-          const copy = Object.assign({}, x || {});
-          copy.id = copy.id || ('style_imported_' + i);
-          copy.title = copy.title || ('匯入文風素材 #' + (i + 1));
-          copy.content = typeof copy.content === 'string' ? copy.content : '';
-          copy.note = typeof copy.note === 'string' ? copy.note : '';
-          copy.enabled = copy.enabled !== false;
-          copy.isDefault = !!copy.isDefault;
-          copy.requireProtag = typeof copy.requireProtag === 'string' ? copy.requireProtag : '';
-          copy.requireScript = typeof copy.requireScript === 'string' ? copy.requireScript : '';
           return copy;
         });
+        appContext.state.activeApiId = (typeof data.activeApiId === 'string' && appContext.state.apiProfiles.some(function (p) { return p.id === data.activeApiId; }))
+          ? data.activeApiId
+          : (before.activeApiId && appContext.state.apiProfiles.some(function (p) { return p.id === before.activeApiId; })
+              ? before.activeApiId
+              : (appContext.state.apiProfiles[0] ? appContext.state.apiProfiles[0].id : ''));
       }
-      appContext.state.styleInjectMode = data.styleInjectMode === 'periodic' ? 'periodic' : 'anchor3';
-      appContext.state.styleEnabledAt = (data.styleEnabledAt && typeof data.styleEnabledAt === 'object') ? appContext.clone(data.styleEnabledAt) : {};
+      const voice = data.voiceApi || data.chatBackup?.voice;
+      let pendingVoice = null;
+      if (hasApi && voice && typeof voice === 'object') {
+        previousVoice = localStorage.getItem(voiceKey);
+        const incoming = Object.assign({}, voice);
+        if (!incoming.key && previousVoice) incoming.key = JSON.parse(previousVoice)?.key || '';
+        pendingVoice = JSON.stringify(incoming);
+      }
 
-      appContext.state.worldbooks = (Array.isArray(data.worldbooks) ? data.worldbooks : []).map(function (b, i) {
-        const copy = Object.assign({}, b || {});
-        copy.id = copy.id || ('wb_imported_' + i);
-        copy.title = copy.title || ('匯入世界書 #' + (i + 1));
-        copy.description = copy.description || '';
-        copy.enabled = copy.enabled !== false;
-        copy.globalOnly = typeof copy.globalOnly === 'boolean'
-          ? copy.globalOnly
-          : (appContext.DEFAULT_GLOBAL_ONLY_WB_IDS.indexOf(copy.id) >= 0);
-        copy.entries = (Array.isArray(copy.entries) ? copy.entries : []).map(function (e, j) {
-          const entry = Object.assign({}, e || {});
-          entry.id = entry.id || ('entry_imported_' + i + '_' + j);
-          entry.title = entry.title || ('匯入條目 #' + (j + 1));
-          entry.description = entry.description || '';
-          entry.content = entry.content || '';
-          entry.enabled = entry.enabled !== false;
-          entry.strategy = entry.strategy || 'keyword';
-          entry.position = entry.position || 'after_char';
-          entry.keys = entry.keys || '';
-          entry.secondaryKeys = entry.secondaryKeys || '';
-          entry.scanDepth = Number(entry.scanDepth) || 4;
-          entry.depth = Number(entry.depth);
-          if (!Number.isFinite(entry.depth) || entry.depth < 0) entry.depth = 4;
-          const ord = Number(entry.order);
-          entry.order = (entry.order !== '' && entry.order != null && Number.isFinite(ord)) ? ord : 100;
-          entry.probability = Number(entry.probability);
-          if (!Number.isFinite(entry.probability)) entry.probability = 100;
-          appContext.normalizeWorldbookEntry(entry);
-          return entry;
+      if (hasSettings) {
+        if (Array.isArray(data.styleExcerpts)) {
+          appContext.state.styleExcerpts = data.styleExcerpts.map(function (x, i) {
+            const copy = Object.assign({}, x || {});
+            copy.id = copy.id || ('style_imported_' + i);
+            copy.title = copy.title || ('匯入文風素材 #' + (i + 1));
+            copy.content = typeof copy.content === 'string' ? copy.content : '';
+            copy.note = typeof copy.note === 'string' ? copy.note : '';
+            copy.enabled = copy.enabled !== false;
+            copy.isDefault = !!copy.isDefault;
+            copy.requireProtag = typeof copy.requireProtag === 'string' ? copy.requireProtag : '';
+            copy.requireScript = typeof copy.requireScript === 'string' ? copy.requireScript : '';
+            return copy;
+          });
+        }
+        if (data.styleInjectMode) appContext.state.styleInjectMode = data.styleInjectMode === 'periodic' ? 'periodic' : 'anchor3';
+        if (data.styleEnabledAt && typeof data.styleEnabledAt === 'object') appContext.state.styleEnabledAt = appContext.clone(data.styleEnabledAt);
+        if (Array.isArray(data.worldbooks)) {
+          appContext.state.worldbooks = data.worldbooks.map(function (b, i) {
+            const copy = Object.assign({}, b || {});
+            copy.id = copy.id || ('wb_imported_' + i);
+            copy.title = copy.title || ('匯入世界書 #' + (i + 1));
+            copy.description = copy.description || '';
+            copy.enabled = copy.enabled !== false;
+            copy.globalOnly = typeof copy.globalOnly === 'boolean'
+              ? copy.globalOnly
+              : (appContext.DEFAULT_GLOBAL_ONLY_WB_IDS.indexOf(copy.id) >= 0);
+            copy.entries = (Array.isArray(copy.entries) ? copy.entries : []).map(function (e, j) {
+              const entry = Object.assign({}, e || {});
+              entry.id = entry.id || ('entry_imported_' + i + '_' + j);
+              entry.title = entry.title || ('匯入條目 #' + (j + 1));
+              entry.description = entry.description || '';
+              entry.content = entry.content || '';
+              entry.enabled = entry.enabled !== false;
+              entry.strategy = entry.strategy || 'keyword';
+              entry.position = entry.position || 'after_char';
+              entry.keys = entry.keys || '';
+              entry.secondaryKeys = entry.secondaryKeys || '';
+              entry.scanDepth = Number(entry.scanDepth) || 4;
+              entry.depth = Number(entry.depth);
+              if (!Number.isFinite(entry.depth) || entry.depth < 0) entry.depth = 4;
+              const ord = Number(entry.order);
+              entry.order = (entry.order !== '' && entry.order != null && Number.isFinite(ord)) ? ord : 100;
+              entry.probability = Number(entry.probability);
+              if (!Number.isFinite(entry.probability)) entry.probability = 100;
+              appContext.normalizeWorldbookEntry(entry);
+              return entry;
+            });
+            window.MaydayMemberProfile.migrateAshinLoreIds(copy);
+            return copy;
+          });
+          appContext.state.activeWbId = (typeof data.activeWbId === 'string' && appContext.state.worldbooks.some(function (b) { return b.id === data.activeWbId; }))
+            ? data.activeWbId
+            : (appContext.state.worldbooks[0] ? appContext.state.worldbooks[0].id : '');
+        }
+        if (typeof data.lightTheme === 'boolean') appContext.state.lightTheme = data.lightTheme;
+      }
+
+      if (hasStory) {
+        if (!data.scripts.every(function (s) { return s && typeof s === 'object' && s.id && s.title; })) {
+          throw new Error('劇本資料格式錯誤');
+        }
+        if ((data.saves != null && (!Array.isArray(data.saves) || data.saves.some(s => !s?.id || !s.snapshot ||
+            !Array.isArray(s.snapshot.turns)))) || (data.turns != null && !Array.isArray(data.turns))) {
+          throw new Error('主線存檔資料損壞');
+        }
+      }
+      if (selected.story === 'append') {
+        appendStorySaves(data);
+      } else if (hasStory) {
+        appContext.state.scripts = data.scripts.map(function (s) { return Object.assign({}, s); });
+        appContext.state.scripts.forEach(appContext.ensureScriptSchema);
+
+        if (!data.characters.every(function (c) { return c && typeof c === 'object'; })) {
+          throw new Error('角色資料格式錯誤');
+        }
+        appContext.state.characters = data.characters.map(function (c, i) {
+          const copy = Object.assign({}, c);
+          copy.id = copy.id || ('char_imported_' + i);
+          copy.name = copy.name || '未命名角色';
+          copy.avatar = typeof copy.avatar === 'string' ? copy.avatar : '';
+          copy.isPlayer = !!copy.isPlayer;
+          appContext.ensureCharProfile(copy);
+          return copy;
         });
-        window.MaydayMemberProfile.migrateAshinLoreIds(copy);
-        return copy;
-      });
+        if (!appContext.state.characters.some(function (c) { return c.isPlayer; })) {
+          appContext.state.characters.unshift({ id: 'char_player', name: '你', role: '玩家本人', avatar: '', isPlayer: true });
+          appContext.ensureCharProfile(appContext.state.characters[0]);
+        }
 
-      if (!data.characters.every(function (c) { return c && typeof c === 'object'; })) {
-        throw new Error('角色資料格式錯誤');
+        const scriptIds = appContext.state.scripts.map(function (s) { return s.id; });
+        appContext.state.activeScriptId = (typeof data.activeScriptId === 'string' && scriptIds.indexOf(data.activeScriptId) >= 0)
+          ? data.activeScriptId
+          : appContext.state.scripts[0].id;
+        appContext.state.activeProtagonistIds = Array.isArray(data.activeProtagonistIds)
+          ? data.activeProtagonistIds.filter(function (id) { return !!appContext.getMember(id); })
+          : [];
+
+        appContext.migrateCharactersToScriptCast();
+
+        appContext.state.meta = Object.assign(appContext.clone(appContext.DEFAULTS.meta), (data.meta && typeof data.meta === 'object') ? data.meta : {});
+        appContext.state.nowState = Object.assign(appContext.clone(appContext.DEFAULTS.nowState), (data.nowState && typeof data.nowState === 'object') ? data.nowState : {});
+        appContext.state.nowValues = (data.nowValues && typeof data.nowValues === 'object') ? data.nowValues : {};
+        // 舊備份沒有 wbAuto 時降級成空物件（開場判定會自己再挑一次）
+        appContext.state.wbAuto = (data.wbAuto && typeof data.wbAuto === 'object') ? data.wbAuto : {};
+        appContext.state.worldbookOverrides = appContext.normalizeWorldbookOverrides(data.worldbookOverrides, data.enabledWorldbookIds);
+        appContext.state.storyEngine = typeof data.storyEngine === 'string' ? data.storyEngine : '';
+        appContext.state.initSummary = typeof data.initSummary === 'string' ? data.initSummary : '';
+        appContext.state.runInitAnswers = (data.runInitAnswers && typeof data.runInitAnswers === 'object') ? appContext.clone(data.runInitAnswers) : null;
+        appContext.state.charNow = (data.charNow && typeof data.charNow === 'object') ? data.charNow : {};
+        appContext.state.storySummary = (data.storySummary && Array.isArray(data.storySummary.sections))
+          ? data.storySummary
+          : appContext.clone(appContext.DEFAULTS.storySummary);
+        appContext.state.turns = Array.isArray(data.turns)
+          ? data.turns.filter(function (t) { return t && typeof t === 'object'; }).map(normalizeImportedTurn)
+          : [];
+        appContext.state.choices = Array.isArray(data.choices)
+          ? data.choices.filter(function (c) { return c && typeof c === 'object' && typeof c.text === 'string'; })
+          : [];
+        appContext.state.saves = Array.isArray(data.saves)
+          ? data.saves.filter(function (s) { return s && typeof s === 'object' && s.id && s.snapshot && typeof s.snapshot === 'object'; })
+          : [];
+        appContext.state.showPov = (typeof data.showPov === 'boolean') ? data.showPov : true;
+
+        appContext.state.simulatorTitle = typeof data.simulatorTitle === 'string' && data.simulatorTitle.trim()
+          ? data.simulatorTitle
+          : appContext.buildSessionTitle(appContext.state.scripts[0].title, appContext.state.activeProtagonistIds);
+        appContext.state.titleManual = !!data.titleManual;
+
+        // 重設初始化草稿與 UI 狀態，避免新舊局混在一起
+        appContext.state.init = appContext.defaultInitDraft(appContext.state.activeScriptId, appContext.state.activeProtagonistIds);
+        appContext.state.settingsPage = 'menu';
+        appContext.state.searchOpen = false;
+        appContext.state.sidebarOpen = false;
+        appContext.state.nowModalOpen = false;
+        appContext.state.charStatusModalOpen = false;
+        appContext.state.isGenerating = false;
+        appContext.state.view = appContext.state.turns.length ? 'game' : 'home';
       }
-      appContext.state.characters = data.characters.map(function (c, i) {
-        const copy = Object.assign({}, c);
-        copy.id = copy.id || ('char_imported_' + i);
-        copy.name = copy.name || '未命名角色';
-        copy.avatar = typeof copy.avatar === 'string' ? copy.avatar : '';
-        copy.isPlayer = !!copy.isPlayer;
-        appContext.ensureCharProfile(copy);
-        return copy;
-      });
-      if (!appContext.state.characters.some(function (c) { return c.isPlayer; })) {
-        appContext.state.characters.unshift({ id: 'char_player', name: '你', role: '玩家本人', avatar: '', isPlayer: true });
-        appContext.ensureCharProfile(appContext.state.characters[0]);
+
+      if (hasStory || hasSettings || hasApi) {
+        if (pendingVoice !== null) localStorage.setItem(voiceKey, pendingVoice);
+        const ok = await appContext.saveNowAsync();
+        if (!ok) throw new Error('SAVE_FAILED');
+        savedMain = true;
       }
-
-      const scriptIds = appContext.state.scripts.map(function (s) { return s.id; });
-      appContext.state.activeScriptId = (typeof data.activeScriptId === 'string' && scriptIds.indexOf(data.activeScriptId) >= 0)
-        ? data.activeScriptId
-        : appContext.state.scripts[0].id;
-      appContext.state.activeProtagonistIds = Array.isArray(data.activeProtagonistIds)
-        ? data.activeProtagonistIds.filter(function (id) { return !!appContext.getMember(id); })
-        : [];
-
-      appContext.migrateCharactersToScriptCast();
-
-      appContext.state.meta = Object.assign(appContext.clone(appContext.DEFAULTS.meta), (data.meta && typeof data.meta === 'object') ? data.meta : {});
-      appContext.state.nowState = Object.assign(appContext.clone(appContext.DEFAULTS.nowState), (data.nowState && typeof data.nowState === 'object') ? data.nowState : {});
-      appContext.state.nowValues = (data.nowValues && typeof data.nowValues === 'object') ? data.nowValues : {};
-      // 舊備份沒有 wbAuto 時降級成空物件（開場判定會自己再挑一次）
-      appContext.state.wbAuto = (data.wbAuto && typeof data.wbAuto === 'object') ? data.wbAuto : {};
-      appContext.state.worldbookOverrides = appContext.normalizeWorldbookOverrides(data.worldbookOverrides, data.enabledWorldbookIds);
-      appContext.state.storyEngine = typeof data.storyEngine === 'string' ? data.storyEngine : '';
-      appContext.state.initSummary = typeof data.initSummary === 'string' ? data.initSummary : '';
-      appContext.state.runInitAnswers = (data.runInitAnswers && typeof data.runInitAnswers === 'object') ? appContext.clone(data.runInitAnswers) : null;
-      appContext.state.charNow = (data.charNow && typeof data.charNow === 'object') ? data.charNow : {};
-      appContext.state.storySummary = (data.storySummary && Array.isArray(data.storySummary.sections))
-        ? data.storySummary
-        : appContext.clone(appContext.DEFAULTS.storySummary);
-      appContext.state.turns = Array.isArray(data.turns)
-        ? data.turns.filter(function (t) { return t && typeof t === 'object'; }).map(normalizeImportedTurn)
-        : [];
-      appContext.state.choices = Array.isArray(data.choices)
-        ? data.choices.filter(function (c) { return c && typeof c === 'object' && typeof c.text === 'string'; })
-        : [];
-      appContext.state.saves = Array.isArray(data.saves)
-        ? data.saves.filter(function (s) { return s && typeof s === 'object' && s.id && s.snapshot && typeof s.snapshot === 'object'; })
-        : [];
-      appContext.state.showPov = (typeof data.showPov === 'boolean') ? data.showPov : true;
-      if (typeof data.lightTheme === 'boolean') appContext.state.lightTheme = data.lightTheme;
-
-      appContext.state.simulatorTitle = typeof data.simulatorTitle === 'string' && data.simulatorTitle.trim()
-        ? data.simulatorTitle
-        : appContext.buildSessionTitle(appContext.state.scripts[0].title, appContext.state.activeProtagonistIds);
-      appContext.state.titleManual = !!data.titleManual;
-
-      appContext.state.activeApiId = (typeof data.activeApiId === 'string' && appContext.state.apiProfiles.some(function (p) { return p.id === data.activeApiId; }))
-        ? data.activeApiId
-        : (before.activeApiId && appContext.state.apiProfiles.some(function (p) { return p.id === before.activeApiId; })
-            ? before.activeApiId
-            : (appContext.state.apiProfiles[0] ? appContext.state.apiProfiles[0].id : ''));
-      appContext.state.activeWbId = (typeof data.activeWbId === 'string' && appContext.state.worldbooks.some(function (b) { return b.id === data.activeWbId; }))
-        ? data.activeWbId
-        : (appContext.state.worldbooks[0] ? appContext.state.worldbooks[0].id : '');
-
-      // 重設初始化草稿與 UI 狀態，避免新舊局混在一起
-      appContext.state.init = appContext.defaultInitDraft(appContext.state.activeScriptId, appContext.state.activeProtagonistIds);
-      appContext.state.settingsPage = 'menu';
-      appContext.state.searchOpen = false;
-      appContext.state.sidebarOpen = false;
-      appContext.state.nowModalOpen = false;
-      appContext.state.charStatusModalOpen = false;
-      appContext.state.isGenerating = false;
-      appContext.state.view = appContext.state.turns.length ? 'game' : 'home';
-
-      const ok = await appContext.saveNowAsync();
-      if (!ok) throw new Error('SAVE_FAILED');
-      appContext.clearInitDraft();
+      if (hasChat) {
+        if (!window.MaydayChatApp?.importFullBackup) throw new Error('聊天室尚未就緒');
+        const chatRes = await window.MaydayChatApp.importFullBackup(data.chatBackup, {
+          append: selected.chat === 'append', includeApi: hasApi
+        });
+        if (!chatRes || !chatRes.ok) throw new Error((chatRes && chatRes.error) || '聊天室資料匯入失敗');
+      } else if ((hasApi || hasSettings) && window.MaydayChatApp && typeof window.MaydayChatApp.reloadApi === 'function') {
+        window.MaydayChatApp.reloadApi();
+      }
+      if (selected.story === 'replace') appContext.clearInitDraft();
       appContext.render(true);
       appContext.showToast(skippedKeyMismatch > 0
-        ? '已匯入全部資料（部分 API 網址與本機不同，為安全起見已清空金鑰，請確認後重填）'
-        : '已成功匯入全部資料（如為新裝置，請記得補填 API Key）');
+        ? '已匯入：' + sectionLabels.join('、') + '（部分 API 網址與本機不同，為安全起見已清空金鑰）'
+        : '已成功匯入：' + sectionLabels.join('、'));
     } catch (err) {
       Object.assign(appContext.state, before);
+      if (previousVoice !== undefined && previousVoice !== localStorage.getItem(voiceKey)) {
+        if (previousVoice === null) localStorage.removeItem(voiceKey);
+        else localStorage.setItem(voiceKey, previousVoice);
+      }
+      if (savedMain && !await appContext.saveNowAsync()) {
+        appContext.render(true);
+        appContext.showToast('匯入失敗，原主線未能重新儲存，請先匯出備份');
+        return;
+      }
       appContext.render(true);
       appContext.showToast(err && err.message === 'SAVE_FAILED'
         ? '匯入失敗：瀏覽器儲存空間不足，已還原原資料'
         : '匯入失敗：' + (err.message || '資料格式錯誤'));
     }
-      }
-    });
+    }
   };
   reader.readAsText(file, 'UTF-8');
 }
@@ -560,6 +731,9 @@ function loadSaveById(id) {
   }
   applyRunSnapshot(rec.snapshot, rec.scriptId);
   appContext.showToast('已讀取存檔（第 ' + rec.round + ' 回）');
+  if (typeof appContext.resumePendingBgJob === 'function') {
+    appContext.resumePendingBgJob();
+  }
 }
 
 function deleteSaveById(id) {
@@ -683,6 +857,55 @@ function scriptsDiffer(a, b) {
   return norm(appContext.ensureScriptSchema(appContext.clone(a))) !== norm(appContext.ensureScriptSchema(appContext.clone(b)));
 }
 
+function appendStorySaves(data) {
+  const stamp = Date.now();
+  const scripts = appContext.state.scripts.map(s => Object.assign({}, s));
+  const mapped = new Map();
+  for (const source of data.scripts) {
+    if (mapped.has(source.id)) throw new Error('備份內有重複的劇本');
+    const local = scripts.find(s => s.id === source.id);
+    if (local && !scriptsDiffer(local, source)) {
+      mapped.set(source.id, local.id);
+      continue;
+    }
+    const copy = appContext.ensureScriptSchema(appContext.clone(source));
+    if (local) copy.id = 'sim_' + stamp + '_' + mapped.size;
+    if (scripts.some(s => s.title === copy.title)) copy.title += '（匯入）';
+    copy.savedNote = '';
+    copy.status = 'new';
+    scripts.push(copy);
+    mapped.set(source.id, copy.id);
+  }
+  // 自動存檔與備份時的進度都轉為手動存檔，避免下次遊玩時被覆寫。
+  const incoming = (data.saves || []).slice();
+  if (data.turns?.length) {
+    const script = data.scripts.find(s => s.id === data.activeScriptId);
+    if (!script) throw new Error('找不到目前進度的劇本');
+    const cast = script.cast;
+    const snapshot = { scriptId: script.id, scriptCast: cast, playerName: cast?.player?.name || '你', customChars: cast?.npcs || [] };
+    for (const key of ['simulatorTitle', 'titleManual', 'activeProtagonistIds', 'showPov', 'meta', 'nowState',
+      'nowValues', 'storyEngine', 'initSummary', 'runInitAnswers', 'charNow', 'storySummary', 'wbAuto',
+      'worldbookOverrides', 'styleEnabledAt', 'turns', 'choices']) snapshot[key] = data[key];
+    incoming.unshift({ scriptId: script.id, title: (data.simulatorTitle || script.title) + '（備份時進度）', snapshot });
+  }
+  const records = incoming.map(function (src, i) {
+    const scriptId = mapped.get(src.scriptId || src.snapshot.scriptId);
+    if (!scriptId) throw new Error('有存檔找不到對應的劇本');
+    const snap = Object.assign({}, src.snapshot, { scriptId });
+    const last = snap.turns[snap.turns.length - 1];
+    return saveRecordFromSnapshot(snap, {
+      id: 'save_' + stamp + '_' + i, isAuto: false, scriptId,
+      title: src.title || snap.simulatorTitle || '匯入存檔',
+      round: Number(last?.round) || src.round || snap.turns.length,
+      location: snap.meta?.location || '', gameTime: snap.meta?.time || '',
+      updatedAt: Number(src.updatedAt) || stamp
+    });
+  });
+  appContext.state.scripts = scripts;
+  appContext.state.saves = records.concat(appContext.state.saves);
+  new Set(records.map(r => r.scriptId)).forEach(syncScriptSaveBadge);
+}
+
 function finalizeRunImport(scriptId, snap, targetSaveId) {
   if (appContext.guardNotGenerating('匯入存檔')) return;
   if (!snap || typeof snap !== 'object' || Array.isArray(snap)) {
@@ -736,7 +959,7 @@ function importRunFile(file, targetSaveId) {
       data = JSON.parse(String((ev.target && ev.target.result) || '').replace(/^\uFEFF/, ''));
     } catch (e) { appContext.showToast('匯入失敗：JSON 格式錯誤'); return; }
     if (!data || data.format !== 'mayday_sim_run_v1' || !data.snapshot || typeof data.snapshot !== 'object' || Array.isArray(data.snapshot) || !data.script || typeof data.script !== 'object' || Array.isArray(data.script)) {
-      appContext.showToast('這不是有效的單局存檔檔（若要匯入全部備份，請至設定中心）');
+      appContext.showToast('這不是有效的單局存檔檔（若要匯入全部備份，請至設定）');
       return;
     }
     const incomingScript = appContext.ensureScriptSchema(appContext.clone(data.script));
@@ -807,7 +1030,7 @@ function saveSlotCard(rec, opts) {
         '</div>' +
         '<div class="save-slot-row2">' +
           '<button class="btn" data-act="' + exportAct + '" data-id="' + appContext.esc(rec.id) + '">' + appContext.icon('download') + '<span>匯出</span></button>' +
-          '<label class="btn">' + appContext.icon('upload') + '<span>匯入</span>' +
+          '<label class="btn" tabindex="0" role="button">' + appContext.icon('upload') + '<span>匯入</span>' +
             '<input type="file" accept=".json,application/json" data-run-import="' + appContext.esc(rec.id) + '" style="display:none">' +
           '</label>' +
           delBtn +
@@ -953,10 +1176,7 @@ function renderAllSavesView() {
     '</div>' +
 
     '<div class="row between" style="gap:10px;align-items:flex-end;flex-wrap:wrap">' +
-      '<div>' +
-        '<div class="card-title">管理與篩選存檔</div>' +
-        '<div class="hint">匯入單局存檔（.json）時，若本機尚未有該劇本會一併加入。</div>' +
-      '</div>' +
+      '<div class="hint">匯入 .json 時會一併加入缺少的劇本。</div>' +
       '<div class="row" style="gap:6px;flex-wrap:wrap">' +
         (grouped.length > 0
           ? '<details class="save-filter-wrap">' +
@@ -964,7 +1184,7 @@ function renderAllSavesView() {
                 '<span class="save-filter-label">' + appContext.esc(currentFilterOpt.label) + '</span>' +
                 '<span class="save-filter-chevron">' + appContext.icon('chevronDown') + '</span>' +
               '</summary>' +
-              '<div class="save-filter-menu" role="listbox" aria-label="篩選劇本">' +
+              '<div class="save-filter-menu save-filter-menu-left" role="listbox" aria-label="篩選劇本">' +
                 filterOptions.map(function (o) {
                   const active = curFilter === o.id;
                   return '<button class="save-filter-option' + (active ? ' on' : '') + '" data-act="all-saves-filter-pick" data-value="' + appContext.esc(o.id) + '" role="option" aria-selected="' + (active ? 'true' : 'false') + '">' +
@@ -975,14 +1195,14 @@ function renderAllSavesView() {
               '</div>' +
             '</details>'
           : '') +
-        '<label class="btn" style="cursor:pointer">' + appContext.icon('upload') + '<span>匯入存檔</span>' +
+        '<label class="btn" tabindex="0" role="button" style="cursor:pointer">' + appContext.icon('upload') + '<span>匯入存檔</span>' +
           '<input type="file" accept=".json,application/json" data-run-import="" style="display:none">' +
         '</label>' +
       '</div>' +
     '</div>' +
 
     (visibleGroups.length === 0
-      ? '<div class="empty">目前沒有任何劇本。</div>'
+      ? '<div class="empty">尚無劇本</div>'
       : visibleGroups.map(function (g) {
           let manualIdx = 0;
           return '<div class="save-group-block">' +
@@ -990,14 +1210,12 @@ function renderAllSavesView() {
               '<span class="card-title">' + appContext.esc(g.title) + '</span>' +
               '<span class="tiny muted">' + (g.list.length ? g.list.length + ' 筆存檔' : '尚無存檔') + '</span>' +
             '</div>' +
-            '<div class="save-compact-list">' +
-              (g.list.length === 0
-                ? '<div class="save-compact-empty">尚無存檔</div>'
-                : g.list.map(function (rec) {
-                    const slotLabel = rec.isAuto ? '自動存檔' : ('存檔位 ' + (++manualIdx));
-                    return renderCompactSaveRow(rec, slotLabel);
-                  }).join('')) +
-            '</div>' +
+            (g.list.length ? '<div class="save-compact-list">' +
+              g.list.map(function (rec) {
+                const slotLabel = rec.isAuto ? '自動存檔' : ('存檔位 ' + (++manualIdx));
+                return renderCompactSaveRow(rec, slotLabel);
+              }).join('') +
+            '</div>' : '') +
           '</div>';
         }).join('')) +
   '</div></main>';
@@ -1015,29 +1233,101 @@ function handleAction(act, el, e, d) {
       appContext.render(true);
       break;
 
+    case 'backup-review': {
+      const payload = appContext.state.confirmPayload;
+      if (!payload?.choices) break;
+      const selected = {};
+      const labels = [];
+      const overwrite = [];
+      for (const item of payload.choices) {
+        if (!document.getElementById('import-opt-' + item.key)?.checked) continue;
+        const mode = document.getElementById('import-mode-' + item.key)?.value || 'replace';
+        selected[item.key] = mode;
+        labels.push(item.label);
+        if (mode === 'replace') overwrite.push(item.key === 'story' ? '整套主線（含劇本與角色）' : item.label);
+      }
+      if (!labels.length) {
+        appContext.showToast('請至少勾選一項要匯入的資料');
+        break;
+      }
+      const added = payload.choices.filter(item => selected[item.key] === 'append').map(item => item.label);
+      appContext.openAppConfirm({
+        title: overwrite.length ? '確認匯入並覆蓋' : '確認新增存檔',
+        lead: overwrite.length ? '將覆蓋' + overwrite.join('、') + '，原有資料會被取代。' : '將新增' + added.join('、') + '，保留目前進度與原有存檔。',
+        detail: overwrite.length && added.length ? '另行新增並保留原存檔的項目為' + added.join('、') + '。' : '',
+        iconName: 'upload', danger: !!overwrite.length,
+        confirmLabel: overwrite.length ? '確定匯入並覆蓋' : '確定新增',
+        onConfirm: function () { return payload.apply(selected, labels); }
+      });
+      break;
+    }
+
     case 'data-export':
       appContext.openConfirmModal('exportData');
       break;
 
+    case 'data-export-confirm': {
+      const storyEl = document.getElementById('export-opt-story');
+      const chatEl = document.getElementById('export-opt-chat');
+      const settingsEl = document.getElementById('export-opt-settings');
+      const apiEl = document.getElementById('export-opt-api');
+      const includeStory = storyEl ? !!storyEl.checked : true;
+      const includeChat = chatEl ? !!chatEl.checked : true;
+      const includeSettings = settingsEl ? !!settingsEl.checked : true;
+      const includeApi = apiEl ? !!apiEl.checked : false;
+      if (!includeStory && !includeChat && !includeSettings && !includeApi) {
+        appContext.showToast('請至少勾選一項要匯出的資料');
+        break;
+      }
+      appContext.state.confirmKind = '';
+      appContext.renderModalHost();
+      exportAllData({
+        includeStory: includeStory,
+        includeChat: includeChat,
+        includeSettings: includeSettings,
+        includeApi: includeApi
+      });
+      break;
+    }
+
     case 'data-export-no-api':
       appContext.state.confirmKind = '';
       appContext.renderModalHost();
-      exportAllData(false);
+      exportAllData({ includeChat: true, includeApi: false });
       break;
 
     case 'data-export-with-api':
       appContext.state.confirmKind = '';
       appContext.renderModalHost();
-      exportAllData(true);
+      exportAllData({ includeChat: true, includeApi: true });
       break;
 
-    case 'data-clear-all': {
+    case 'data-clear-all':
+      appContext.openConfirmModal('clearDataChoices');
+      break;
+
+    case 'data-clear-review': {
+      const clearStory = !!document.getElementById('clear-opt-story')?.checked;
+      const clearChat = !!document.getElementById('clear-opt-chat')?.checked;
+      const clearApi = !!document.getElementById('clear-opt-api')?.checked;
+      const picked = [];
+      if (clearStory) picked.push('主線故事與設定');
+      if (clearChat) picked.push('獨立聊天室');
+      if (clearApi) picked.push('AI 與語音金鑰');
+      if (!picked.length) {
+        appContext.showToast('請至少勾選一項要清除的資料');
+        break;
+      }
+      const kept = [];
+      if (!clearStory) kept.push('主線故事與設定');
+      if (!clearChat) kept.push('獨立聊天室');
+      if (!clearApi) kept.push('AI 與語音金鑰');
       appContext.openAppConfirm({
-        title: '清空所有資料',
-        lead: '確定要刪除瀏覽器中儲存的所有資料嗎？',
-        detail: '這會清空所有劇本、存檔、角色頭像、世界書與 API Key，且無法復原。',
+        title: '確認永久清除',
+        lead: '將永久刪除：' + picked.join('、') + '，且無法復原。',
+        detail: kept.length ? '未勾選的項目會完整保留：' + kept.join('、') + '。' : '瀏覽器裡所有遊戲資料、聊天紀錄與金鑰都會清空。',
         iconName: 'trash',
-        confirmLabel: '確定全部刪除',
+        confirmLabel: '確定永久刪除',
         danger: true,
         onConfirm: async function () {
           appContext.isPurging = true;
@@ -1045,7 +1335,62 @@ function handleAction(act, el, e, d) {
           appContext.saveTimer = null;
           appContext.savePending = null;
           try { await appContext.saveChain; } catch (e) { /* ignore */ }
-          try { await appContext.purgeAllStorage(); } catch (e) { /* ignore */ }
+
+          if (clearChat) {
+            if (window.MaydayChatApp && typeof window.MaydayChatApp.purgeAllData === 'function') {
+              try { await window.MaydayChatApp.purgeAllData(); } catch (e) { /* ignore */ }
+            } else {
+              const fallbackChatKeys = [
+                'mayday_sim_chat_v1', 'mayday_sim_chat_profile_v1', 'mayday_sim_chat_memory_v1',
+                'mayday_sim_chat_status_v1', 'mayday_sim_chat_calendar_v1', 'mayday_sim_chat_proactive_dm_v1',
+                'mayday_sim_chat_proactive_group_v1', 'mayday_sim_chat_proactive_attempts_v1',
+                'mayday_sim_chat_reconnect_v1', 'mayday_sim_chat_saves_active_v1',
+                'mayday_sim_chat_saves_fallback_v1', 'mayday_sim_chat_glass_v1',
+                'mayday_sim_chat_bg_v1', 'mayday_sim_chat_real_world_v1'
+              ];
+              fallbackChatKeys.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+              ['mayday_sim_chat_saves_db', 'mayday_sim_chat_wallpaper'].forEach(function (dbName) {
+                try { indexedDB.deleteDatabase(dbName); } catch (e) {}
+              });
+            }
+          }
+
+          if (clearApi) {
+            try { localStorage.removeItem('mayday_sim_chat_fish_v1'); } catch (e) {}
+            try { localStorage.removeItem('mayday_sim_chat_api_id_v1'); } catch (e) {}
+            if (typeof indexedDB !== 'undefined') {
+              await new Promise(function (resolve) {
+                try {
+                  const req = indexedDB.deleteDatabase('mayday_sim_chat_voice_cache');
+                  req.onsuccess = function () { resolve(); };
+                  req.onerror = function () { resolve(); };
+                  req.onblocked = function () { resolve(); };
+                } catch (e) {
+                  resolve();
+                }
+              });
+            }
+          }
+
+          if (clearStory && clearApi) {
+            try { localStorage.removeItem('mayday_sim_display_language_v1'); } catch (e) {}
+            try { await appContext.purgeAllStorage(); } catch (e) { /* ignore */ }
+          } else if (clearStory) {
+            const preserved = {
+              apiProfiles: appContext.clone(appContext.state.apiProfiles || []),
+              activeApiId: appContext.state.activeApiId || ''
+            };
+            try { localStorage.removeItem('mayday_sim_display_language_v1'); } catch (e) {}
+            try { await appContext.purgeAllStorage(); } catch (e) { /* ignore */ }
+            try { await appContext.writeMinimalMainRecord(preserved); } catch (e) { /* ignore */ }
+          } else if (clearApi) {
+            appContext.state.apiProfiles = [];
+            appContext.state.activeApiId = '';
+            appContext.isPurging = false;
+            try { await appContext.saveNowAsync(); } catch (e) { /* ignore */ }
+            appContext.isPurging = true;
+          }
+
           location.reload();
         }
       });

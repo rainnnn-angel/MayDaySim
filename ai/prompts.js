@@ -348,6 +348,9 @@ function buildSystemPrompt(wbGroups) {
         const v = c.profile && c.profile[f.key] && String(c.profile[f.key]).trim();
         if (v) details.push('・' + (f.storyLabel || f.label) + '：' + v);
       });
+      if (c.isMayday && c.customPreset && String(c.customPreset).trim()) {
+        details.push('・玩家自訂補充設定：' + String(c.customPreset).trim());
+      }
       if (!isNonTaiwanWorld) {
         const mem = appContext.getMember(c.id);
         if (mem && mem.socialId) {
@@ -362,7 +365,7 @@ function buildSystemPrompt(wbGroups) {
       }
       profileBlocks.push(details.length ? header + '\n' + details.join('\n') : header);
     });
-    parts.push('【本劇本登場角色檔案（僅列本劇本有登場者，防 OOC）】\n' + profileBlocks.join('\n\n'));
+    parts.push('【本劇本登場角色檔案】性格影響在意的事與選擇，心思可以留在心裡。當面用彼此熟悉程度相符的口吻，<chat> 依打字習慣，<post>、舞台與受訪依當下場合表達。\n' + profileBlocks.join('\n\n'));
   }
 
   // [位置 3] 人物設定之後
@@ -386,7 +389,7 @@ function buildSystemPrompt(wbGroups) {
       '【男主視角｜<pov>】\n' +
       '僅在視角開關開啟時輸出，關閉時完全省略。開啟時每回必寫（即使不在場或戲份少，寫一兩段即可），標題用角色本名（如【阿信視角】【怪獸視角】）。\n' +
       '\n' +
-      '- **核心任務**：寫他此刻腦中真正在轉的念頭（手邊的事、疲憊、行程，或對當下互動沒說出口的真實想法）；沒大事發生時，念頭自然轉回自己的生活，不必硬挖深意。全篇只有這裡能寫他的內心（仍不可寫他人內心）。\n' +
+      '- **核心任務**：只有這裡寫他本人的心聲。從手邊的事、疲憊、行程或沒說出口的念頭，露出正文看不到的一面。他有自己的猜測，也會猜錯。日常小事可以只是小事。\n' +
       '- **寫法與語氣**：像真人在想事，念頭自然滑動勾連，不列清單、不寫冷硬電報體。依本回戲份自然決定篇幅（1–3 段），口吻貼近本人。關係未熟時可以敷衍或嫌麻煩，不硬寫心動；收尾停在念頭上，不替他總結心情（「他其實很在意」），也不停在走路關門等動作。\n' +
       '- **人稱**：採貼身第三人稱寫他（「他」承接動作與念頭，短碎念可順勢省主語），鏡頭裡提到玩家一律直接寫「你」或玩家名字。例：「他看你沒說話，把杯子往你手邊推了一點。你低頭盯著手機，他又把剛到嘴邊的話吞回去。」（只有引號內他說出口的自語照實際語氣寫。）\n' +
       '- **底線**：絕不重述正文已寫過的動作、台詞、場景或結尾小動作細節；不捏造未發生的過去。異地時正常描寫他此刻在自己那邊的狀態與念頭。\n' +
