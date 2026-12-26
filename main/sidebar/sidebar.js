@@ -47,7 +47,6 @@ function renderCharactersView() {
               '<span class="sidebar-row-title">' + appContext.esc(playerName) + '</span>' +
               (playerName !== '你' ? '<span class="mini-tag subtle">你</span>' : '') +
             '</span>' +
-            '<span class="sidebar-row-sub">點擊編輯頭像與角色卡</span>' +
           '</span>' +
           '<span class="sidebar-row-arrow">' + appContext.icon('chevronRight') + '</span>' +
         '</button>' +
@@ -72,13 +71,17 @@ function renderCharactersView() {
               '<span class="sidebar-row-title">' + appContext.esc(c.name) + '</span>' +
               (m ? '<span class="cast-dot" style="background:' + appContext.esc(m.color) + '"></span>' : '') +
             '</span>' +
-            '<span class="sidebar-row-sub">點擊編輯頭像與角色卡</span>' +
           '</span>' +
           '<span class="sidebar-row-arrow">' + appContext.icon('chevronRight') + '</span>' +
         '</button>';
       }).join('') +
     '</div>' +
   '</div></main>';
+}
+
+function profileScopeBadge(scope) {
+  const label = scope === 'story' ? '主線' : scope === 'chat' ? '聊天室' : '共用';
+  return ' <span class="wb-global-tag" style="display:inline-block;white-space:nowrap">' + label + '</span>';
 }
 
 function renderGlobalCharDetailView() {
@@ -95,10 +98,10 @@ function renderGlobalCharDetailView() {
     const displayName = (c.name && c.name.trim()) || '你';
     const roleVal = c.role === '玩家本人' ? '' : (c.role || '');
     const storyOnlyPlayerFields = [
-      { key: 'appearance', label: '外貌與氣質（主線）', placeholder: '長相、身形、穿搭風格、第一印象…' },
-      { key: 'personality', label: '性格特質（主線）', placeholder: '例：活潑開朗、慢熟、吐槽系、容易心軟…（不影響獨立聊天室）' },
-      { key: 'speech', label: '說話方式（主線）', placeholder: '語氣、口頭禪、習慣的表達方式…（不影響獨立聊天室）' },
-      { key: 'habits', label: '生活習慣（主線）', placeholder: '作息、飲食偏好、興趣、小習慣…' }
+      { key: 'appearance', label: '外貌與氣質', placeholder: '長相、身形、穿搭風格、第一印象…' },
+      { key: 'personality', label: '性格特質', placeholder: '例：活潑開朗、慢熟、吐槽系、容易心軟…' },
+      { key: 'speech', label: '說話方式', placeholder: '語氣、口頭禪、習慣的表達方式…' },
+      { key: 'habits', label: '生活習慣', placeholder: '作息、飲食偏好、興趣、小習慣…' }
     ];
     return '<main class="main settings settings-booklet settings-inner-page" id="main"><div class="settings-wrap">' +
       '<div class="page-head">' +
@@ -128,7 +131,6 @@ function renderGlobalCharDetailView() {
               '<div class="card-title" style="font-size:15px">' + appContext.esc(displayName) + '</div>' +
               (displayName !== '你' ? '<span class="mini-tag subtle">你</span>' : '') +
             '</div>' +
-            '<div class="hint">基本資料與獨立聊天室共用；主線專屬欄位只在套用至劇本時使用，不影響聊天室。</div>' +
           '</div>' +
         '</div>' +
         avatarSlotsHTML(c) +
@@ -136,8 +138,8 @@ function renderGlobalCharDetailView() {
 
       '<div class="card">' +
         '<div>' +
-          '<div class="card-title">基本資料（獨立聊天室共用）</div>' +
-          '<div class="hint">會與獨立聊天室「個人檔案」同步；新開主線劇本時可單次套用。</div>' +
+          '<div class="card-title">基本資料' + profileScopeBadge('both') + '</div>' +
+          '<div class="hint">與聊天室「個人檔案」同步。</div>' +
         '</div>' +
         '<div class="field">' +
           '<label class="label">姓名／暱稱</label>' +
@@ -159,8 +161,7 @@ function renderGlobalCharDetailView() {
 
       '<div class="card">' +
         '<div>' +
-          '<div class="card-title">社群帳號（選填）</div>' +
-          '<div class="hint">設定你在各平台的帳號 ID，供主線社群貼文與個人檔案參考。</div>' +
+          '<div class="card-title">社群帳號（選填）' + profileScopeBadge('story') + '</div>' +
         '</div>' +
         '<div class="field">' +
           '<label class="label">X 帳號</label>' +
@@ -178,8 +179,8 @@ function renderGlobalCharDetailView() {
 
       '<div class="card">' +
         '<div>' +
-          '<div class="card-title">角色卡（僅主線套用）</div>' +
-          '<div class="hint">以下欄位只在主線劇本按「套用預設主角」時帶入，不會送給獨立聊天室 AI。</div>' +
+          '<div class="card-title">角色卡' + profileScopeBadge('story') + '</div>' +
+          '<div class="hint">開局時按「套用預設主角」帶入一次。</div>' +
         '</div>' +
         storyOnlyPlayerFields.map(function (f) {
           return '<div class="field">' +
@@ -198,9 +199,7 @@ function renderGlobalCharDetailView() {
       appContext.backButton('角色列表', 'view-characters') +
       appContext.renderBookletTitle(appContext.esc(c.name), appContext.esc(enSub), false) +
       '<div class="row" style="gap:6px;justify-content:flex-end">' +
-        (appContext.getBuiltinCharacterSource(c.id) && c.userEdited
-          ? '<button class="mini-btn" data-act="char-reset-default">' + appContext.icon('rotate') + '<span>還原預設</span></button>'
-          : appContext.renderBookletStoryButton()) +
+        appContext.renderBookletStoryButton() +
       '</div>' +
     '</div>' +
 
@@ -229,15 +228,34 @@ function renderGlobalCharDetailView() {
 
     '<div class="card">' +
       '<div>' +
-        '<div class="card-title">角色卡</div>' +
-        '<div class="hint">未標註的欄位兩邊共用。主線寫手機訊息時會參考打字習慣，劇本另設的背景優先。</div>' +
+        '<div class="card-title">自訂補充設定' + profileScopeBadge('both') + '</div>' +
+        '<div class="hint">想額外加的私設、相處偏好或補充提醒寫在這裡；官方人設隨版本更新時不會覆蓋這一塊，主線劇情與聊天室都會生效。</div>' +
       '</div>' +
-      BASE_PROFILE_FIELDS.map(function (f) {
-        return '<div class="field">' +
-          '<label class="label">' + appContext.esc(f.label) + (f.scope === 'story' ? '（主線）' : f.scope === 'chat' ? '（獨立聊天）' : '') + '</label>' +
-          '<textarea class="textarea" rows="3" data-bind="' + base + '.profile.' + f.key + '" placeholder="' + appContext.esc(f.placeholder) + '">' + appContext.esc((c.profile && c.profile[f.key]) || '') + '</textarea>' +
-        '</div>';
-      }).join('') +
+      '<div class="field">' +
+        '<textarea class="textarea auto-grow" rows="4" data-bind="' + base + '.customPreset" placeholder="例：希望他私下更愛吃醋一點、特定的相處小習慣或額外設定…">' + appContext.esc(c.customPreset || '') + '</textarea>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="card official-profile-card">' +
+      '<details class="official-profile-collapse">' +
+        '<summary class="official-profile-summary">' +
+          '<span class="official-profile-summary-main">' +
+            '<span class="card-title">官方角色設定</span>' +
+            '<span class="wb-global-tag">唯讀 · 自動更新</span>' +
+          '</span>' +
+          '<span class="official-profile-summary-hint">點開檢視</span>' +
+        '</summary>' +
+        '<div class="official-profile-body">' +
+          '<div class="hint">由作者維護，每次更新會自動同步最新版本。主線僅在手機訊息中參考打字習慣，劇本另設的背景優先。</div>' +
+          BASE_PROFILE_FIELDS.map(function (f) {
+            const val = String((c.profile && c.profile[f.key]) || '').trim();
+            return '<div class="field">' +
+              '<div class="label">' + appContext.esc(f.label) + profileScopeBadge(f.scope) + '</div>' +
+              '<div class="style-readonly-box">' + (val ? appContext.esc(val) : '<span class="muted">（暫無內容）</span>') + '</div>' +
+            '</div>';
+          }).join('') +
+        '</div>' +
+      '</details>' +
     '</div>' +
   '</div></main>';
 }
@@ -275,7 +293,7 @@ function renderSidebarHead() {
          '<div class="drawer-title"><span>' + appContext.esc(sidebarSubTitle(page)) + '</span></div>') +
    '</div>' +
    '<div class="drawer-head-actions">' +
-     '<button class="drawer-icon-btn" data-act="sidebar-settings" aria-label="前往設定中心（API・世界書）">' + appContext.icon('gear') + '</button>' +
+     '<button class="drawer-icon-btn" data-act="sidebar-settings" aria-label="前往設定（API・世界書）">' + appContext.icon('gear') + '</button>' +
      '<button class="drawer-icon-btn" data-act="close-sidebar" aria-label="關閉側邊欄">' + appContext.icon('close') + '</button>' +
    '</div>';
 }
@@ -303,12 +321,14 @@ function renderSidebar() {
 /* 側邊欄採持久化節點：只更新內容，不重建 overlay / drawer，
    否則每次點按鈕都會重播 fade / slide 動畫（畫面會閃回主線頁再開） */
 let sidebarCloseTimer = null;
+let lastSidebarPage = '';
 
 function renderSidebarHost() {
   const host = document.getElementById('sidebar-host');
   if (!host) return;
 
   if (!appContext.state.sidebarOpen) {
+    lastSidebarPage = '';
     const overlay = host.querySelector('.overlay');
     const drawer = host.querySelector('.drawer');
     if (!overlay && !drawer) return;
@@ -322,9 +342,11 @@ function renderSidebarHost() {
   }
 
   clearTimeout(sidebarCloseTimer);
+  const currentPage = appContext.state.sidebarPage || 'menu';
   let drawer = host.querySelector('.drawer');
   if (!drawer) {
     host.innerHTML = renderSidebar();
+    lastSidebarPage = currentPage;
     appContext.autoGrowAllTextareas(host);
     const overlay = host.querySelector('.overlay');
     drawer = host.querySelector('.drawer');
@@ -336,15 +358,26 @@ function renderSidebarHost() {
   const overlay = host.querySelector('.overlay');
   if (overlay) overlay.classList.add('is-open');
   drawer.classList.add('is-open');
-  drawer.classList.toggle('preview-sidebar-menu', (appContext.state.sidebarPage || 'menu') === 'menu');
+  drawer.classList.toggle('preview-sidebar-menu', currentPage === 'menu');
 
   const head = host.querySelector('.drawer-head');
   const body = host.querySelector('.drawer-body');
   const foot = host.querySelector('.drawer-foot');
+  const pageChanged = currentPage !== lastSidebarPage;
+  lastSidebarPage = currentPage;
   const scroll = body ? body.scrollTop : 0;
 
   if (head) head.innerHTML = renderSidebarHead();
-  if (body) { body.innerHTML = renderSidebarBody(appContext.state.sidebarPage || 'menu'); appContext.autoGrowAllTextareas(body); body.scrollTop = scroll; }
+  if (body) {
+    body.innerHTML = renderSidebarBody(currentPage);
+    appContext.autoGrowAllTextareas(body);
+    body.scrollTop = pageChanged ? 0 : scroll;
+    if (pageChanged) {
+      body.classList.remove('is-page-in');
+      void body.offsetWidth;
+      body.classList.add('is-page-in');
+    }
+  }
   if (foot) foot.innerHTML = renderSidebarFoot();
 }
 
@@ -476,7 +509,7 @@ function renderSidebarMenu() {
                        (isOn ? '<span class="api-pick-check">' + appContext.icon('check') + '</span>' : '') +
                      '</button>';
                    }).join('')
-                 : '<div class="api-pick-empty">尚未設定 API 來源，請先到設定中心新增</div>') +
+                 : '<div class="api-pick-empty">尚未設定 API 來源，請先到設定新增</div>') +
              '</div>'
            : '') +
        '</div>' +
@@ -492,7 +525,7 @@ function renderStateSubpage() {
 
   return '' +
     '<div class="row between">' +
-      '<div><div class="card-title">此刻局勢</div><div class="hint">這一局目前的全域狀態：時間、地點、關鍵數值、世界動態與尚未解決的局勢。數值可由 AI 依劇情更新，也可按「編輯」手動調整。</div></div>' +
+      '<div><div class="card-title">此刻局勢</div><div class="hint">AI 隨劇情更新，也可手動編輯。</div></div>' +
       '<button class="btn ' + (editing ? 'btn-primary' : '') + '" data-act="now-edit-toggle">' +
         appContext.icon(editing ? 'check' : 'pen') + '<span>' + (editing ? '完成' : '編輯') + '</span>' +
       '</button>' +
@@ -513,12 +546,12 @@ function renderStateSubpage() {
               const rangeHint = f.noEnd ? '無上限' : ('上限 ' + (f.endVal != null ? f.endVal : 100));
               return '<div class="field">' +
                 '<label class="label">・' + appContext.esc(k) + '（數值｜' + appContext.esc(rangeHint) + '）</label>' +
-                '<input class="input mono" type="number" data-now-val="' + appContext.esc(k) + '" data-now-type="number" placeholder="留空待 AI 推算，或手動填入" value="' + (isUnset ? '' : appContext.esc(cur)) + '">' +
+                '<input class="input mono" type="number" data-now-val="' + appContext.esc(k) + '" data-now-type="number" placeholder="留空待 AI 推算" value="' + (isUnset ? '' : appContext.esc(cur)) + '">' +
               '</div>';
             }
             return '<div class="field">' +
               '<label class="label">・' + appContext.esc(k) + '</label>' +
-              '<textarea class="textarea" rows="2" data-now-val="' + appContext.esc(k) + '" data-now-type="text" placeholder="留空待 AI 推算，或手動填入">' + (isUnset ? '' : appContext.esc(cur)) + '</textarea>' +
+              '<textarea class="textarea" rows="2" data-now-val="' + appContext.esc(k) + '" data-now-type="text" placeholder="留空待 AI 推算">' + (isUnset ? '' : appContext.esc(cur)) + '</textarea>' +
             '</div>';
           }).join('') +
         '</div>'
@@ -532,7 +565,7 @@ function renderStateSubpage() {
             const isUnset = cur === undefined || cur === null || cur === '';
             let display = '';
             if (isUnset) {
-              display = '<span class="muted">尚未設定（待 AI 依劇情推算，或點擊編輯填入）</span>';
+              display = '<span class="muted">待 AI 推算</span>';
             } else if (f.type === 'number') {
               display = '<span class="mono">' + appContext.esc(cur) + (f.noEnd ? '' : ' / ' + appContext.esc(f.endVal != null ? f.endVal : 100)) + '</span>';
             } else {
@@ -634,7 +667,7 @@ function avatarSlotsHTML(c) {
   const secondary = appContext.AVATAR_SLOT_DEFS.filter(function (s2) { return s2.kind !== 'main'; });
   return '<div class="avatar-slots-head">' +
       '<span class="avatar-slots-title">其他場合頭像（選填）</span>' +
-      '<span class="avatar-slots-hint">沒放會用上方主要頭像</span>' +
+      '<span class="avatar-slots-hint">預設使用主要頭像</span>' +
     '</div>' +
     '<div class="avatar-rows">' +
       secondary.map(function (s2) {
@@ -703,13 +736,13 @@ function renderCharacterSubpage() {
                     '<span class="sidebar-row-title">' + appContext.esc(c.name) + '</span>' +
                     (c.romanceable ? '<span class="protag-tag">可攻略</span>' : '') +
                   '</span>' +
-                  '<span class="sidebar-row-sub">' + appContext.esc(c.role || '點擊編輯單劇本設定') + '</span>' +
+                  '<span class="sidebar-row-sub">' + appContext.esc(c.role || '編輯劇本設定') + '</span>' +
                 '</span>' +
                 '<span class="sidebar-row-arrow">' + appContext.icon('chevronRight') + '</span>' +
               '</button>';
             }).join('') +
           '</div>'
-        : '<div class="empty">目前沒有登場的五月天成員</div>') +
+        : '<div class="empty">尚無登場成員</div>') +
       (hiddenMayday.length
         ? '<div class="cast-disabled-box">' +
             '<div class="tiny muted">未在本劇本登場（不進 AI prompt，設定資料仍保留）：</div>' +
@@ -745,7 +778,7 @@ function renderCharacterSubpage() {
               '</button>';
             }).join('') +
           '</div>'
-        : '<div class="empty">目前沒有其他角色</div>') +
+        : '<div class="empty">尚無其他角色</div>') +
     '</div>';
 }
 
@@ -782,7 +815,7 @@ function renderCharacterDetailSubpage() {
               '<span class="card-title" style="font-size:14.5px">' + appContext.esc(merged.name) + '</span>' +
               (sub.romanceable ? '<span class="protag-tag">可攻略</span>' : '') +
             '</div>' +
-            '<div class="tiny muted">本體設定請回主頁「角色」修改；此頁只影響本劇本。</div>' +
+            '<div class="tiny muted">僅影響本劇本。本體請至「角色」修改。</div>' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -813,7 +846,7 @@ function renderCharacterDetailSubpage() {
           '<input class="input" data-cast-bind="members.' + appContext.esc(id) + '.role" placeholder="例：身分或職業，如醫師、學生、攝影師" value="' + appContext.esc(sub.role || '') + '"></div>' +
         '<div class="field"><label class="label">與你的關係</label>' +
           '<input class="input" data-cast-bind="members.' + appContext.esc(id) + '.relation" placeholder="例：同事、大學同學、鄰居" value="' + appContext.esc(sub.relation || '') + '"></div>' +
-        '<div class="field"><label class="label">外貌補充（追加在本體外貌後，不覆蓋本體）</label>' +
+        '<div class="field"><label class="label">外貌補充（不覆蓋本體）</label>' +
           '<div class="base-readonly-box">【本體外貌（唯讀）】' + appContext.esc(((base && base.profile && base.profile.appearance) || '').slice(0, 120)) + (base && base.profile && base.profile.appearance && base.profile.appearance.length > 120 ? '…' : '') + '</div>' +
           '<textarea class="textarea" rows="2" data-cast-bind="members.' + appContext.esc(id) + '.appearance_add" placeholder="例：本劇本中的穿著或外貌特徵，如白袍、短髮…">' + appContext.esc(sub.appearance_add || '') + '</textarea></div>' +
         '<div class="field"><label class="label">本劇本背景與所屬</label>' +
@@ -851,7 +884,7 @@ function renderCharacterDetailSubpage() {
               '<span class="player-tag">本劇本女主</span>' +
             '</div>' +
             '<input class="input" style="font-size:11px" data-cast-bind="player.role" placeholder="身分／職業（選填）" value="' + appContext.esc(roleVal) + '">' +
-            '<div class="tiny muted">此名字、頭像與檔案只屬於目前劇本，修改不影響預設主角。</div>' +
+            '<div class="tiny muted">僅影響本劇本，不影響預設主角。</div>' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -1133,7 +1166,7 @@ function renderSummaryDetailSubpage() {
           '<div class="summary-body">' +
             '<div class="tiny muted" style="margin-bottom:2px">' + appContext.esc(def.hint) + '</div>' +
             (editing
-              ? '<textarea class="textarea mono" rows="5" data-bind="storySummary.batches.' + bi + '.sections.' + def.id + '" placeholder="尚未紀錄...">' + appContext.esc(val) + '</textarea>'
+              ? '<textarea class="textarea mono" rows="5" data-bind="storySummary.batches.' + bi + '.sections.' + def.id + '">' + appContext.esc(val) + '</textarea>'
               : '<div class="summary-text">' + (hasVal ? appContext.esc(val) : '<span class="muted">（本區間無紀錄）</span>') + '</div>') +
           '</div>' +
         '</div>';
@@ -1253,7 +1286,7 @@ function renderNowModal() {
                   const k = f.key.trim();
                   const cur = vals[k];
                   return '<div class="now-row"><span class="now-key">・' + appContext.esc(k) + '</span>' +
-                    '<span class="now-val">' + (cur ? appContext.esc(cur) : '<span class="muted">尚未設定（待 AI 推算）</span>') + '</span></div>';
+                    '<span class="now-val">' + (cur ? appContext.esc(cur) : '<span class="muted">待 AI 推算</span>') + '</span></div>';
                 }).join('') + '</div>'
               : '') +
             (player
@@ -1355,7 +1388,7 @@ function renderCharStatusModal() {
         '</div>' +
       '</div>' +
       '<div class="modal-body">' +
-        '<div class="hint">各角色預設收合，點擊名字展開數值與內心想法。</div>' +
+        '<div class="hint">點名字查看數值與心聲。</div>' +
         '<div class="stack">' +
           npcs.map((c) => renderCharStatusCard(c, script, editing)).join('') +
         '</div>' +
@@ -1644,7 +1677,7 @@ function handleAction(act, el, e, d) {
       appContext.openAppConfirm({
         title: '還原預設角色',
         lead: '確定要將「' + c.name + '」還原成最新預設內容嗎？',
-        detail: '角色卡的九個欄位和自訂頭像都會被還原。',
+        detail: '角色卡的所有欄位和自訂頭像都會被還原。',
         iconName: 'rotate',
         confirmLabel: '確定還原',
         danger: true,

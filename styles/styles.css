@@ -16,6 +16,11 @@
   opacity: 1;
   transition: opacity 200ms var(--ease-out);
 }
+.modal-backdrop.is-closing {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms var(--ease-out) 30ms;
+}
 .modal-backdrop.center { align-items: center; padding: 20px 16px; }
 .modal-box {
   width: 100%; max-width: 520px;
@@ -29,11 +34,16 @@
   overflow: hidden;
   opacity: 1;
   transform: translateY(0) scale(1);
-  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+  transition: opacity 220ms var(--ease-out) 25ms, transform 240ms var(--ease-out) 25ms;
+}
+.modal-backdrop.is-closing .modal-box {
+  opacity: 0;
+  transform: translateY(4px) scale(0.975);
+  transition: opacity 140ms var(--ease-out), transform 140ms var(--ease-out);
 }
 @starting-style {
   .modal-backdrop { opacity: 0; }
-  .modal-box { opacity: 0; transform: translateY(-6px) scale(0.97); }
+  .modal-box { opacity: 0; transform: translateY(8px) scale(0.97); }
 }
 .modal-box.compact { max-width: 390px; }
 .modal-head {
@@ -240,6 +250,14 @@
   .save-filter-menu {
     opacity: 0;
     transform: translateY(-4px) scale(0.96);
+  }
+}
+@media (max-width: 520px) {
+  .save-filter-menu-left {
+    left: 0;
+    right: auto;
+    transform-origin: top left;
+    max-width: calc(100vw - 32px);
   }
 }
 .save-filter-option {
@@ -760,10 +778,11 @@
   .control-row > .icon-btn { width: 38px; }
   .free-input {
     padding: 10px 0;
-    line-height: 1.45;
+    line-height: 24px;
   }
   .free-input::placeholder {
     font-size: 13px;
+    line-height: 24px;
   }
 }
 

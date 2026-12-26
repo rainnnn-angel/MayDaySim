@@ -3,6 +3,7 @@ window.MaydayMemberProfile = (function () {
   const fields = [
     { key: 'personality', label: '核心性格', placeholder: '性格、價值觀、在意的事與底線…' },
     { key: 'speech', label: '說話方式', placeholder: '話多或話少、口頭禪、語氣與用字…' },
+    { key: 'occasion', label: '場合與公開表達', scope: 'story', placeholder: '舞台、受訪、創作、公開貼文和團員相處時的口吻…' },
     { key: 'reactions', label: '人際反應', placeholder: '如何關心人、面對衝突、和熟人相處…' },
     { key: 'habits', label: '生活習慣', placeholder: '作息、飲食偏好、興趣、討厭的事…' },
     { key: 'background', label: '個人背景', placeholder: '職業、經歷、目前生活重心…' },
@@ -19,14 +20,32 @@ window.MaydayMemberProfile = (function () {
   function select(profile, defaults, list) {
     const result = {};
     for (const { key } of list) {
-      const value = profile?.[key] ?? (key === 'background' ? defaults?.background : '');
+      const value = profile?.[key] ?? ((key === 'background' || key === 'messageStyle' || key === 'typing') ? defaults?.[key] : '');
       result[key] = typeof value === 'string' ? value : '';
     }
     return result;
   }
-  // 尚在撰寫的個人書暫不供主線、私訊或群聊使用。保留角色卡與玩家編輯資料。
+  // 五位成員的性格書、經歷與戀愛書皆已開放供主線與私訊使用（群組仍不帶入戀愛書）。
   function isBookAvailable(book) {
-    return !!book && !/^wb_(masa|ming|stone)_(char|romance)$/.test(book.id);
+    return !!book;
+  }
+  // 性格與團員相處相關的內建世界書：內建條目唯讀、隨版本自動更新，仍可調整開關與新增自訂條目。
+  // 冷知識／歷史考據（如 wb_mayday_world）等其他書維持可編輯。
+  const LOCKED_PERSONALITY_WB_IDS = [
+    'wb_ashin_char', 'wb_ashin_romance',
+    'wb_monster_char', 'wb_monster_romance',
+    'wb_stone_char', 'wb_stone_romance',
+    'wb_masa_char', 'wb_masa_romance',
+    'wb_ming_char', 'wb_ming_romance',
+    'wb_mayday_bond'
+  ];
+  function isLockedBuiltinWorldbook(bookOrId) {
+    const id = typeof bookOrId === 'string' ? bookOrId : (bookOrId && bookOrId.id);
+    return !!id && LOCKED_PERSONALITY_WB_IDS.indexOf(id) >= 0;
+  }
+  function isLockedBuiltinEntry(bookOrId, entry) {
+    if (!isLockedBuiltinWorldbook(bookOrId) || !entry || !entry.id) return false;
+    return !/^entry_/.test(String(entry.id));
   }
   // 舊版阿信角色書各有兩條共用 102、103。先拆開，避免同步開關或聊天補條目時互相覆蓋。
   function migrateAshinLoreIds(book) {
@@ -50,5 +69,5 @@ window.MaydayMemberProfile = (function () {
     move('be_103', 'be_128', '寫詞習慣｜報喜不報憂', 976, '對粉絲', 1120);
     return changed;
   }
-  return { fields, story, chat, select, isBookAvailable, migrateAshinLoreIds };
+  return { fields, story, chat, select, isBookAvailable, isLockedBuiltinWorldbook, isLockedBuiltinEntry, migrateAshinLoreIds };
 })();

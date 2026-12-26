@@ -215,7 +215,8 @@ function classifyTransitError(errMsg) {
  if (/http\s*(401|403)\b|請填寫 api key|請填寫 base url|請填寫 model id|尚未設定 api|invalid.*key|unauthorized|forbidden/i.test(msg)) {
    return {
      title: 'API 金鑰或設定有問題',
-     sub: '請到「設定中心 → API 設定」確認金鑰、網址或模型名稱有沒有填錯，再回來重試。'
+     sub: '請到「設定 → API 連線設定」確認金鑰、網址或模型名稱有沒有填錯，再回來重試。',
+     isApiError: true
    };
  }
  if (/http\s*(402|429)\b|quota|rate.?limit|insufficient|額度|頻率/i.test(msg)) {
@@ -272,8 +273,13 @@ function renderInitTransit(script, ini) {
          '<div class="warn-banner" style="width:100%;text-align:left">' + appContext.icon('alertTriangle') + '<div>' + appContext.esc(ini.transitError) + '</div></div>' +
          '<div class="grid2" style="width:100%;padding-top:6px">' +
            '<button class="btn" data-act="init-transit-back">' + appContext.icon('arrowLeft') + '<span>返回上一頁</span></button>' +
-           '<button class="btn btn-primary" data-act="init-transit-retry">' + appContext.icon('rotate') + '<span>重新生成</span></button>' +
-         '</div>'
+           (errInfo.isApiError
+             ? '<button class="btn btn-primary" data-act="init-open-api-settings">' + appContext.icon('settings') + '<span>前往設定</span></button>'
+             : '<button class="btn btn-primary" data-act="init-transit-retry">' + appContext.icon('rotate') + '<span>重新生成</span></button>') +
+         '</div>' +
+         (errInfo.isApiError
+           ? '<button class="btn" style="width:100%" data-act="init-transit-retry">' + appContext.icon('rotate') + '<span>重新生成</span></button>'
+           : '')
        : '<div class="transit-sub">' + appContext.esc(copy.sub) + '</div>' +
          '<div class="hint" id="gen-stream-hint" style="justify-content:center">' +
            '<span id="gen-stream-text">正在連線給 AI</span>' +
@@ -311,21 +317,23 @@ function renderInitView() {
      appContext.backButton('劇本列表', 'view-scripts') +
      '<h2 class="page-title">' + appContext.esc(script.title) + '・初始化</h2>' +
      '<div class="row" style="gap:6px;justify-content:flex-end;min-width:0">' +
-       '<span class="tag">STAGE ' + activeStage + ' / 4</span>' +
        '<button class="mini-btn" data-act="init-clear-draft">' + appContext.icon('rotate') + '<span>重新開始</span></button>' +
      '</div>' +
    '</div>' +
 
-   '<div class="stage-bar">' +
+   '<div class="stage-bar" role="navigation" aria-label="開局進度">' +
      '<button class="stage-pill ' + (activeStage === 1 ? 'on' : (activeStage > 1 ? 'done' : '')) + '" data-act="init-stage" data-stage="1"' + (busy ? ' disabled' : '') + '>' +
        '<span class="stage-num">1</span><span>基本設定</span>' +
      '</button>' +
+     '<span class="stage-sep" aria-hidden="true">›</span>' +
      '<button class="stage-pill ' + (activeStage === 2 ? 'on' : (canStage2 ? 'done' : '')) + '" data-act="init-stage" data-stage="2"' + ((busy || (!canStage2 && activeStage !== 2)) ? ' disabled' : '') + '>' +
        '<span class="stage-num">2</span><span>你們之間</span>' +
      '</button>' +
+     '<span class="stage-sep" aria-hidden="true">›</span>' +
      '<button class="stage-pill ' + (activeStage === 3 ? 'on' : (canStage3 ? 'done' : '')) + '" data-act="init-stage" data-stage="3"' + ((busy || (!canStage3 && activeStage !== 3)) ? ' disabled' : '') + '>' +
        '<span class="stage-num">3</span><span>這個世界</span>' +
      '</button>' +
+     '<span class="stage-sep" aria-hidden="true">›</span>' +
      '<button class="stage-pill ' + (activeStage === 4 ? 'on' : (canStage4 ? 'done' : '')) + '" data-act="init-stage" data-stage="4"' + ((busy || (!canStage4 && activeStage !== 4)) ? ' disabled' : '') + '>' +
        '<span class="stage-num">4</span><span>開場確認</span>' +
      '</button>' +
@@ -335,6 +343,8 @@ function renderInitView() {
    body +
  '</div></main>';
 }
+
+let lastRenderedInitStep = 0;
 
 function renderInitStage1(script, ini) {
   const tabs = [
@@ -352,6 +362,9 @@ function renderInitStage1(script, ini) {
   else if (ini.step === 4) stepHTML = renderInitP4();
   else stepHTML = renderInitP5();
 
+  const stepChanged = ini.step !== lastRenderedInitStep;
+  lastRenderedInitStep = ini.step;
+
   return '<div class="step-tabs">' +
       tabs.map((t) =>
         '<button class="step-tab ' + (ini.step === t.n ? 'on' : '') + '" data-act="init-step" data-step="' + t.n + '">' +
@@ -359,14 +372,16 @@ function renderInitStage1(script, ini) {
         '</button>'
       ).join('') +
     '</div>' +
-    stepHTML +
+    '<div class="setup-step-stage' + (stepChanged ? ' is-step-in' : '') + '">' +
+      stepHTML +
+    '</div>' +
     '<div class="init-footer-nav">' +
       (ini.step > 1
         ? '<button class="btn" data-act="init-step" data-step="' + (ini.step - 1) + '">' + appContext.icon('arrowLeft') + '<span>上一步</span></button>'
         : '<button class="btn" data-act="view-scripts">' + appContext.icon('arrowLeft') + '<span>取消</span></button>') +
       (ini.step < 5
-        ? '<button class="btn btn-primary grow" data-act="init-step" data-step="' + (ini.step + 1) + '"><span>下一步（P' + (ini.step + 1) + '）</span>' + appContext.icon('chevronRight') + '</button>'
-        : '<button class="btn btn-primary grow" data-act="init-stage" data-stage="2"><span>前往第二階段：你們之間</span>' + appContext.icon('chevronRight') + '</button>') +
+        ? '<button class="btn btn-primary grow" data-act="init-step" data-step="' + (ini.step + 1) + '"><span>下一步</span>' + appContext.icon('chevronRight') + '</button>'
+        : '<button class="btn btn-primary grow" data-act="init-stage" data-stage="2"><span>下一階段</span>' + appContext.icon('chevronRight') + '</button>') +
     '</div>';
 }
 
@@ -381,7 +396,7 @@ function renderInitP1(script) {
     '</div>' +
     (script.quote ? '<div class="init-quote">' + appContext.nl2br(script.quote) + '</div>' : '') +
     '<div class="init-prose">' + paras.map((p) => '<p>' + appContext.nl2br(p) + '</p>').join('') + '</div>' +
-    '<div class="hint" style="padding-top:10px;border-top:1px solid rgba(var(--border-rgb),.8)">如果還沒想好，可以填「隨機」，也可以先跳過，之後都能補充或調整。</div>' +
+    '<div class="hint" style="padding-top:10px;border-top:1px solid rgba(var(--border-rgb),.8)">可填「隨機」或跳過，稍後再調整。</div>' +
   '</div>';
 }
 
@@ -389,7 +404,7 @@ function renderInitP1(script) {
 function renderInitP2(ini) {
   return '<div class="card">' +
     '<div class="row between">' +
-      '<div><div class="card-title">✦ 選擇男主（可單選或多選）</div><div class="hint">目前先開放阿信、怪獸；石頭、瑪莎、冠佑的人設尚未完成，標記「後續開放」。可不選（群像／非戀愛本），單選時主線將切換為專屬代表色</div></div>' +
+      '<div class="card-title">✦ 選擇男主</div>' +
       '<span class="tag">' + (Array.isArray(ini.protagonistIds) ? ini.protagonistIds.filter(function (id) { return !appContext.isLockedProtag(id); }).length : 0) + ' / ' + appContext.AVAILABLE_PROTAG_IDS.length + '</span>' +
     '</div>' +
     '<div class="member-rich-list">' +
@@ -399,13 +414,17 @@ function renderInitP2(ini) {
         const selected = !locked && currentIds.includes(m.id);
         const char = appContext.findChar(m.id);
         const avatar = char ? appContext.avatarImgFor(char, 'main', m.shortName, m.initial) : appContext.esc(m.initial);
+        const wipTag = (m.id === 'char_stone' || m.id === 'char_masa' || m.id === 'char_ming')
+          ? '<span class="mini-tag subtle">人設持續補充中</span>'
+          : '';
         return '<button class="member-rich-card' + (selected ? ' selected' : '') + (locked ? ' locked' : '') + '"' +
           (locked
             ? ' disabled aria-disabled="true" aria-label="' + appContext.esc(appContext.LOCKED_PROTAG_NOTE) + '"'
-            : ' data-act="init-toggle-protag" data-id="' + m.id + '"') + '>' +
+            : ' data-act="init-toggle-protag" data-id="' + m.id + '" aria-pressed="' + selected + '"' +
+              (selected && currentIds.length === 1 ? ' style="border-color:' + appContext.esc(m.color) + '"' : '')) + '>' +
           '<div class="member-rich-avatar">' + avatar + '</div>' +
           '<span class="member-rich-body">' +
-            '<span class="row-wrap"><span class="member-color-dot" style="background:' + appContext.esc(m.color) + ';color:' + appContext.esc(m.color) + '"></span><span class="member-rich-name">' + appContext.esc(m.fullName) + '</span><span class="mini-tag subtle">' + appContext.esc(m.role) + '</span></span>' +
+            '<span class="row-wrap"><span class="member-color-dot" style="background:' + appContext.esc(m.color) + ';color:' + appContext.esc(m.color) + '"></span><span class="member-rich-name">' + appContext.esc(m.fullName) + '</span><span class="mini-tag subtle">' + appContext.esc(m.role) + '</span>' + wipTag + '</span>' +
             '<span class="member-rich-desc">' + appContext.esc(m.bio) + '</span>' +
             (locked ? '<span class="member-rich-lock">🔒 ' + appContext.esc(appContext.LOCKED_PROTAG_NOTE) + '</span>' : '') +
           '</span>' +
@@ -516,7 +535,7 @@ function renderDynamicFieldCard(f, ansMap, bindPrefix, actName, customMap, custo
    const isCustomAnswer = allowCustom && val === '自定義';
    const showUnifiedInput = !!val && (isCustomAnswer || allowNote);
    const unifiedBind = (isCustomAnswer ? customBindPrefix : noteBindPrefix) + '.' + appContext.esc(f.id);
-   const unifiedPlaceholder = isCustomAnswer ? '請輸入自定義內容...' : '想補充這題（可留白）';
+   const unifiedPlaceholder = isCustomAnswer ? '自訂答案' : '補充（選填）';
    const unifiedVal = isCustomAnswer ? customVal : noteVal;
    const showLegacyInput = !allowCustom && !allowNote && !!f.placeholder;
    return '<div class="field">' +
@@ -545,12 +564,12 @@ function renderDynamicFieldCard(f, ansMap, bindPrefix, actName, customMap, custo
  if (f.type === 'long') {
    return '<div class="field">' +
      '<label class="label">' + appContext.esc(f.label || '未命名欄位') + '</label>' +
-     '<textarea class="textarea auto-grow" rows="2" data-min-height="70" data-bind="' + bindPrefix + '.' + appContext.esc(f.id) + '" placeholder="' + appContext.esc(f.placeholder || '（留白或自由描述）') + '">' + appContext.esc(val) + '</textarea>' +
+     '<textarea class="textarea auto-grow" rows="2" data-min-height="70" aria-label="' + appContext.esc(f.label || '未命名欄位') + '" data-bind="' + bindPrefix + '.' + appContext.esc(f.id) + '" placeholder="' + appContext.esc(f.placeholder || '') + '">' + appContext.esc(val) + '</textarea>' +
    '</div>';
  }
  return '<div class="field">' +
    '<label class="label">' + appContext.esc(f.label || '未命名欄位') + '</label>' +
-   '<textarea class="textarea auto-grow compact-auto" rows="1" data-bind="' + bindPrefix + '.' + appContext.esc(f.id) + '" placeholder="' + appContext.esc(f.placeholder || '（請輸入）') + '">' + appContext.esc(val) + '</textarea>' +
+   '<textarea class="textarea auto-grow compact-auto" rows="1" aria-label="' + appContext.esc(f.label || '未命名欄位') + '" data-bind="' + bindPrefix + '.' + appContext.esc(f.id) + '" placeholder="' + appContext.esc(f.placeholder || '') + '">' + appContext.esc(val) + '</textarea>' +
  '</div>';
 }
 
@@ -580,7 +599,7 @@ function renderInitP3() {
  const defPlayer = getDefaultPlayerData();
  return '<div class="card" style="gap:13px">' +
    '<div class="row between" style="align-items:flex-start;gap:10px">' +
-     '<div><div class="card-title">✦ 01｜關於你</div><div class="hint">在認識他的故事之前，先讓我認識你。（可留白或填隨機）</div></div>' +
+     '<div><div class="card-title">✦ 01｜關於你</div><div class="hint">可留白或填「隨機」</div></div>' +
      (defPlayer
        ? '<button class="mini-btn" type="button" data-act="init-apply-default-player">' + appContext.icon('userPlus') + '<span>套用預設主角</span></button>'
        : '') +
@@ -594,12 +613,12 @@ function renderInitP4() {
  const ini = appContext.state.init;
  const script = appContext.ensureScriptSchema(appContext.getScript(ini.scriptId));
  return '<div class="card" style="gap:13px">' +
-   '<div><div class="card-title">✦ 02｜故事設定</div><div class="hint">決定這段故事的類型、步調與氛圍。</div></div>' +
+   '<div><div class="card-title">✦ 02｜故事設定</div></div>' +
    (script.p4Fields || []).map((f) => renderDynamicFieldCard(f, ini.p4Answers, 'init.p4Answers', 'init-p4-opt', ini.p4Custom, 'init.p4Custom', ini.p4Note, 'init.p4Note')).join('') +
  '</div>' +
 
  '<div class="card" style="gap:12px">' +
-   '<div><div class="card-title">✦ 故事視角</div><div class="hint">有時候，你看見的，未必是他心裡真正想的。</div></div>' +
+   '<div><div class="card-title">✦ 故事視角</div></div>' +
    '<div class="opt-stack">' +
      '<button class="opt-row ' + (ini.povEnabled ? 'on' : '') + '" data-act="init-pov" data-val="on"><span>開（每回多一段他的視角）</span></button>' +
      '<button class="opt-row ' + (!ini.povEnabled ? 'on' : '') + '" data-act="init-pov" data-val="off"><span>關（只看你的鏡頭）</span></button>' +
@@ -607,7 +626,7 @@ function renderInitP4() {
  '</div>' +
 
  '<div class="card" style="gap:12px">' +
-   '<div><div class="card-title">✦ 關於五月天</div><div class="hint">五月天其他團員在這個故事裡，出場的頻率如何？</div></div>' +
+   '<div><div class="card-title">✦ 其他團員出場頻率</div></div>' +
    '<div class="opt-stack">' +
      appContext.OPT_BAND_FREQ.map((o) =>
        '<button class="opt-row ' + (ini.bandFreq === o.v ? 'on' : '') + '" data-act="init-band-freq" data-val="' + appContext.esc(o.v) + '"><span>' + appContext.esc(o.v) + '</span></button>'
@@ -620,10 +639,10 @@ function renderInitP4() {
 function renderInitP5() {
  const p5 = appContext.state.init.p5 || { avoid: '', expect: '', extra: '' };
  return '<div class="card" style="gap:12px">' +
-   '<div><div class="card-title">✦ 其他（自由補充）</div><div class="hint">剩下的都可以放這裡，想到什麼寫什麼，留空也沒關係。</div></div>' +
-   '<div class="field"><label class="label">不想在故事裡看到的事（雷區）</label><textarea class="textarea auto-grow" rows="2" data-min-height="70" data-bind="init.p5.avoid" placeholder="例：不希望出現第三者、冷暴力……（留空亦可）">' + appContext.esc(p5.avoid) + '</textarea></div>' +
-   '<div class="field"><label class="label">特別期待出現的畫面或情節（期待）</label><textarea class="textarea auto-grow" rows="2" data-min-height="70" data-bind="init.p5.expect" placeholder="例：雨天接送、練團室探班、吃宵夜……（留空亦可）">' + appContext.esc(p5.expect) + '</textarea></div>' +
-   '<div class="field"><label class="label">其他想補充的（自定義）</label><textarea class="textarea auto-grow" rows="3" data-min-height="84" data-bind="init.p5.extra" placeholder="任何額外要求、世界觀微調或人物細節……">' + appContext.esc(p5.extra) + '</textarea></div>' +
+   '<div><div class="card-title">✦ 自由補充（選填）</div></div>' +
+   '<div class="field"><label class="label">雷區</label><textarea class="textarea auto-grow" rows="2" data-min-height="70" aria-label="雷區" data-bind="init.p5.avoid" placeholder="例：第三者、冷暴力">' + appContext.esc(p5.avoid) + '</textarea></div>' +
+   '<div class="field"><label class="label">期待的情節</label><textarea class="textarea auto-grow" rows="2" data-min-height="70" aria-label="期待的情節" data-bind="init.p5.expect" placeholder="例：雨天接送、練團室探班">' + appContext.esc(p5.expect) + '</textarea></div>' +
+   '<div class="field"><label class="label">其他補充</label><textarea class="textarea auto-grow" rows="3" data-min-height="84" aria-label="其他補充" data-bind="init.p5.extra" placeholder="例：世界觀、人物細節">' + appContext.esc(p5.extra) + '</textarea></div>' +
  '</div>';
 }
 
@@ -643,12 +662,12 @@ function renderInitStage2(script, ini) {
  '</div>' +
 
  (ini.stage2Loading
-   ? '<div class="card"><div class="hint">AI 正在依你的設定，準備補充題…</div></div>'
+   ? '<div class="card"><div class="hint">正在生成問題…</div></div>'
    : (ini.stage2Error
        ? '<div class="warn-banner">' + appContext.icon('alertTriangle') + '<div><strong>重新生成失敗：</strong>' + appContext.esc(ini.stage2Error) + '<br><span class="tiny">原本的題目與答案都還在，可以再按一次「重新生成」。</span></div></div>'
        : '') +
      (ini.stage2Contradiction
-        ? '<div class="warn-banner">' + appContext.icon('alertTriangle') + '<div><strong>設定確認：</strong>' + appContext.esc(ini.stage2Contradiction) + '<br><span class="tiny">你可以直接回答下方問題，或在「自定義」說明你的想法。</span></div></div>'
+        ? '<div class="warn-banner">' + appContext.icon('alertTriangle') + '<div><strong>設定確認：</strong>' + appContext.esc(ini.stage2Contradiction) + '<br><span class="tiny">可選「自定義」補充說明。</span></div></div>'
         : '') +
      (ini.stage2Questions.length === 0
        ? '<div class="card"><div class="hint">尚未生成題目，請點擊上方「重新生成」。</div></div>'
@@ -659,7 +678,7 @@ function renderInitStage2(script, ini) {
            const isCustomAnswer = picked === '自定義';
            const showUnifiedInput = !!picked;
            const unifiedBind = (isCustomAnswer ? 'init.stage2Custom.' : 'init.stage2Note.') + appContext.esc(q.id);
-           const unifiedPlaceholder = isCustomAnswer ? '請輸入自定義內容...' : '想補充這題（可留白）';
+           const unifiedPlaceholder = isCustomAnswer ? '自訂答案' : '補充（選填）';
            const unifiedVal = isCustomAnswer ? customVal : noteVal;
            return '<div class="q-card">' +
              '<div class="q-num">Q' + (idx + 1) + '</div>' +
@@ -688,7 +707,7 @@ function renderInitStage2(script, ini) {
            const nickPicked = ini.nickname || '';
            const isNickCustom = nickPicked === '自定義';
            const nickBind = isNickCustom ? 'init.nicknameCustom' : 'init.nicknameNote';
-           const nickPlaceholder = isNickCustom ? '請輸入自定義內容...' : '想補充這題（可留白）';
+           const nickPlaceholder = isNickCustom ? '自訂答案' : '補充（選填）';
            const nickInputVal = isNickCustom ? (ini.nicknameCustom || '') : (ini.nicknameNote || '');
            return '<div class="card" style="gap:10px">' +
              '<div><div class="card-title">✦ 你怎麼稱呼他</div><div class="hint">有些稱呼，只適合某個特定的人。</div></div>' +
@@ -725,14 +744,14 @@ function renderInitStage3(script, ini) {
  '</div>' +
 
  (ini.stage3Loading
-   ? '<div class="tone-card"><div class="hint">AI 正在把設定收成這一局的世界觀…</div></div>'
+   ? '<div class="tone-card"><div class="hint">正在生成世界觀…</div></div>'
    : (ini.stage3Error
        ? '<div class="warn-banner">' + appContext.icon('alertTriangle') + '<div><strong>重新生成失敗：</strong>' + appContext.esc(ini.stage3Error) + '<br><span class="tiny">原本的世界觀都還在，可以再按一次「重新生成」。</span></div></div>'
        : '') +
      '<div class="tone-card">' +
         '<div class="row between tiny mono" style="color:var(--bright)"><span>✦ 01｜這個世界</span><span>PROLOGUE</span></div>' +
         '<div class="tone-body">' +
-          (paras.length ? paras.map((p) => '<p>' + appContext.nl2br(p) + '</p>').join('') : '<p class="muted">尚未生成世界觀定調，請點擊上方「重新生成」。</p>') +
+          (paras.length ? paras.map((p) => '<p>' + appContext.nl2br(p) + '</p>').join('') : '<p class="muted">尚無世界觀</p>') +
         '</div>' +
       '</div>') +
 
@@ -740,11 +759,11 @@ function renderInitStage3(script, ini) {
    '<div><div class="card-title">✦ 02｜故事的選擇</div><div class="hint">接下來，換你決定要不要走進去。你準備好了嗎？</div></div>' +
    '<div class="opt-stack">' +
      '<button class="btn btn-primary btn-lg" data-act="init-launch"' + (ini.stage3Loading || appContext.state.isGenerating ? ' disabled' : '') + '>' + appContext.icon('play') + '<span>開始第一回</span></button>' +
-     '<button class="btn btn-lg" data-act="init-toggle-adjust"' + (ini.stage3Loading ? ' disabled' : '') + '>' + appContext.icon('pen') + '<span>我想調整設定</span></button>' +
+     '<button class="btn btn-lg" data-act="init-toggle-adjust"' + (ini.stage3Loading ? ' disabled' : '') + '>' + appContext.icon('pen') + '<span>調整設定</span></button>' +
    '</div>' +
    (ini.showAdjustBox
      ? '<div class="stack" style="padding-top:10px;border-top:1px solid rgba(var(--border-rgb),.8)">' +
-         '<textarea class="textarea auto-grow" rows="3" data-min-height="84" data-bind="init.adjustText" placeholder="說明想調整的細節（例如：希望更甜一點、改一下職業或相識方式）...">' + appContext.esc(ini.adjustText) + '</textarea>' +
+         '<textarea class="textarea auto-grow" rows="3" data-min-height="84" data-bind="init.adjustText" placeholder="例：更甜一點、修改相識方式">' + appContext.esc(ini.adjustText) + '</textarea>' +
          '<button class="btn btn-primary" data-act="init-s3-adjust"' + (ini.stage3Loading ? ' disabled' : '') + '>套用調整並重新生成</button>' +
        '</div>'
      : '') +
@@ -1307,7 +1326,7 @@ function renderInitAdaptConfirm(script, ini) {
 
   return '<div class="card" style="gap:10px">' +
     '<div class="row between">' +
-      '<div><h3 style="font-size:15.5px">✦ 角色世界觀適配確認</h3><div class="hint">確認或微調本局世界書、女主檔案與 5 位成員的設定，確認後立即生成第一回。</div></div>' +
+      '<div><h3 style="font-size:15.5px">✦ 開場確認</h3><div class="hint">確認後立即生成第一回。</div></div>' +
       '<span class="adapt-badge">' + appContext.esc(verdictLabel) + '</span>' +
     '</div>' +
     '<div class="init-quote" style="font-size:12.5px">' + appContext.esc(meta.reason) + '</div>' +
@@ -1320,7 +1339,7 @@ function renderInitAdaptConfirm(script, ini) {
   wbSectionHtml +
 
   '<div class="adapt-section-head adapt-cast-head">' +
-    '<div><h3 style="font-size:14.5px">✦ 角色設定確認</h3><div class="hint">點擊角色列可展開微調細節（預設收合）。</div></div>' +
+    '<div><h3 style="font-size:14.5px">✦ 角色設定</h3></div>' +
     '<button type="button" class="btn adapt-expand-all-btn" data-act="init-adapt-toggle-all">' +
       appContext.icon(allExpanded ? 'chevronUp' : 'chevronDown') +
       '<span>' + (allExpanded ? '全部收合' : '全部展開') + '</span>' +
@@ -1332,7 +1351,7 @@ function renderInitAdaptConfirm(script, ini) {
       const p = cast.player;
       const pOpen = !!expandedMap.char_player;
       const pRoleVal = p.role === '玩家本人' ? '' : (p.role || '');
-      const pPreview = [pRoleVal, p.age].filter(Boolean).join('・') || '點擊展開查看／微調女主檔案';
+      const pPreview = [pRoleVal, p.age].filter(Boolean).join('・') || '編輯女主檔案';
       return '<div class="card adapt-char-card' + (pOpen ? ' is-open' : '') + '">' +
         '<div class="adapt-char-head" data-act="init-adapt-toggle-char" data-id="char_player" role="button" tabindex="0" aria-expanded="' + (pOpen ? 'true' : 'false') + '">' +
           '<div class="adapt-char-id">' +
@@ -1818,6 +1837,15 @@ function handleAction(act, d) {
      else if (t === 'turn1') launchFirstTurn({ skipAdapt: true });
      break;
    }
+
+    case 'init-open-api-settings':
+     appContext.state.settingsFromInit = true;
+     appContext.state.settingsFromChat = false;
+     appContext.state.settingsReturnToChat = false;
+     appContext.state.settingsPage = 'api';
+     appContext.state.view = 'settings';
+     appContext.render(true);
+     break;
 
     case 'init-transit-back':
      appContext.state.init.transitActive = false;

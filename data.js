@@ -78,8 +78,8 @@ const MAYDAY_MEMBERS = [
   }
 ];
 
-/* 尚未完成人設、暫不開放攻略的角色（初始化 P2 會灰掉） */
-const LOCKED_PROTAG_IDS = ['char_stone', 'char_masa', 'char_ming'];
+/* 尚未完成人設、暫不開放攻略的角色（目前五位成員已全數開放） */
+const LOCKED_PROTAG_IDS = [];
 const LOCKED_PROTAG_NOTE = '人設尚未完成，後續開放';
 function isLockedProtag(id) { return LOCKED_PROTAG_IDS.indexOf(id) >= 0; }
 const AVAILABLE_PROTAG_IDS = MAYDAY_MEMBERS
@@ -285,18 +285,23 @@ const DEFAULT_SOCIAL_AVATARS = {
 /* 角色資料包由 character/<成員>/ 載入並掛載至 window.MAYDAY_CHAR_INFO */
 const CHAR_INFO = window.MAYDAY_CHAR_INFO || {};
 function _charPack(key, part, fallback) { return (CHAR_INFO[key] && CHAR_INFO[key][part]) ? CHAR_INFO[key][part] : fallback; }
-const BUILTIN_ASHIN_BOOK = _charPack("ashin", "lorebook", { id: "wb_ashin_char", title: "阿信角色書", description: "", enabled: true, requireProtag: "char_ashin", entries: [] });
+const BUILTIN_ASHIN_BOOK = _charPack("ashin", "lorebook", { id: "wb_ashin_char", title: "阿信性格書", description: "", enabled: true, requireProtag: "char_ashin", entries: [] });
+const BUILTIN_ASHIN_TRIVIA_BOOK = _charPack("ashin", "trivia", { id: "wb_ashin_trivia", title: "阿信經歷與冷知識", description: "", enabled: true, requireProtag: "char_ashin", entries: [] });
 const MAYDAY_SHARED = window.MAYDAY_SHARED_INFO || {};
 const BUILTIN_MAYDAY_BOOK = MAYDAY_SHARED.lore || { id: "wb_mayday_world", title: "五月天｜固定知識", description: "", enabled: true, entries: [] };
 const BUILTIN_MAYDAY_BOND_BOOK = MAYDAY_SHARED.bond || { id: "wb_mayday_bond", title: "五月天｜五人之間", description: "", enabled: true, entries: [] };
 const BUILTIN_ROMANCE_BOOK = _charPack("ashin", "romance", { id: "wb_ashin_romance", title: "阿信戀愛書", description: "", enabled: true, requireProtag: "char_ashin", entries: [] });
-const BUILTIN_MONSTER_BOOK = _charPack("monster", "lorebook", { id: "wb_monster_char", title: "怪獸角色書", description: "", enabled: true, requireProtag: "char_monster", entries: [] });
+const BUILTIN_MONSTER_BOOK = _charPack("monster", "lorebook", { id: "wb_monster_char", title: "怪獸性格書", description: "", enabled: true, requireProtag: "char_monster", entries: [] });
+const BUILTIN_MONSTER_TRIVIA_BOOK = _charPack("monster", "trivia", { id: "wb_monster_trivia", title: "怪獸經歷與冷知識", description: "", enabled: true, requireProtag: "char_monster", entries: [] });
 const BUILTIN_MONSTER_ROMANCE_BOOK = _charPack("monster", "romance", { id: "wb_monster_romance", title: "怪獸戀愛書", description: "", enabled: true, requireProtag: "char_monster", entries: [] });
-const BUILTIN_STONE_BOOK = _charPack("stone", "lorebook", { id: "wb_stone_char", title: "石頭角色書", description: "", enabled: true, requireProtag: "char_stone", entries: [] });
+const BUILTIN_STONE_BOOK = _charPack("stone", "lorebook", { id: "wb_stone_char", title: "石頭性格書", description: "", enabled: true, requireProtag: "char_stone", entries: [] });
+const BUILTIN_STONE_TRIVIA_BOOK = _charPack("stone", "trivia", { id: "wb_stone_trivia", title: "石頭經歷與冷知識", description: "", enabled: true, requireProtag: "char_stone", entries: [] });
 const BUILTIN_STONE_ROMANCE_BOOK = _charPack("stone", "romance", { id: "wb_stone_romance", title: "石頭戀愛書", description: "", enabled: true, requireProtag: "char_stone", entries: [] });
-const BUILTIN_MASA_BOOK = _charPack("masa", "lorebook", { id: "wb_masa_char", title: "瑪莎角色書", description: "", enabled: true, requireProtag: "char_masa", entries: [] });
+const BUILTIN_MASA_BOOK = _charPack("masa", "lorebook", { id: "wb_masa_char", title: "瑪莎性格書", description: "", enabled: true, requireProtag: "char_masa", entries: [] });
+const BUILTIN_MASA_TRIVIA_BOOK = _charPack("masa", "trivia", { id: "wb_masa_trivia", title: "瑪莎經歷與冷知識", description: "", enabled: true, requireProtag: "char_masa", entries: [] });
 const BUILTIN_MASA_ROMANCE_BOOK = _charPack("masa", "romance", { id: "wb_masa_romance", title: "瑪莎戀愛書", description: "", enabled: true, requireProtag: "char_masa", entries: [] });
-const BUILTIN_MING_BOOK = _charPack("ming", "lorebook", { id: "wb_ming_char", title: "冠佑角色書", description: "", enabled: true, requireProtag: "char_ming", entries: [] });
+const BUILTIN_MING_BOOK = _charPack("ming", "lorebook", { id: "wb_ming_char", title: "冠佑性格書", description: "", enabled: true, requireProtag: "char_ming", entries: [] });
+const BUILTIN_MING_TRIVIA_BOOK = _charPack("ming", "trivia", { id: "wb_ming_trivia", title: "冠佑經歷與冷知識", description: "", enabled: true, requireProtag: "char_ming", entries: [] });
 const BUILTIN_MING_ROMANCE_BOOK = _charPack("ming", "romance", { id: "wb_ming_romance", title: "冠佑戀愛書", description: "", enabled: true, requireProtag: "char_ming", entries: [] });
 const BUILTIN_BY77_BOOK = {
  "id": "wb_by77_zonghe",
@@ -539,15 +544,15 @@ const DEFAULTS = {
   },
   turns: [],
   worldbooks: [
-    BUILTIN_ASHIN_BOOK, BUILTIN_MAYDAY_BOOK, BUILTIN_MAYDAY_BOND_BOOK, BUILTIN_ROMANCE_BOOK,
-    BUILTIN_MONSTER_BOOK, BUILTIN_MONSTER_ROMANCE_BOOK,
+    BUILTIN_ASHIN_BOOK, BUILTIN_ASHIN_TRIVIA_BOOK, BUILTIN_ROMANCE_BOOK,
+    BUILTIN_MONSTER_BOOK, BUILTIN_MONSTER_TRIVIA_BOOK, BUILTIN_MONSTER_ROMANCE_BOOK,
+    BUILTIN_STONE_BOOK, BUILTIN_STONE_TRIVIA_BOOK, BUILTIN_STONE_ROMANCE_BOOK,
+    BUILTIN_MASA_BOOK, BUILTIN_MASA_TRIVIA_BOOK, BUILTIN_MASA_ROMANCE_BOOK,
+    BUILTIN_MING_BOOK, BUILTIN_MING_TRIVIA_BOOK, BUILTIN_MING_ROMANCE_BOOK,
+    BUILTIN_MAYDAY_BOOK, BUILTIN_MAYDAY_BOND_BOOK,
     BUILTIN_NARRATIVE_CRAFT_BOOK, BUILTIN_CHAT_STYLE_BOOK, BUILTIN_LANGUAGE_BOOK, BUILTIN_CUSTOM_SLOT_BOOK,
     BUILTIN_MAYDAY_MATERIAL_BOOK, BUILTIN_YINZHUI_BOOK
-  ].concat([
-    BUILTIN_STONE_BOOK, BUILTIN_STONE_ROMANCE_BOOK,
-    BUILTIN_MASA_BOOK, BUILTIN_MASA_ROMANCE_BOOK,
-    BUILTIN_MING_BOOK, BUILTIN_MING_ROMANCE_BOOK
-  ].filter(function (b) { return b && Array.isArray(b.entries) && b.entries.length > 0 && !(b.requireProtag && isLockedProtag(b.requireProtag)); })),
+  ].filter(function (b) { return b && Array.isArray(b.entries) && b.entries.length > 0 && !(b.requireProtag && isLockedProtag(b.requireProtag)); }),
   worldbookOverrides: {},
   styleExcerpts: [],
   apiProfiles: []
@@ -911,7 +916,7 @@ const PATCHES = {
   /* ---------- 對外匯出 ---------- */
   window.AIRP_DATA = {
     __ready: true,
-    __version: 'v3.6.81',
+    __version: 'v4.0.75',
     BG_HELPER_DEFAULT_URL: 'https://mayday-sim-bg-helper.angelinakamhappy.workers.dev',
     BG_HELPER_VAPID_PUBLIC_KEY: 'BJFWOyHVkpIAEQvHP1mkaBHKWjp5j1AWpECSG9APEUeXilqGSFX2QQXN7DK-2svE294gHQbJeCzZH2HYfC4oIHg',
     STORAGE_KEY: STORAGE_KEY,
@@ -932,16 +937,21 @@ const PATCHES = {
     DEFAULT_SOCIAL_AVATARS: DEFAULT_SOCIAL_AVATARS,
     ASSETS: ASSETS,
     BUILTIN_ASHIN_BOOK: BUILTIN_ASHIN_BOOK,
+    BUILTIN_ASHIN_TRIVIA_BOOK: BUILTIN_ASHIN_TRIVIA_BOOK,
     BUILTIN_MAYDAY_BOOK: BUILTIN_MAYDAY_BOOK,
     BUILTIN_MAYDAY_BOND_BOOK: BUILTIN_MAYDAY_BOND_BOOK,
     BUILTIN_ROMANCE_BOOK: BUILTIN_ROMANCE_BOOK,
     BUILTIN_MONSTER_BOOK: BUILTIN_MONSTER_BOOK,
+    BUILTIN_MONSTER_TRIVIA_BOOK: BUILTIN_MONSTER_TRIVIA_BOOK,
     BUILTIN_MONSTER_ROMANCE_BOOK: BUILTIN_MONSTER_ROMANCE_BOOK,
     BUILTIN_STONE_BOOK: BUILTIN_STONE_BOOK,
+    BUILTIN_STONE_TRIVIA_BOOK: BUILTIN_STONE_TRIVIA_BOOK,
     BUILTIN_STONE_ROMANCE_BOOK: BUILTIN_STONE_ROMANCE_BOOK,
     BUILTIN_MASA_BOOK: BUILTIN_MASA_BOOK,
+    BUILTIN_MASA_TRIVIA_BOOK: BUILTIN_MASA_TRIVIA_BOOK,
     BUILTIN_MASA_ROMANCE_BOOK: BUILTIN_MASA_ROMANCE_BOOK,
     BUILTIN_MING_BOOK: BUILTIN_MING_BOOK,
+    BUILTIN_MING_TRIVIA_BOOK: BUILTIN_MING_TRIVIA_BOOK,
     BUILTIN_MING_ROMANCE_BOOK: BUILTIN_MING_ROMANCE_BOOK,
     CHAR_INFO: CHAR_INFO,
     BUILTIN_BY77_BOOK: BUILTIN_BY77_BOOK,

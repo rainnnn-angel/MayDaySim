@@ -367,7 +367,7 @@ async function getActivePushEndpoint() {
 async function startAndStreamBgTurn(opts) {
   const helperUrl = getBgHelperUrl();
   if (!helperUrl) {
-    throw new Error('尚未設定雲端背景幫手網址，請在設定中心填寫或先關閉背景生成幫手');
+    throw new Error('尚未設定雲端背景幫手網址，請在設定填寫或先關閉背景生成幫手');
   }
   const profile = opts.profile || appContext.activeProfile();
   if (!profile) throw new Error('尚未設定 API 來源');
@@ -395,6 +395,18 @@ async function startAndStreamBgTurn(opts) {
   const startData = await postHelperJson(helperUrl, '/api/story/start', startBody, opts.signal);
 
   const meta = opts.meta || {};
+  const curTurns = Array.isArray(appContext.state.turns) ? appContext.state.turns : [];
+  const lastTurn = curTurns.length ? curTurns[curTurns.length - 1] : null;
+  const runFingerprint = {
+    scriptId: String(appContext.state.activeScriptId || meta.scriptId || ''),
+    protagonistIds: Array.isArray(appContext.state.activeProtagonistIds)
+      ? appContext.state.activeProtagonistIds.slice().sort()
+      : [],
+    baseTurnCount: curTurns.length,
+    lastTurnId: lastTurn && lastTurn.id != null ? String(lastTurn.id) : '',
+    initSummary: String(appContext.state.initSummary || '').slice(0, 200),
+    simulatorTitle: String(appContext.state.simulatorTitle || '')
+  };
   savePendingBgJob({
     jobId: startData.jobId,
     token: startData.token,
@@ -402,6 +414,7 @@ async function startAndStreamBgTurn(opts) {
     kind: meta.kind || 'turn',
     scriptId: meta.scriptId || '',
     expectedRound: Number(meta.expectedRound) || 1,
+    runFingerprint: runFingerprint,
     playerChoice: meta.playerChoice || null,
     aiNotes: Array.isArray(meta.aiNotes) ? meta.aiNotes : [],
     beforeSnap: meta.beforeSnap || null,
@@ -422,6 +435,62 @@ async function startAndStreamBgTurn(opts) {
   });
 }
 
+let lastMismatchNotifiedKey = '';
+
+function checkBgJobRunMatch(job) {
+  const turns = Array.isArray(appContext.state.turns) ? appContext.state.turns : [];
+  const curScript = String(appContext.state.activeScriptId || '');
+  const expectedRound = Number(job.expectedRound || 1);
+  const fp = job.runFingerprint && typeof job.runFingerprint === 'object' ? job.runFingerprint : null;
+
+  if (fp) {
+    if (fp.scriptId && curScript !== fp.scriptId) return 'mismatch';
+    const curProtags = Array.isArray(appContext.state.activeProtagonistIds)
+      ? appContext.state.activeProtagonistIds.slice().sort().join(',')
+      : '';
+    const fpProtags = Array.isArray(fp.protagonistIds)
+      ? fp.protagonistIds.slice().sort().join(',')
+      : '';
+    if (curProtags !== fpProtags) return 'mismatch';
+    if (String(appContext.state.initSummary || '').slice(0, 200) !== String(fp.initSummary || '').slice(0, 200)) {
+      return 'mismatch';
+    }
+    const baseCount = Number(fp.baseTurnCount || 0);
+    if (turns.length === baseCount) {
+      if (baseCount > 0) {
+        const lastId = turns[baseCount - 1] && turns[baseCount - 1].id != null ? String(turns[baseCount - 1].id) : '';
+        if (fp.lastTurnId && lastId !== fp.lastTurnId) return 'mismatch';
+      }
+      return 'match';
+    }
+    if (turns.length > baseCount) {
+      if (baseCount === 0 || (turns[baseCount - 1] && String(turns[baseCount - 1].id) === fp.lastTurnId)) {
+        return 'already_applied';
+      }
+      return 'mismatch';
+    }
+    return 'mismatch';
+  }
+
+  // 相容舊版待領取資料（沒有 runFingerprint）：仍需劇本與預期回合數完全對應
+  if (job.scriptId && curScript !== job.scriptId) return 'mismatch';
+  if (job.kind === 'turn') {
+    if (turns.length >= expectedRound) return 'already_applied';
+    if (turns.length !== Math.max(0, expectedRound - 1)) return 'mismatch';
+  }
+  return 'match';
+}
+
+function notifyBgJobMismatch(job) {
+  const key = String(job.jobId || '') + '|' + String(appContext.state.activeScriptId || '') + '|' + String((appContext.state.turns || []).length);
+  if (lastMismatchNotifiedKey === key) return;
+  lastMismatchNotifiedKey = key;
+  const titleHint = job.runFingerprint && job.runFingerprint.simulatorTitle
+    ? '「' + job.runFingerprint.simulatorTitle + '」'
+    : '另一個存檔';
+  appContext.showToast('背景生成的第 ' + (Number(job.expectedRound) || 1) + ' 回屬於' + titleHint + '，切回原存檔後會自動領取');
+}
+
 async function resumePendingBgJob() {
   if (resumeInFlight) return;
   if (appContext.state.isGenerating) return;
@@ -433,14 +502,15 @@ async function resumePendingBgJob() {
     return;
   }
 
-  // Only apply to the exact same script & round so we never mix saves.
-  if (job.scriptId && appContext.state.activeScriptId !== job.scriptId) {
-    return;
-  }
-  const currentCount = Array.isArray(appContext.state.turns) ? appContext.state.turns.length : 0;
-  if (job.kind === 'turn' && currentCount >= Number(job.expectedRound || 1)) {
+  // Only apply to the exact same run (script, protagonists, round, last turn) so we never mix saves.
+  const matchState = checkBgJobRunMatch(job);
+  if (matchState === 'already_applied') {
     clearPendingBgJob();
     fireAndForgetHelper(job.helperUrl, '/api/story/ack', { jobId: job.jobId, token: job.token });
+    return;
+  }
+  if (matchState === 'mismatch') {
+    notifyBgJobMismatch(job);
     return;
   }
 
@@ -455,6 +525,11 @@ async function resumePendingBgJob() {
       return;
     }
     if (status.status === 'done') {
+      const recheck = checkBgJobRunMatch(job);
+      if (recheck !== 'match') {
+        if (recheck === 'mismatch') notifyBgJobMismatch(job);
+        return;
+      }
       const ok = appContext.applyCompletedBgTurn(job, {
         content: status.content || '',
         reasoning: status.reasoning || '',

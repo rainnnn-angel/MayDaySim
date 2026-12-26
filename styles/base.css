@@ -294,11 +294,22 @@ body,
   color: var(--bright);
   transition: background-color .18s, border-color .18s, color .18s;
 }
-.icon-btn:hover { background: rgba(var(--deep-rgb), .32); border-color: rgba(var(--bright-rgb), .55); }
+@media (hover: hover) and (pointer: fine) {
+  .icon-btn:hover { background: rgba(var(--deep-rgb), .32); border-color: rgba(var(--bright-rgb), .55); }
+  .top-actions .icon-btn:hover { color: var(--bright); }
+  .topbar > .icon-btn:hover { color: var(--text); }
+}
 .topbar > .icon-btn .ic { width: 20px; height: 20px; stroke-width: 1.2; }
 .top-actions .icon-btn { width: 34px; height: 34px; color: var(--text); }
-.top-actions .icon-btn:hover { color: var(--bright); }
 .top-actions .icon-btn .ic { width: 16px; height: 16px; }
+.top-actions .icon-btn:is([data-act="open-main-story"], [data-act="view-chat"]) .ic { width: 20px; height: 20px; }
+
+/* 主線與聊天列表的頂欄只顯示圖示，保留原本點按範圍。 */
+:is(.header, .line-topbar--list) .topbar .icon-btn {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
 
 .brand { flex: 1; min-width: 0; }
 

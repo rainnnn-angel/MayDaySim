@@ -150,7 +150,7 @@
 }
 
 :root[data-appearance="light"] :is(#modal-host, #app) .modal-box
-  :is(.now-list, .card, .summary-card, .info-toggle-card, .acc-card, .save-slot-card) {
+  :is(.now-list, .card, .summary-card, .info-toggle-card, .acc-card, .save-slot-card, .export-opt-row) {
   background: rgba(255, 250, 242, 0.56);
   border: 1px solid rgba(130, 102, 68, 0.22);
   box-shadow: none;
@@ -161,12 +161,12 @@
 }
 
 :root[data-appearance="light"] :is(#modal-host, #app) .modal-box
-  :is(.now-key, .stat-bar-key, .stat-bar-val, .label, .hint, .tiny, .tiny.muted) {
+  :is(.now-key, .stat-bar-key, .stat-bar-val, .label, .hint, .tiny, .tiny.muted, .export-opt-text small) {
   color: #755d44;
 }
 
 :root[data-appearance="light"] :is(#modal-host, #app) .modal-box
-  :is(.now-val, .summary-head, .search-input, .card-title, .save-slot-num) {
+  :is(.now-val, .summary-head, .search-input, .card-title, .save-slot-num, .export-opt-text strong) {
   color: #34261b;
 }
 
@@ -464,9 +464,16 @@
 }
 
 :root[data-appearance="light"] .app:has(.main.settings-booklet)::before {
+  top: -16px;
+  bottom: -16px;
+  left: 50%;
+  right: auto;
+  width: calc(min(100vw, 680px) + 32px);
+  max-width: calc(680px + 32px);
+  transform: translateX(-50%);
   background: url("../../assets/bg/home/autumn-background.png") center top / cover no-repeat;
   filter: blur(4px);
-  clip-path: inset(0);
+  clip-path: inset(16px);
 }
 
 :root[data-appearance="light"] .app:has(.main.settings-booklet)::after {
@@ -616,8 +623,14 @@
 :root[data-appearance="light"] .main.settings.settings-booklet .page-head > .row:last-child {
   flex-wrap: wrap;
 }
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head > .settings-header-actions {
+  grid-area: 1 / 3;
+  justify-self: end;
+  flex-wrap: nowrap;
+}
 
-:root[data-appearance="light"] .main.settings.settings-booklet .page-head > .btn {
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head > .btn,
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head .settings-header-icon {
   grid-row: 1;
   min-width: 0;
   max-width: 100%;
@@ -637,7 +650,13 @@
   font-weight: 400;
 }
 
-:root[data-appearance="light"] .main.settings.settings-booklet .page-head > .btn .ic {
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head .settings-header-icon {
+  width: 32px;
+  padding: 0;
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head > .btn .ic,
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head .settings-header-icon .ic {
   color: var(--ag-ink-lit);
 }
 
@@ -646,7 +665,8 @@
   justify-self: end;
 }
 
-:root[data-appearance="light"] .main.settings.settings-booklet .page-head > .btn:hover {
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head > .btn:hover,
+:root[data-appearance="light"] .main.settings.settings-booklet .page-head .settings-header-icon:hover {
   background: color-mix(in srgb, var(--settings-card-fill) 26%, transparent);
   border-color: var(--settings-card-outline-hover);
   color: var(--ag-ink-lit);
@@ -695,6 +715,9 @@
 :root[data-appearance="light"] .settings-booklet .ic {
   color: var(--settings-champagne);
   stroke-width: 1.15;
+}
+:root[data-appearance="light"] .settings-booklet .page-head .settings-header-story .ic {
+  stroke-width: 2.7;
 }
 
 :root[data-appearance="light"] .settings-booklet .transit-orb {
@@ -1586,4 +1609,75 @@
     padding-block: 21px 2px;
     gap: 5px;
   }
+}
+
+/* 設定中心兩種外觀共用尺寸。秋日英文副標和曲線留在標題下方，不推動內容。 */
+:root[data-appearance="light"] .app:has(.main.settings-center) {
+  border-inline: 1px solid transparent;
+}
+:root .main.settings.settings-booklet.settings-center {
+  padding-block: 0 36px;
+}
+:root .main.settings.settings-booklet.settings-center .settings-wrap > .page-head {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 40%) minmax(0, 1fr);
+  gap: 4px;
+  padding: clamp(14px, 2.8dvh, 24px) 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+:root[data-appearance="light"] .main.settings.settings-center .settings-wrap > .page-head {
+  border-bottom-color: transparent;
+}
+:root .main.settings.settings-booklet.settings-center .page-head > .btn {
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: 6px;
+  gap: 3px;
+  font-size: 12px;
+}
+:root .main.settings.settings-booklet.settings-center .page-title {
+  position: relative;
+  grid-area: 1 / 2;
+  font-size: 16px;
+  line-height: 22px;
+  letter-spacing: .02em;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+:root[data-appearance="light"] .settings-center .page-title em {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+:root[data-appearance="light"] .settings-center .settings-title-curves {
+  bottom: -14px;
+}
+:root .main.settings.settings-center .backup-hint { font-size: 11px; line-height: 20px; }
+:root .main.settings.settings-center :is(.backup-row-meta, .nav-arrow, .backup-row) { line-height: 20px; }
+
+/* 長說明換行時保留相同的控制項位置。 */
+.settings-center :is(.backup-hint, .api-guide-body, .hint, .wb-option-status, .wb-stepper-row .label) {
+  font-family: var(--sans), system-ui, sans-serif;
+}
+.settings-center .api-guide-tip-row { align-items: center; }
+.settings-center .api-chip { vertical-align: middle; }
+
+:root .main.settings.settings-inner-page.settings-center .settings-wrap {
+  .card-title { font-size: 13px; letter-spacing: .01em; line-height: 19px; }
+  .hint { font-size: 11.5px; line-height: 1.65; }
+  .label { font-size: 11.5px; line-height: 17px; }
+  .tiny { font-size: 10.5px; line-height: 16px; }
+  :is(.input, .textarea) { line-height: 24px; }
+  .select { min-height: 46px; }
+  .btn { font-size: 12px; line-height: 17px; }
+  .page-head > .btn { line-height: 1; }
+  .api-tl-line { font-size: 11px; line-height: 20px; }
+  .mini-btn { font-size: 11px; line-height: 16px; }
+  :is(.wb-title, .wb-scope-title, .api-guide-tips-title) { line-height: 19px; }
+  .wb-desc { line-height: 16px; }
+  :is(.entry-title, .wb-pos-btn, .seg-btn) { line-height: 17px; }
+  :is(.entry-desc, .wb-mode-tag, .wb-global-tag, .wb-custom-tag, .api-guide-badge) { line-height: 15px; }
 }

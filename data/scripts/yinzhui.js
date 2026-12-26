@@ -86,7 +86,7 @@
         "label": "不希望出現的內容",
         "type": "long",
         "options": [],
-        "placeholder": "雷區（留白亦可）"
+        "placeholder": "選填"
       }
     ],
     "p4Fields": [

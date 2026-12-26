@@ -15,6 +15,7 @@
 .autumn-home-shell {
   --font-serif-tc: 'Noto Serif TC', 'Songti TC', 'PMingLiU', Georgia, serif;
   --font-serif-en: 'Cormorant Garamond', 'Noto Serif TC', Georgia, serif;
+  --font-handwriting: 'LXGW WenKai TC', 'Kaiti TC', 'DFKai-SB', 'BiauKai', var(--font-serif-tc);
 
   --ink-bright: #dcd0bc;
   --ink-lit: #eee0c8;
@@ -51,15 +52,18 @@
 .autumn-home-shell.fonts-local {
   --font-serif-tc: 'Songti TC', 'PMingLiU', Georgia, serif;
   --font-serif-en: Georgia, serif;
+  --font-handwriting: 'Kaiti TC', 'DFKai-SB', 'BiauKai', var(--font-serif-tc);
 }
 
 :root[lang="zh-Hans"] .autumn-home-shell {
   --font-serif-tc: var(--serif);
   --font-serif-en: 'Cormorant Garamond', var(--serif);
+  --font-handwriting: 'LXGW WenKai TC', 'Kaiti SC', 'STKaiti', 'KaiTi', var(--serif);
 }
 
 :root[lang="zh-Hans"] .autumn-home-shell.fonts-local {
   --font-serif-en: Georgia, var(--serif);
+  --font-handwriting: 'Kaiti SC', 'STKaiti', 'KaiTi', var(--serif);
 }
 
 :where(.autumn-home-shell) * {
@@ -488,7 +492,7 @@
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
 }
 
-/* ---------- 記憶牆：左下角實體便條紙（使用既有 assets/bg/home/memo-paper.png） ---------- */
+/* ---------- 記憶牆：左下角實體雙便條紙（使用 assets/bg/home/memo1.PNG 與 memo2.PNG） ---------- */
 .autumn-home-shell #layer-memo {
   position: absolute;
   left: var(--memo-left);
@@ -496,15 +500,285 @@
   z-index: 6;
   width: var(--memo-width);
   pointer-events: none;
+  container-type: inline-size;
+}
+
+/* ---------- 復古紙質索引標籤（使用原圖透明紙質素材，無額外底色、圓角、描邊或濾鏡） ---------- */
+.autumn-home-shell .memo-tab {
+  position: absolute;
+  z-index: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  pointer-events: auto;
+  cursor: pointer;
+  color: var(--ink-dark);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 320ms cubic-bezier(0.32, 0.72, 0.28, 1);
+}
+
+/* 補償原圖四周透明留白，讓按鈕範圍貼齊實際可見紙張 */
+.autumn-home-shell .memo-tab-img {
+  position: absolute;
+  left: -14%;
+  top: -42.5%;
+  width: 128%;
+  height: 185%;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 微調原圖色溫與明度，讓兩枚標籤更貼近下方羊皮紙的秋日暖舊感 */
+.autumn-home-shell .memo-tab--story .memo-tab-img {
+  filter: brightness(0.91) sepia(0.18) saturate(1.12) contrast(1.03);
+}
+
+.autumn-home-shell .memo-tab--chat .memo-tab-img {
+  filter: brightness(0.84) sepia(0.16) saturate(1.22) contrast(1.05);
+}
+
+/* 文字在實際露出的上半紙張區域內水平與垂直置中（依前後露出高度自動對齊中心） */
+.autumn-home-shell .memo-tab-label {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 48%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-serif-tc);
+  font-size: max(12px, 4.85cqw);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--ink-dark);
+  white-space: nowrap;
+  pointer-events: none;
+  transition: height 320ms cubic-bezier(0.32, 0.72, 0.28, 1);
+}
+
+.autumn-home-shell .memo-sheet.is-front .memo-tab-label {
+  height: 62%;
+}
+
+.autumn-home-shell .memo-sheet.is-back .memo-tab-label {
+  height: 48%;
+}
+
+/* 主線標籤（米杏色原圖素材，小巧收低、貼合紙緣斜度） */
+.autumn-home-shell .memo-tab--story {
+  left: 16.5%;
+  top: 9.2%;
+  width: 25.5%;
+  height: 13.5%;
+  transition: none;
+  transform: rotate(-6.8deg) translateY(-2px);
+}
+
+.autumn-home-shell .memo-sheet--story .memo-tab--story .memo-tab-label {
+  height: 54%;
+  transition: none;
+  letter-spacing: 0.2em;
+  padding-left: 0.2em;
+}
+
+/* 聊天室標籤（蜜桃紅棕色原圖素材，與主線維持近距離，右側預留紙夾空間） */
+.autumn-home-shell .memo-tab--chat {
+  left: 44.5%;
+  top: 8.6%;
+  width: 28.5%;
+  height: 13.5%;
+  transform: rotate(-4.5deg) translateY(2.5px);
+}
+
+.autumn-home-shell .memo-tab--chat .memo-tab-label {
+  letter-spacing: 0.12em;
+  padding-left: 0.12em;
+}
+
+.autumn-home-shell .memo-sheet--chat.is-back .memo-tab--chat {
+  transform: rotate(-4.5deg) translateY(2.5px);
+}
+
+.autumn-home-shell .memo-sheet--chat.is-front .memo-tab--chat {
+  transform: translate(-10.2%, 16%) rotate(-6.7deg) translateY(-2.5px);
+}
+
+.autumn-home-shell .memo-tab:focus-visible {
+  outline: 1.5px solid var(--gold-warm);
+  outline-offset: 2px;
+}
+
+/* 雙紙張疊放容器 */
+.autumn-home-shell .memo-stack {
+  position: relative;
+  width: 100%;
 }
 
 .autumn-home-shell .memo-sheet {
   position: relative;
   width: 100%;
   container-type: inline-size;
+  pointer-events: none;
+  transform-origin: 50% 52%;
+  will-change: transform;
+  transition: filter 260ms ease;
+}
+
+.autumn-home-shell .memo-sheet--chat {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 靜止狀態：主線在前 / 聊天室在後 */
+.autumn-home-shell #layer-memo:not(.is-chat) .memo-sheet--story {
+  z-index: 2;
+  transform: translate(0, 0) rotate(0deg);
+  filter: drop-shadow(0 6px 14px rgba(18, 12, 8, 0.30));
+}
+
+.autumn-home-shell #layer-memo:not(.is-chat) .memo-sheet--chat {
+  z-index: 1;
+  transform: translate(0, 0) rotate(0deg);
+  filter: brightness(0.88) drop-shadow(0 3px 8px rgba(18, 12, 8, 0.22));
+}
+
+/* 靜止狀態：聊天室在前 / 主線在後（主線往左下方露出紙邊，讓兩個標籤保持相近間距） */
+.autumn-home-shell #layer-memo.is-chat .memo-sheet--chat {
+  z-index: 2;
+  transform: translate(1.5%, -1.8%) rotate(2.2deg);
+  filter: drop-shadow(4px 6px 12px rgba(18, 12, 8, 0.36));
+}
+
+.autumn-home-shell #layer-memo.is-chat .memo-sheet--story {
+  z-index: 1;
+  transform: translate(-2%, 4.8%) rotate(3.5deg);
+  filter: brightness(0.85) drop-shadow(0 4px 10px rgba(18, 12, 8, 0.24));
+}
+
+/* 紙張精準點擊區：不裁切陰影，且讓透明邊緣穿透到後方露出的紙張 */
+.autumn-home-shell .memo-sheet-hit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.autumn-home-shell .memo-sheet--story .memo-sheet-hit {
+  clip-path: polygon(8% 17%, 75% 13.5%, 78.5% 8%, 86% 8%, 92% 13%, 96% 80%, 10% 85.5%);
+}
+
+.autumn-home-shell .memo-sheet--chat .memo-sheet-hit {
+  clip-path: polygon(2.5% 24.5%, 89% 15.5%, 95.5% 78%, 7.5% 87.5%);
+}
+
+.autumn-home-shell .memo-sheet.is-front .memo-sheet-hit {
+  cursor: default;
+}
+
+.autumn-home-shell .memo-sheet.is-back .memo-sheet-hit {
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .autumn-home-shell #layer-memo:not(.is-chat):not(.is-swapping-to-chat):not(.is-swapping-to-story) .memo-sheet--chat:has(.memo-sheet-hit:hover) {
+    filter: brightness(0.97) drop-shadow(0 5px 12px rgba(18, 12, 8, 0.26));
+  }
+
+  .autumn-home-shell #layer-memo.is-chat:not(.is-swapping-to-chat):not(.is-swapping-to-story) .memo-sheet--story:has(.memo-sheet-hit:hover) {
+    filter: brightness(0.97) drop-shadow(0 5px 12px rgba(18, 12, 8, 0.26));
+  }
+}
+
+/* 前紙先讓位，後紙稍晚抽出。44% 時只換層，不打斷位移。
+   垂直起伏與左右移動錯開，讓紙張沿淺弧線回位。 */
+@keyframes autumn-paper-retreat {
+  0% {
+    transform: var(--memo-start);
+    filter: var(--memo-shadow);
+    z-index: 2;
+    animation-timing-function: cubic-bezier(.4, 0, .54, 1);
+  }
+  40% {
+    transform: translate(-8%, 3.2%) rotate(-2.2deg);
+    filter: brightness(.97) drop-shadow(-2px 8px 14px rgba(18, 12, 8, .26));
+    animation-timing-function: cubic-bezier(.38, 0, .28, 1);
+  }
+  43.99% { z-index: 2; }
+  44% { z-index: 1; }
+  0%, 100% { translate: 0 0; }
+  55% { translate: 0 2.2%; }
+  100% { transform: var(--memo-rest); }
+}
+
+@keyframes autumn-paper-lift {
+  0%, 6% {
+    transform: var(--memo-start);
+    filter: var(--memo-shadow);
+    z-index: 1;
+    animation-timing-function: cubic-bezier(.42, 0, .52, 1);
+  }
+  43.99% { z-index: 1; }
+  44% { z-index: 2; }
+  48% {
+    transform: translate(9%, -3.8%) rotate(3.8deg) scale(1.012);
+    filter: brightness(1) drop-shadow(3px 12px 18px rgba(18, 12, 8, .34));
+    animation-timing-function: cubic-bezier(.36, 0, .26, 1);
+  }
+  0%, 6%, 100% { translate: 0 0; }
+  32% { translate: 0 -3%; }
+  100% { transform: var(--memo-rest); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .autumn-home-shell #layer-memo.is-swapping-to-chat .memo-sheet--story {
+    --memo-start: translate(0, 0) rotate(0deg);
+    --memo-shadow: drop-shadow(0 6px 14px rgba(18, 12, 8, .30));
+    --memo-rest: translate(-2%, 4.8%) rotate(3.5deg);
+  }
+
+  .autumn-home-shell #layer-memo.is-swapping-to-chat .memo-sheet--chat {
+    --memo-start: translate(0, 0) rotate(0deg);
+    --memo-shadow: brightness(.88) drop-shadow(0 3px 8px rgba(18, 12, 8, .22));
+    --memo-rest: translate(1.5%, -1.8%) rotate(2.2deg);
+  }
+
+  .autumn-home-shell #layer-memo.is-swapping-to-story .memo-sheet--chat {
+    --memo-start: translate(1.5%, -1.8%) rotate(2.2deg);
+    --memo-shadow: drop-shadow(4px 6px 12px rgba(18, 12, 8, .36));
+    --memo-rest: translate(0, 0) rotate(0deg);
+  }
+
+  .autumn-home-shell #layer-memo.is-swapping-to-story .memo-sheet--story {
+    --memo-start: translate(-2%, 4.8%) rotate(3.5deg);
+    --memo-shadow: brightness(.85) drop-shadow(0 4px 10px rgba(18, 12, 8, .24));
+    --memo-rest: translate(0, 0) rotate(0deg);
+  }
+
+  .autumn-home-shell #layer-memo:is(.is-swapping-to-chat, .is-swapping-to-story) .memo-sheet {
+    transition: none;
+    animation: autumn-paper-retreat 720ms ease-in-out both;
+  }
+
+  .autumn-home-shell #layer-memo:is(.is-swapping-to-chat, .is-swapping-to-story) .memo-sheet.is-front {
+    animation-name: autumn-paper-lift;
+  }
 }
 
 .autumn-home-shell .memo-paper-img {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: auto;
@@ -518,6 +792,7 @@
   --memo-ink-soft: #75553d;
   --memo-ink-faint: rgba(90, 60, 40, 0.34);
   position: absolute;
+  z-index: 3;
   top: 28.5%;
   left: 21%;
   right: 13.5%;
@@ -530,6 +805,10 @@
   text-align: left;
   font-family: var(--font-serif-tc);
   font-variant-numeric: proportional-nums;
+  pointer-events: none;
+}
+
+.autumn-home-shell .memo-content--story {
   mix-blend-mode: multiply;
   /* 在筆畫內加上細微的墨色落差，紙紋仍透得出來。 */
   filter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E\
@@ -539,6 +818,177 @@
 %3CfeGaussianBlur in='SourceGraphic' stdDeviation='.18' result='inkEdge'/%3E\
 %3CfeComposite in='inkEdge' in2='grain' operator='in'/%3E\
 %3C/filter%3E%3C/svg%3E#ink");
+}
+
+/* 聊天室紙張內容：自然印於 memo2.PNG 紙面上，無內部卡片與框線 */
+.autumn-home-shell .memo-content--chat {
+  top: 26%;
+  left: 11.5%;
+  right: 11.5%;
+  bottom: 20%;
+  transform: rotate(-6.8deg);
+  justify-content: flex-start;
+}
+
+/* 靜止後只替紙張投影，避免旋轉時連小字一起模糊。 */
+.autumn-home-shell #layer-memo.is-chat:not(.is-swapping-to-chat) .memo-sheet--chat {
+  will-change: auto;
+  filter: none;
+  transition: none;
+}
+
+.autumn-home-shell #layer-memo.is-chat:not(.is-swapping-to-chat) .memo-sheet--chat .memo-paper-img {
+  filter: drop-shadow(4px 6px 12px rgba(18, 12, 8, .36));
+}
+
+.autumn-home-shell .memo-sheet--chat.is-front .memo-content--chat {
+  pointer-events: auto;
+}
+
+.autumn-home-shell .memo-chat-presence {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+.autumn-home-shell .memo-chat-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2cqw;
+  padding-bottom: 2.6cqw;
+  margin-bottom: 4.5cqw;
+  font-size: max(9.5px, 3.8cqw);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  line-height: 1.3;
+  color: var(--memo-ink-mid);
+  background: linear-gradient(var(--memo-ink-faint), var(--memo-ink-faint)) left bottom / 92% 1px no-repeat;
+}
+
+.autumn-home-shell .memo-chat-dot {
+  width: 1.8cqw;
+  height: 1.8cqw;
+  border-radius: 50%;
+  background: var(--gold-amber);
+  flex: none;
+}
+
+.autumn-home-shell .memo-chat-members {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1cqw;
+  width: 100%;
+  align-items: start;
+}
+
+.autumn-home-shell .memo-chat-member {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25cqw;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: center;
+  color: var(--memo-ink-deep);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.autumn-home-shell .memo-chat-avatar-wrap {
+  width: 100%;
+  max-width: 13.5cqw;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  display: block;
+  box-shadow: 0 1px 4px rgba(79, 52, 34, 0.24);
+  transition: transform 200ms ease, filter 200ms ease;
+}
+
+.autumn-home-shell .memo-chat-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: sepia(0.12) contrast(0.96) saturate(0.92);
+}
+
+.autumn-home-shell .memo-chat-name {
+  font-family: var(--font-serif-tc);
+  font-size: max(9.5px, 3.55cqw);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  color: var(--memo-ink-deep);
+  white-space: nowrap;
+}
+
+.autumn-home-shell .memo-chat-note {
+  margin-block: auto;
+  padding-top: 1.5cqw;
+  font-size: max(11px, 4.45cqw);
+  line-height: 1.45;
+  letter-spacing: .045em;
+  color: var(--memo-ink-mid);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.autumn-home-shell .memo-chat-hint {
+  padding-top: 2.4cqw;
+  position: relative;
+  bottom: 3cqw;
+  font-size: max(8.5px, 3.05cqw);
+  letter-spacing: 0.08em;
+  color: var(--memo-ink-mid);
+}
+
+@container (max-width: 280px) {
+  .autumn-home-shell .memo-chat-presence {
+    height: 94%;
+  }
+
+  .autumn-home-shell .memo-chat-member {
+    gap: 1cqw;
+  }
+
+}
+
+@container (max-width: 225px) {
+  .autumn-home-shell .memo-chat-name {
+    letter-spacing: 0;
+  }
+
+  .autumn-home-shell .memo-chat-stamp {
+    letter-spacing: 0.04em;
+    margin-bottom: 2cqw;
+    padding-bottom: 1.5cqw;
+  }
+
+  .autumn-home-shell .memo-chat-hint {
+    display: none;
+  }
+}
+
+.autumn-home-shell .memo-chat-fallback {
+  margin-top: 8cqw;
+  font-size: max(10px, 3.8cqw);
+  line-height: 1.6;
+  color: var(--memo-ink-mid);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .autumn-home-shell .memo-chat-member:hover .memo-chat-avatar-wrap {
+    transform: translateY(-1.5px);
+    filter: brightness(1.06);
+  }
+}
+
+.autumn-home-shell .memo-chat-member:focus-visible .memo-chat-avatar-wrap {
+  outline: 1.5px solid var(--memo-ink-mid);
+  outline-offset: 2px;
 }
 
 .autumn-home-shell .memo-status {
@@ -556,6 +1006,17 @@
 .autumn-home-shell .memo-status.is-turn-ready {
   color: #7c441c;
   font-weight: 500;
+}
+
+.autumn-home-shell #layer-memo.is-empty-state .memo-content--story {
+  font-family: var(--font-handwriting);
+}
+
+.autumn-home-shell .memo-status--note {
+  margin-top: 2cqw;
+  margin-bottom: 0;
+  font-size: max(10.5px, 4.2cqw);
+  letter-spacing: 0.12em;
 }
 
 .autumn-home-shell .memo-ready-dot {
@@ -607,6 +1068,7 @@
 }
 
 .autumn-home-shell .memo-details--empty {
+  margin-top: 4.5cqw;
   gap: 2.4cqw;
 }
 
@@ -680,10 +1142,19 @@
 }
 
 .autumn-home-shell .memo-line--empty {
-  font-size: max(10px, 4.1cqw);
+  font-size: max(11px, 4.7cqw);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  line-height: 1.55;
+  color: var(--memo-ink-deep);
+}
+
+.autumn-home-shell .memo-line--sign {
+  margin-top: 4.5cqw;
+  font-size: max(10px, 4.05cqw);
   font-weight: 400;
   letter-spacing: 0.1em;
-  color: var(--memo-ink-mid);
+  color: var(--memo-ink-soft);
 }
 
 /* ---------- 記憶牆：散落光點導覽（無圖示、無底框、無連線） ---------- */
@@ -803,6 +1274,11 @@
 .autumn-home-shell .mem-nav-item--settings {
   --nav-dot-y: 48.8%;
   right: calc(10.4% - var(--nav-dot-size) / 2);
+}
+
+/* 尚未開局或切到聊天室時沒有「重新開局」，把設定中心往下移一點，讓右側視覺平衡。 */
+.autumn-home-shell:is(.is-empty-home, :has(#layer-memo.is-chat)) .mem-nav-item--settings {
+  --nav-dot-y: 56%;
 }
 
 /* 重新開局：較低調內斂 */
@@ -1105,14 +1581,45 @@
     font-size: max(9px, 3.45cqw);
   }
 
-  .autumn-home-shell .memo-line--time {
-    font-size: max(9px, 3.2cqw);
+  .autumn-home-shell .memo-details--empty {
+    margin-top: 3.6cqw;
+    gap: 2cqw;
   }
 
-  .autumn-home-shell .memo-content {
+  .autumn-home-shell .memo-line--empty {
+    font-size: max(10px, 4.15cqw);
+  }
+
+  .autumn-home-shell .memo-line--sign {
+    margin-top: 3.2cqw;
+    font-size: max(9.5px, 3.6cqw);
+  }
+
+  .autumn-home-shell .memo-content--story {
     top: 24%;
     left: 18.5%;
     right: 10.5%;
+  }
+
+  .autumn-home-shell .memo-content--chat {
+    top: 24.5%;
+    left: 10%;
+    right: 10%;
+    bottom: 18%;
+  }
+
+  .autumn-home-shell .memo-chat-stamp {
+    margin-bottom: 3.4cqw;
+    padding-bottom: 2cqw;
+    font-size: max(9px, 3.45cqw);
+  }
+
+  .autumn-home-shell .memo-chat-name {
+    font-size: max(9px, 3.35cqw);
+  }
+
+  .autumn-home-shell .memo-tab-label {
+    font-size: max(10.5px, 4.6cqw);
   }
 
   .autumn-home-shell .memo-status {
