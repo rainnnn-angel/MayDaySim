@@ -2,6 +2,7 @@
 window.MaydayChatVoice = (function () {
   const settingsKey = 'mayday_sim_chat_fish_v1';
   const monsterVoiceId = '562ddb40b56b448193bc9082cd86016a';
+  const masaVoiceId = '588eab37cc0e46d69bfa4611c35823ef';
   const models = {
     's3-pro': 'S3 Pro（預設）',
     's3-pro-free': 'S3 Pro Free（限測試）',
@@ -17,12 +18,13 @@ window.MaydayChatVoice = (function () {
     try {
       const saved = JSON.parse(localStorage.getItem(settingsKey));
       if (saved && saved.ids) {
-        // 舊版會把未設定的怪獸欄位存成空字串。新版儲存後尊重手動清空。
+        // 舊版會把未設定的怪獸、瑪莎欄位存成空字串。新版儲存後尊重手動清空。
         if (!saved.monsterConfigured && !saved.ids.char_monster) saved.ids.char_monster = monsterVoiceId;
+        if (!saved.masaConfigured && !saved.ids.char_masa) saved.ids.char_masa = masaVoiceId;
         return saved;
       }
     } catch (_) {}
-    return { enabled: false, key: '', ids: { char_ashin: '3af0014801504320b312b8d663afd753', char_monster: monsterVoiceId } };
+    return { enabled: false, key: '', ids: { char_ashin: '3af0014801504320b312b8d663afd753', char_monster: monsterVoiceId, char_masa: masaVoiceId } };
   }
 
   function cache(method, ...args) {
@@ -95,19 +97,60 @@ window.MaydayChatVoice = (function () {
   }
 
   // 只記下提示的位置和種類，聊天、搜尋與記憶共用乾淨的台詞。
-  const cueNames = new Set(['soft tone', 'whispering', 'chuckling', 'sighing', 'happy', 'sad',
-    'laughing', 'excited', 'break', 'long-break']);
+  const baseEmotions = [
+    'happy', 'sad', 'angry', 'excited', 'calm', 'nervous', 'confident', 'surprised',
+    'satisfied', 'delighted', 'scared', 'worried', 'upset', 'frustrated', 'depressed', 'empathetic',
+    'embarrassed', 'disgusted', 'moved', 'proud', 'relaxed', 'grateful', 'curious', 'sarcastic',
+    'disdainful', 'unhappy', 'anxious', 'hysterical', 'indifferent', 'uncertain', 'doubtful', 'confused',
+    'disappointed', 'regretful', 'guilty', 'ashamed', 'jealous', 'envious', 'hopeful', 'optimistic',
+    'pessimistic', 'nostalgic', 'lonely', 'bored', 'contemptuous', 'sympathetic', 'compassionate', 'determined', 'resigned'
+  ];
+  const emotionNames = new Set(baseEmotions);
+  const cueNames = new Set([
+    ...baseEmotions,
+    'soft tone', 'whispering', 'in a hurry tone', 'shouting', 'screaming', 'emphasis',
+    'laughing', 'chuckling', 'sighing', 'sobbing', 'crying loudly', 'groaning', 'panting', 'gasping', 'yawning', 'snoring', 'clear throat',
+    'break', 'long-break'
+  ]);
+  function isValidCue(name) {
+    if (cueNames.has(name)) return true;
+    const mod = name.match(/^(?:slightly|very)\s+(.+)$/);
+    return !!(mod && emotionNames.has(mod[1]));
+  }
   function splitCues(line) {
     const cues = [];
     let text = '', start = 0;
     for (const match of line.matchAll(/[\[［]([a-z -]+)[\]］]/gi)) {
-      const name = match[1].trim().toLowerCase();
-      if (!cueNames.has(name)) continue;
-      text += line.slice(start, match.index);
+      const name = match[1].trim().toLowerCase().replace(/\s+/g, ' ');
+      if (!isValidCue(name)) continue;
+      let chunk = line.slice(start, match.index);
+      if (cues.length) {
+        const prevChar = text.slice(-1);
+        const afterSpaces = chunk.replace(/^[ \t]+/, '');
+        const nextChar = afterSpaces.charAt(0);
+        if (!(/[a-z0-9]/i.test(prevChar) && /[a-z0-9]/i.test(nextChar))) {
+          chunk = afterSpaces;
+        }
+      }
+      const trimmedEnd = chunk.replace(/[ \t]+$/, '');
+      if (trimmedEnd.length < chunk.length) {
+        const beforeSpace = trimmedEnd ? trimmedEnd.slice(-1) : text.slice(-1);
+        if (!/[a-z0-9]/i.test(beforeSpace)) chunk = trimmedEnd;
+      }
+      text += chunk;
       cues.push({ at: text.length, name });
       start = match.index + match[0].length;
     }
-    text += line.slice(start);
+    let tail = line.slice(start);
+    if (cues.length) {
+      const prevChar = text.slice(-1);
+      const afterSpaces = tail.replace(/^[ \t]+/, '');
+      const nextChar = afterSpaces.charAt(0);
+      if (!(/[a-z0-9]/i.test(prevChar) && /[a-z0-9]/i.test(nextChar))) {
+        tail = afterSpaces;
+      }
+    }
+    text += tail;
     const leading = text.length - text.trimStart().length;
     text = text.trim();
     for (const cue of cues) cue.at = Math.max(0, Math.min(text.length, cue.at - leading));
@@ -118,7 +161,7 @@ window.MaydayChatVoice = (function () {
     if (!Array.isArray(msg.voiceCues)) return msg.text;
     let spoken = '', start = 0;
     for (const cue of msg.voiceCues) {
-      if (!cue || !cueNames.has(cue.name) || !Number.isInteger(cue.at) ||
+      if (!cue || !isValidCue(cue.name) || !Number.isInteger(cue.at) ||
           cue.at < start || cue.at > msg.text.length) continue;
       spoken += msg.text.slice(start, cue.at) + '[' + cue.name + ']';
       start = cue.at;
@@ -142,7 +185,7 @@ window.MaydayChatVoice = (function () {
       ['選模型，貼上 API Key',
         '回到下方設定。預設的 S3 Pro 會收費，想先免費測試可選 S3 Pro Free（依官方供應及用量限制）。在 API Key 貼上剛才的金鑰，聊天用的 AI 金鑰不能代替。'],
       ['選一位成員試聽',
-        'Voice ID 決定音色。阿信和怪獸已有預填值，點名字旁的「試聽」即可聽範例。要替換時，從 Fish Audio 聲音庫複製有權使用的聲音 ID，貼到對應欄位。'],
+        'Voice ID 決定音色。阿信、怪獸和瑪莎已有預填值，點名字旁的「試聽」即可聽範例。要替換時，從 Fish Audio 聲音庫複製有權使用的聲音 ID，貼到對應欄位。'],
       ['開啟並儲存',
         '打開「啟用 AI 合成語音」，按頁底「儲存」。回到私訊或群組，收到語音卡片後點 ▶，等「生成中」結束就會播放。一般文字訊息不會朗讀。']
     ];
@@ -286,7 +329,7 @@ window.MaydayChatVoice = (function () {
         status.textContent = '啟用時請填寫 API Key 和至少一位成員的 Voice ID。';
         return;
       }
-      try { localStorage.setItem(settingsKey, JSON.stringify({ enabled: enabled.checked, key, ids, model: picker.value, monsterConfigured: true })); }
+      try { localStorage.setItem(settingsKey, JSON.stringify({ enabled: enabled.checked, key, ids, model: picker.value, monsterConfigured: true, masaConfigured: true })); }
       catch (_) { status.textContent = '無法儲存設定，請檢查瀏覽器空間。'; return; }
       onClose();
     };
@@ -310,7 +353,8 @@ window.MaydayChatVoice = (function () {
         key: saved.key || '',
         ids: saved.ids || {},
         model: saved.model || 's3-pro',
-        monsterConfigured: true
+        monsterConfigured: true,
+        masaConfigured: true
       }));
       return true;
     } catch (_) {

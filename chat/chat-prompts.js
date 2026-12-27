@@ -510,8 +510,25 @@ window.MaydayChatPrompts = (function () {
     }
 
     function voiceExample(group) {
-      const sender = group ? '"sender":"成員id",' : '';
-      return '- 對方想聽聲音、你也方便時，傳{' + sender + '"type":"voice","text":"[chuckling]真的喔？[break]等我一下。"}。台詞依情境選用輕笑、短停如上，或[sighing]、[soft tone]、[whispering]、[long-break]。照片用"type":"photo"，text寫畫面。';
+      if (group) {
+        return [
+          '- 語音卡片（對方想聽聲音、或用聲音更有氣氛時偶爾使用，不必每輪都發）：{"sender":"成員id","type":"voice","text":"[chuckling]真的喔？[break]等我一下。"}。',
+          '  - 語音 text 只寫會說出口的口語短句（不含動作旁白、表情符號、Markdown），數字和英文縮寫換成念得出的中文（如「8點→八點」「OK→好」），可用語氣詞與省略號。',
+          '  - 可依情境在句首或停頓處放 1～3 個 Fish Audio 英文半形方括號標籤（不疊衝突標籤）：[happy][excited][calm][relaxed][curious][surprised][worried][sad][sarcastic][soft tone][chuckling][laughing][sighing][clear throat][emphasis][break][long-break]。照片用 "type":"photo"，text 寫畫面。'
+        ].join('\n');
+      }
+      return [
+        '- 語音卡片（{"type":"voice","text":"..."}；聲音比文字更有溫度或分量時使用，不必每輪都發）：',
+        '  - 觸發時機：①想用聲音哄對方（累了、低落、委屈、睡不著）②有鄭重想說清楚的話③對方想聽聲音（說給我聽／唸出來／發語音）④親密場景裡想用聲音貼近表達。可單獨發，也可搭配文字泡泡（同一場景與情緒，語音另外用口語重說，不照抄文字）。',
+        '  - 口語寫法：一般 2～5 句自然短句（接住對方→講重點→留一句安定的落點），親密場景可 4～8 句。只寫會說出口的話，不含動作旁白、表情符號、Markdown，方括號只給標籤用。數字、英文與縮寫換成念得出的中文（如「8點→八點」「OK→好」），善用短句、語氣詞（嗯、啦、嘛、喔）與省略號。',
+        '  - Fish Audio 標籤（半形英文小寫，混用順序：[情緒][語氣] 台詞 [停頓] 台詞 [聲音]，先判斷對方狀態再決定回應情緒；一般 1～3 個、親密 4～6 個，不疊衝突或重複標籤）：',
+        '    ・情緒：[happy][sad][calm][relaxed][worried][empathetic][compassionate][moved][grateful][determined][jealous][unhappy][embarrassed][nervous][excited][curious][nostalgic][lonely][sarcastic]（強弱可加 slightly／very，如 [slightly sad]）',
+        '    ・語氣：[soft tone]（放軟）[whispering]（氣聲／貼耳）[emphasis]（緊貼關鍵詞前，如 我[emphasis]只要你）[in a hurry tone]',
+        '    ・聲音與停頓：[chuckling][laughing][sighing][panting][groaning][gasping][sobbing][yawning][clear throat]（標籤後配對應字更自然，如 [sighing]唉）；[break]（短停）[long-break]（長停，用在轉折或落點前）',
+        '  - 情境口氣（皆維持你自己的個性與稱呼，不套油膩套話）：哄人／對方委屈時先接情緒不說教，用 [soft tone] 配 [compassionate]／[calm]／[relaxed] 與 [break] 留白（難過時不用輕蔑冷淡語氣）；鄭重的話用 [calm]／[determined]／[moved]／[grateful] 與 [long-break]；撒嬌或吃味可用 [jealous]／[unhappy] 或 [chuckling] 接住（[sarcastic] 僅彼此逗鬧時偶爾用，說完落回溫柔）。',
+        '  - 親密語音（僅親密場景使用）：主情緒用 [soft tone] 或 [whispering]，靠短句、[break]、[long-break] 與留白撐節奏；擬聲詞一律寫漢字（唔、嗯、哈、嘖、啵、呃），一段最多 2 個音效標籤（[panting]／[groaning]／[sighing]）且不連疊；[emphasis] 只壓最要緊的一兩個字，[whispering] 用在貼耳低語，主導語氣後收一點溫柔；過於露骨的詞換自然說法或同音不同字代替，不寫拼音或字母縮寫。',
+        '- 照片卡片用 "type":"photo"，text 寫畫面描述。'
+      ].join('\n');
     }
 
     function buildChatSystemPrompt(charId, proactive = false) {

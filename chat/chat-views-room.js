@@ -556,15 +556,22 @@ window.MaydayChatViewsRoom = (function () {
         ? searchMatches[ui.roomSearchMatchIdx]
         : -1;
 
+      const pendingReroll = flow.reroll;
+      const visibleMessages = pendingReroll
+        ? room.messages.slice(0, pendingReroll.start).map(function (m, i) {
+            return (pendingReroll.edit && i === pendingReroll.start - 1) ? pendingReroll.edit : m;
+          })
+        : room.messages;
+
       const renderLimit = Math.max(80, Number(ui.roomRenderLimits && ui.roomRenderLimits[room.id]) || 80);
-      const startIdx = Math.max(0, room.messages.length - renderLimit);
+      const startIdx = Math.max(0, visibleMessages.length - renderLimit);
       const loadOlderHTML = startIdx > 0
         ? '<div class="line-load-older-wrap">' +
             '<button class="line-load-older-btn" type="button" data-act="load-older-msgs">載入更早的訊息（還有 ' + startIdx + ' 則）</button>' +
           '</div>'
         : '';
 
-      const messagesHTML = loadOlderHTML + room.messages.slice(startIdx).map(function (msg, offset) {
+      const messagesHTML = loadOlderHTML + visibleMessages.slice(startIdx).map(function (msg, offset) {
         const idx = startIdx + offset;
         const isSearchFocus = focusedMatchMsgIdx === idx;
         const dateLabel = isRealTs(msg.ts) ? formatDateDivider(msg.ts, nowMs) : legacyLabel;
@@ -595,7 +602,7 @@ window.MaydayChatViewsRoom = (function () {
             '</div>';
         }
 
-        const prev = idx > 0 ? room.messages[idx - 1] : null;
+        const prev = idx > 0 ? visibleMessages[idx - 1] : null;
         const senderId = msg.senderId || room.id;
         const prevSenderId = prev ? (prev.senderId || room.id) : '';
         const timeGapMs = (!showDivider && prev && isRealTs(prev.ts) && isRealTs(msg.ts))
@@ -834,7 +841,7 @@ window.MaydayChatViewsRoom = (function () {
 
     function renderReplyBarHTML(room) {
       if (!room) return '';
-      if (ui.editMsg && ui.editMsg.roomId === room.id) {
+      if (ui.editMsg && ui.editMsg.roomId === room.id && !getFlow(room.id).reroll?.edit) {
         return '<div class="line-reply-bar" role="status">' +
           '<div class="line-reply-bar-body">' +
             '<span class="line-reply-bar-label">編輯訊息（送出後將從此處重新發送）</span>' +
@@ -1074,9 +1081,12 @@ window.MaydayChatViewsRoom = (function () {
           const bubble = msgList.querySelector('.line-bubble[data-bubble-idx="' + selIdx + '"]');
           if (bubble) bubble.insertAdjacentHTML('beforebegin', renderBubblePopoverHTML(room, selIdx));
         }
+        const pendingReroll = getFlow(room.id).reroll;
         msgList.querySelectorAll('.line-msg[data-msg-idx]').forEach(function (msgEl) {
           const mIdx = Number(msgEl.dataset.msgIdx);
-          const msg = room.messages && room.messages[mIdx];
+          const msg = (pendingReroll && pendingReroll.edit && mIdx === pendingReroll.start - 1)
+            ? pendingReroll.edit
+            : (room.messages && room.messages[mIdx]);
           if (!msg) return;
           const nextHTML = renderBubbleReactionsHTML(room, msg, mIdx);
           const existing = msgEl.querySelector('.line-bubble-reactions');

@@ -349,8 +349,18 @@ window.MaydayChatSaves = (function () {
 
   function nextDefaultName(prefix) {
     const base = String(prefix || '世界線').trim();
-    const used = new Set(cachedMetaList.map(function (s) { return s.name; }));
-    let n = cachedMetaList.length + 1;
+    const used = new Set(cachedMetaList.map(function (s) { return String((s && s.name) || '').trim(); }));
+    const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp('^' + escapedBase + '\\s*(\\d+)$');
+    let maxNum = 0;
+    cachedMetaList.forEach(function (s) {
+      const m = String((s && s.name) || '').trim().match(re);
+      if (m) {
+        const num = parseInt(m[1], 10);
+        if (Number.isFinite(num) && num > maxNum) maxNum = num;
+      }
+    });
+    let n = Math.max(cachedMetaList.length, maxNum, 1) + 1;
     while (used.has(base + ' ' + n)) n += 1;
     return base + ' ' + n;
   }
@@ -653,6 +663,7 @@ window.MaydayChatSaves = (function () {
   return {
     init: init,
     getCachedState: getCachedState,
+    nextDefaultName: nextDefaultName,
     syncActive: syncActive,
     activeChanged,
     reloadActive,

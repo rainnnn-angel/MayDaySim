@@ -1674,8 +1674,8 @@
   engineMod = window.MaydayChatEngine.create({
     saveDrafts: savePersistedDrafts,
     findAutoCalendarFrom: function (roomId, fromIdx) {
-      return calendarMod && typeof calendarMod.findAutoEventsFrom === 'function'
-        ? calendarMod.findAutoEventsFrom(roomId, fromIdx)
+      return calendar && typeof calendar.findAutoEventsFrom === 'function'
+        ? calendar.findAutoEventsFrom(roomId, fromIdx)
         : [];
     },
     findAutoMemoriesFrom: function (roomId, fromIdx) {
@@ -4160,14 +4160,16 @@
       if (inp) { inp.focus(); inp.select(); }
     } else if (act === 'open-save-blank') {
       const sv = chatSaves ? chatSaves.getCachedState() : null;
-      const nextNum = (sv ? sv.count : 1) + 1;
+      const defaultBlankName = (chatSaves && typeof chatSaves.nextDefaultName === 'function')
+        ? chatSaves.nextDefaultName('平行世界線')
+        : ('平行世界線 ' + ((sv ? sv.count : 1) + 1));
       ui.savesNotice = '';
       ui.savesRenameId = '';
       ui.savesDeleteId = '';
       ui.savesMenuId = '';
       ui.savesSwitchPrompt = null;
       ui.savesMode = 'blank';
-      ui.savesDraftName = '平行世界線 ' + nextNum;
+      ui.savesDraftName = defaultBlankName;
       ui.savesBlankCarry = false;
       render(false);
       const inp = document.querySelector('input[data-chat-save-name="1"]');
@@ -4441,8 +4443,8 @@
       const cleanup = rid && ui.rerollCleanupNotice ? ui.rerollCleanupNotice[rid] : null;
       if (cleanup) {
         let count = 0;
-        if (cleanup.calHits && cleanup.calHits.length && calendarMod && typeof calendarMod.removeAutoEventsByIds === 'function') {
-          count += calendarMod.removeAutoEventsByIds(cleanup.calHits.map(function (c) { return c.id; }));
+        if (cleanup.calHits && cleanup.calHits.length && calendar && typeof calendar.removeAutoEventsByIds === 'function') {
+          count += calendar.removeAutoEventsByIds(cleanup.calHits.map(function (c) { return c.id; }));
         }
         if (cleanup.memHits && cleanup.memHits.length && memoryMod && typeof memoryMod.removeAutoMemoriesByRefs === 'function') {
           count += memoryMod.removeAutoMemoriesByRefs(cleanup.memHits);
