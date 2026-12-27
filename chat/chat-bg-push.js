@@ -40,6 +40,7 @@ window.MaydayChatBgPush = (function () {
         pausedBySave: Boolean(parsed && parsed.pausedBySave),
         pendingDisable: Boolean(parsed && parsed.pendingDisable),
         hidePreview: Boolean(parsed && parsed.hidePreview),
+        groupDigest: (parsed && typeof parsed.groupDigest === 'boolean') ? parsed.groupDigest : true,
         deviceId: (parsed && typeof parsed.deviceId === 'string' && parsed.deviceId) ? parsed.deviceId : '',
         token: (parsed && typeof parsed.token === 'string' && parsed.token) ? parsed.token : '',
         lastSyncedAt: Number(parsed && parsed.lastSyncedAt) || 0,
@@ -50,7 +51,7 @@ window.MaydayChatBgPush = (function () {
       };
     } catch (e) {
       return {
-        enabled: false, pausedBySave: false, pendingDisable: false, hidePreview: false,
+        enabled: false, pausedBySave: false, pendingDisable: false, hidePreview: false, groupDigest: true,
         deviceId: '', token: '', lastSyncedAt: 0, testBurstUntil: 0,
         syncedSaveId: '', replySaveMap: {}, stashedBySave: {}
       };
@@ -68,6 +69,7 @@ window.MaydayChatBgPush = (function () {
         pausedBySave: Boolean(st.pausedBySave),
         pendingDisable: Boolean(st.pendingDisable),
         hidePreview: Boolean(st.hidePreview),
+        groupDigest: typeof st.groupDigest === 'boolean' ? st.groupDigest : true,
         deviceId: st.deviceId || '',
         token: st.token || '',
         lastSyncedAt: Number(st.lastSyncedAt) || 0,
@@ -129,7 +131,10 @@ window.MaydayChatBgPush = (function () {
 
   async function getOrRegisterSw() {
     const existing = await navigator.serviceWorker.getRegistration('./sw.js');
-    if (existing) return existing;
+    if (existing) {
+      existing.update().catch(function () {});
+      return existing;
+    }
     await navigator.serviceWorker.register('./sw.js');
     return await navigator.serviceWorker.ready;
   }
@@ -253,6 +258,7 @@ window.MaydayChatBgPush = (function () {
         pendingDisable: st.pendingDisable,
         enabling,
         hidePreview: st.hidePreview,
+        groupDigest: st.groupDigest,
         lastSyncedAt: st.lastSyncedAt,
         busy: runtimeBusy || enabling,
         status: runtimeStatus || (st.pendingDisable && !st.enabled ? '已關閉本機通知，等待恢復網路後同步給雲端' : '')
@@ -316,7 +322,8 @@ window.MaydayChatBgPush = (function () {
         roomTitle: opts.roomTitle || '',
         messages: opts.messages || [],
         clientHidden: Boolean(opts.clientHidden),
-        hidePreview: Boolean(st.hidePreview)
+        hidePreview: Boolean(st.hidePreview),
+        groupDigest: Boolean(st.groupDigest)
       };
       if (apiPayload) bodyObj.api = apiPayload;
       // 記下這筆背景回覆屬於哪條聊天世界線，避免離線切檔後回覆落在別條世界線
@@ -413,7 +420,8 @@ window.MaydayChatBgPush = (function () {
         roomId: opts.roomId,
         isGroup: Boolean(opts.isGroup),
         roomTitle: opts.roomTitle || '',
-        bubbles: list.slice(0, 4).map(function (b) {
+        groupDigest: Boolean(st.groupDigest),
+        bubbles: list.slice(0, opts.isGroup ? 10 : 5).map(function (b) {
           return {
             text: String((b && b.text) || '').slice(0, 200),
             senderId: (b && b.senderId) ? String(b.senderId) : undefined,
@@ -605,6 +613,7 @@ window.MaydayChatBgPush = (function () {
         },
         pushSubscription: sub,
         hidePreview: Boolean(st.hidePreview),
+        groupDigest: Boolean(st.groupDigest),
         dailyLimit: dmFull ? cfg.dailyLimit : 0,
         followUpMode: cfg.followUpMode || 'off',
         attempts: readProactiveAttempts ? readProactiveAttempts(now) : [],
@@ -692,7 +701,13 @@ window.MaydayChatBgPush = (function () {
           throw new Error('目前主動私訊與主動群聊皆無可同步對象，請至少開啟一位成員或主動群聊');
         }
 
-        await postJson('/api/chat/sync', payload, Boolean(options.keepalive));
+        let useKeepalive = Boolean(options.keepalive);
+        if (useKeepalive) {
+          try {
+            if (new TextEncoder().encode(JSON.stringify(payload)).length >= 60000) useKeepalive = false;
+          } catch (e) { useKeepalive = false; }
+        }
+        await postJson('/api/chat/sync', payload, useKeepalive);
         if (version !== syncVersion) return { ok: false, skipped: true };
         const current = readState();
         if (options.forceEnable) {
@@ -838,6 +853,179 @@ window.MaydayChatBgPush = (function () {
       }
     }
 
+    async function toggleGroupDigest() {
+      const st = readState();
+      st.groupDigest = !st.groupDigest;
+      writeState(st);
+      if (st.enabled) setStatus('正在同步群聊通知設定…');
+      render(false);
+      if (st.enabled) {
+        await syncNow({ silent: false });
+        render(false);
+      }
+    }
+
+    // 只對照最近一輪。手機端按推播編號計數，領回聊天訊息不算收到推播。
+    let stabilityRun = null;
+    let stabilityLocal = null;
+    let stabilityBusy = '';
+    let stabilityError = '';
+    let stabilityTimer = null;
+
+    function drawStability() {
+      const summary = document.getElementById('stability-summary');
+      if (!summary) return;
+      const grid = document.getElementById('stability-results');
+      const run = stabilityRun;
+      const active = Boolean(run?.nextAt);
+      const start = document.querySelector('[data-act="start-stability"]');
+      const stop = document.querySelector('[data-act="stop-stability"]');
+      const refresh = document.querySelector('[data-act="refresh-stability"]');
+      start.hidden = active;
+      stop.hidden = !active;
+      start.disabled = stop.disabled = refresh.disabled = Boolean(stabilityBusy);
+      start.textContent = run ? '再測一次' : '開始測試';
+      grid.replaceChildren();
+      const notice = stabilityError || (stabilityBusy === 'start' ? '正在準備通知…'
+        : stabilityBusy === 'stop' ? '正在停止…' : '');
+      if (!run) {
+        summary.textContent = notice || (stabilityBusy ? '正在讀取…' : '');
+        return;
+      }
+      const received = stabilityLocal?.id === run.id ? stabilityLocal.received : null;
+      function stamp(at) {
+        const d = new Date(at);
+        return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+      }
+      let accepted = 0, seen = 0, missing = 0;
+      const cells = ['編號', '雲端接受', '手機收到'];
+      for (let i = 1; i <= 5; i++) {
+        const result = run.results[i - 1];
+        const ok = result && result.status >= 200 && result.status < 300;
+        const at = received?.[i];
+        if (ok) accepted++;
+        if (at) seen++;
+        if (ok && !at) missing++;
+        const cloud = !result ? (active ? '待送出' : '已停止') : ok ? stamp(result.at)
+          : result.status ? '失敗 ' + result.status : '送出失敗';
+        cells.push(String(i), cloud, !received ? '待核對' : at ? stamp(at) : ok ? '尚未收到' : '—');
+      }
+      cells.forEach(function (text) {
+        const cell = document.createElement('span');
+        cell.textContent = text;
+        grid.appendChild(cell);
+      });
+      const failed = run.results.length - accepted;
+      const state = active ? '已排程' : run.stopped ? '已停止' : '測試結束';
+      summary.textContent = notice || (state + ' · 雲端接受 ' + accepted + ' 則' +
+        (failed ? '，送出失敗 ' + failed + ' 則' : '') +
+        (received ? '，手機收到 ' + seen + ' 則，尚未收到 ' + missing + ' 則。' : '，等待本機紀錄。'));
+    }
+
+    async function stabilityAction(action) {
+      if (stabilityBusy) return;
+      clearTimeout(stabilityTimer);
+      stabilityTimer = null;
+      stabilityBusy = action;
+      stabilityError = '';
+      drawStability();
+      try {
+        let st = readState();
+        const body = { action: action === 'refresh' ? 'status' : action, id: stabilityRun?.id };
+        if (action === 'start') {
+          const sub = await getPushSubscriptionData(true);
+          if (!sub.ok) throw new Error(sub.error);
+          // 舊版通知程式不會記編號，先確認手機可以記錄再開始計時。
+          const reg = await getOrRegisterSw();
+          const ready = await new Promise(function (resolve) {
+            const channel = new MessageChannel();
+            const timer = setTimeout(() => { channel.port1.close(); resolve(false); }, 3500);
+            channel.port1.onmessage = function (event) {
+              clearTimeout(timer);
+              channel.port1.close();
+              resolve(event.data === true);
+            };
+            reg.active?.postMessage({ type: 'mayday-test-log', action: 'check-ready' }, [channel.port2]);
+          });
+          if (!ready) throw new Error('通知程式還沒準備好，請重新開啟遊戲再測。');
+          st = ensureCredentials(readState());
+          body.pushSubscription = sub.subscription;
+        }
+        if (!st.deviceId || !st.token) throw new Error('請先開始一輪測試。');
+        const res = await postJson('/api/chat/stability', { ...body, deviceId: st.deviceId, token: st.token }, false);
+        stabilityRun = res.test;
+        if (action === 'start' && stabilityRun) {
+          await requestTestLog('start', 'room_test', stabilityRun.id);
+        } else if (action === 'refresh') {
+          await requestTestLog('read');
+        }
+        if (!stabilityRun) stabilityError = '目前沒有測試結果，請開始新一輪。';
+      } catch (err) {
+        stabilityError = err?.message || '連線失敗，請點「更新結果」重試。';
+      } finally {
+        stabilityBusy = '';
+        drawStability();
+        if (stabilityRun?.nextAt && !stabilityError) {
+          stabilityTimer = setTimeout(function () {
+            stabilityTimer = null;
+            if (!document.hidden && document.getElementById('stability-summary')) stabilityAction('status');
+          }, Math.max(2500, Math.min(16000, stabilityRun.nextAt - Date.now() + 1200)));
+        }
+      }
+    }
+
+    // 診斷失敗不影響排程、通知或領回。測試室以外不顯示紀錄。
+    async function requestTestLog(action, roomId, testId) {
+      const pane = document.getElementById('chat-test-log');
+      if (!pane && (action === 'read' || action === 'clear')) return;
+      try {
+        if (!isPushSupported()) throw new Error();
+        const worker = navigator.serviceWorker.controller ||
+          (await navigator.serviceWorker.getRegistration('./sw.js'))?.active;
+        if (!worker) throw new Error();
+        if (pane && action === 'read') {
+          const marker = String(Date.now());
+          pane.dataset.waiting = marker;
+          setTimeout(function () {
+            if (pane.isConnected && pane.dataset.waiting === marker) {
+              pane.textContent = '通知程式尚未回應，請重新開啟遊戲再試。';
+            }
+          }, 4000);
+        }
+        worker.postMessage({ type: 'mayday-test-log', action, roomId, testId });
+      } catch (e) {
+        if (pane) pane.textContent = '請從線上版開啟聊天室通知，再使用診斷。';
+      }
+    }
+
+    function showTestLog(log) {
+      const pane = document.getElementById('chat-test-log');
+      if (!pane) return;
+      delete pane.dataset.waiting;
+      if (!log || log.error) {
+        pane.textContent = '無法讀寫這台裝置的診斷紀錄。';
+        return;
+      }
+      stabilityLocal = log.stability || null;
+      drawStability();
+      if (stabilityLocal && !stabilityBusy && !document.hidden &&
+          (stabilityRun?.id !== stabilityLocal.id || (stabilityRun.nextAt && (!stabilityTimer || Date.now() >= stabilityRun.nextAt)))) {
+        stabilityAction('status');
+      }
+      function time(ms) {
+        const d = new Date(ms);
+        return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+      }
+      const active = log.until > Date.now();
+      const lines = log.rows.map(function (row) {
+        const date = new Date(row.at);
+        return (date.getMonth() + 1) + '/' + date.getDate() + ' ' + time(row.at) + '　' + row.kind + '・' + row.text;
+      });
+      if (!lines.length) lines.push('目前沒有紀錄。');
+      if (active) lines.unshift('記錄至 ' + time(log.until) + '（本機時間）');
+      pane.textContent = lines.join('\n');
+    }
+
     async function scheduleCloudTestDm(memberId) {
       const statusEl = document.getElementById('dm-test-status');
       const setDmStatus = function (msg) {
@@ -848,7 +1036,7 @@ window.MaydayChatBgPush = (function () {
         setDmStatus('請先在「選單 → 主動私訊（他隨時能找你）」開啟手機鎖屏通知');
         return;
       }
-      setDmStatus('正在同步最新小抄並排程 30 秒後背景推播…');
+      setDmStatus('正在同步最新小抄並排程 15 秒後背景推播…');
       try {
         const synced = await syncNow({ silent: false });
         if (!synced.ok) throw new Error(synced.error || '同步失敗');
@@ -859,8 +1047,10 @@ window.MaydayChatBgPush = (function () {
           memberId: memberId || ''
         }, false);
         const who = (res && res.memberName) ? res.memberName : '成員';
-        setDmStatus('已排程！30 秒後將由雲端送出「' + who + '」的主動私訊通知，現在可以鎖屏或關掉網頁了！');
+        requestTestLog('start', 'dm');
+        setDmStatus('已排程！現在可以鎖屏或關掉網頁。15 秒後 AI 開始寫「' + who + '」的私訊，寫好就發通知。');
       } catch (err) {
+        requestTestLog('failed', 'dm');
         setDmStatus((err && err.message) || '背景測試排程失敗');
       }
     }
@@ -875,7 +1065,7 @@ window.MaydayChatBgPush = (function () {
         setGrpStatus('請先在「選單 → 主動群聊」選擇「他們隨時能聊」');
         return;
       }
-      setGrpStatus('正在同步群組小抄並排程 30 秒後背景推播…');
+      setGrpStatus('正在同步群組小抄並排程 15 秒後背景推播…');
       try {
         const synced = await syncNow({ silent: false });
         if (!synced.ok) throw new Error(synced.error || '同步失敗');
@@ -885,8 +1075,10 @@ window.MaydayChatBgPush = (function () {
           token: fresh.token
         }, false);
         const title = (res && res.roomTitle) ? res.roomTitle : '五月天群組';
-        setGrpStatus('已排程！30 秒後將由雲端送出「' + title + '」的主動群聊通知，現在可以鎖屏或關掉網頁了！');
+        requestTestLog('start', 'group_mayday');
+        setGrpStatus('已排程！現在可以鎖屏或關掉網頁。15 秒後 AI 開始寫「' + title + '」的群聊，寫好就發通知。');
       } catch (err) {
+        requestTestLog('failed', 'group_mayday');
         setGrpStatus((err && err.message) || '群聊背景測試排程失敗');
       }
     }
@@ -950,8 +1142,10 @@ window.MaydayChatBgPush = (function () {
         }, false);
 
         writeState({ ...readState(), testBurstUntil: Date.now() + 6 * 60 * 1000 });
+        requestTestLog('start', 'room_test');
         testBurstStatus = '已啟動！現在可以把手機鎖屏或關掉網頁，接下來 5 分鐘每分鐘會收到 1 次 Test 通知（共 5 次自動結束）';
       } catch (err) {
+        requestTestLog('failed', 'room_test');
         testBurstStatus = (err && err.message) || '啟動失敗，請稍後再試';
       } finally {
         testBurstBusy = false;
@@ -1107,6 +1301,9 @@ window.MaydayChatBgPush = (function () {
         const batches = (res && Array.isArray(res.batches)) ? res.batches : [];
         const replies = (res && Array.isArray(res.replies)) ? res.replies : [];
         if (!batches.length && !replies.length) return 0;
+        batches.forEach(function (batch) {
+          if (batch && batch.roomId) requestTestLog('pull', batch.roomId);
+        });
 
         const curSt = readState();
         const activeSaveId = getActiveChatSaveId();
@@ -1156,6 +1353,11 @@ window.MaydayChatBgPush = (function () {
         retryPendingDisable(true);
       });
     }
+    if (isPushSupported() && readState().enabled) {
+      navigator.serviceWorker.getRegistration('./sw.js')
+        .then(function (reg) { if (reg) reg.update().catch(function () {}); })
+        .catch(function () {});
+    }
 
     return {
       getState,
@@ -1172,7 +1374,11 @@ window.MaydayChatBgPush = (function () {
       flushStashedForActiveSave,
       toggleEnabled,
       toggleHidePreview,
+      toggleGroupDigest,
       testPush,
+      requestTestLog,
+      showTestLog,
+      stabilityAction,
       scheduleCloudTestDm,
       scheduleCloudTestGroup,
       startTestBurst,

@@ -974,7 +974,7 @@
   .line-list-overview {
     display: block;
     flex-shrink: 0;
-    padding: 0 12px 1px;
+    padding: 0 6px 1px;
   }
 
   /* 改用 ::after 疊加 backdrop-filter 模糊與磨砂微顆粒：底圖 ::before 尺寸在列表與房內完全一致（進出房間絕不縮放），且四周完全不會滲出暗邊 */
@@ -2861,6 +2861,37 @@
     line-height: 1.4;
   }
 
+  #stability-summary {
+    font-size: 13px;
+    color: var(--line-list-title);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  #stability-results {
+    display: grid;
+    grid-template-columns: auto 1fr 1fr;
+    gap: 5px 10px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--line-list-text);
+  }
+
+  #stability-results > :nth-child(-n+3) { color: var(--line-list-muted); }
+  #stability-summary:empty, #stability-results:empty,
+  .line-rel-pill[data-act$="-stability"][hidden] { display: none; }
+
+  #chat-test-log {
+    max-height: 12rem;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    line-height: 1.7;
+    font-variant-numeric: tabular-nums;
+    color: var(--line-list-text);
+  }
+
   .line-pd-quick-actions {
     display: flex;
     gap: 6px;
@@ -4012,8 +4043,8 @@
   .line-status-strip {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 4px;
-    margin: 0 4px;
+    gap: 2px;
+    margin: 0;
     padding: 8px 0 5px;
     border-radius: var(--r-lg);
     background: transparent;
@@ -4025,9 +4056,10 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: flex-start;
     gap: 3px;
     min-width: 0;
-    padding: 4px 2px;
+    padding: 4px 1px;
     border: 0;
     border-radius: var(--r-md);
     background: transparent;
@@ -4128,11 +4160,15 @@
   .line-status-label {
     max-width: 100%;
     font-size: 10.5px;
-    line-height: 1.3;
+    line-height: 1.28;
     color: var(--line-list-muted);
-    white-space: nowrap;
+    text-align: center;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
+    word-break: break-word;
+    overflow-wrap: anywhere;
   }
 
   /* 私訊頂部標題＋狀態副標 */
@@ -4197,16 +4233,16 @@
 
   @media (max-width: 400px) {
     .line-status-strip {
-      margin: 2px 10px 6px;
-      padding: 6px 4px;
+      margin: 0;
+      padding: 6px 0 4px;
       gap: 2px;
     }
     .line-status-avatar {
-      width: 34px;
-      height: 34px;
+      width: 36px;
+      height: 36px;
     }
     .line-status-name {
-      font-size: 11px;
+      font-size: 11.5px;
     }
     .line-status-label {
       font-size: 10px;
@@ -4992,6 +5028,29 @@
     opacity: 0.86;
   }
 
+  .line-voice-play-btn:disabled { cursor: wait; }
+  .line-voice-status:empty { display: none; }
+  .line-voice-status {
+    padding: 4px 2px 1px;
+    font-size: 12px;
+    line-height: 1.55;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    color: var(--line-bubble-in-text);
+  }
+  .line-voice-status summary { cursor: pointer; }
+  .line-voice-retry {
+    padding: 3px 6px;
+    border: 0;
+    border-radius: var(--r-sm);
+    color: inherit;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .line-voice-retry:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+
   .line-voice-text-btn {
     padding: 4px 6px;
     border: 0;
@@ -5363,6 +5422,28 @@
     text-align: center;
   }
 
+  .line-bubble-dev-voice {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-top: 5px;
+    border-top: 1px solid var(--line-topbar-border);
+  }
+
+  .line-bubble-dev-label {
+    padding: 2px 8px 3px;
+    font-size: 10.5px;
+    color: var(--line-list-muted);
+    letter-spacing: 0.04em;
+    text-align: center;
+  }
+
+  .line-bubble-dev-voice .line-bubble-pop-btn {
+    width: 100%;
+    padding: 7px 10px;
+    text-align: center;
+  }
+
   .line-msg.has-reactions {
     margin-bottom: 16px;
   }
@@ -5664,6 +5745,21 @@
     font-size: 12px;
     color: var(--line-list-muted);
     line-height: 1.45;
+  }
+
+  .line-voice-raw-box {
+    padding: 10px 11px;
+    border-radius: var(--r-md);
+    background: var(--line-composer-input-bg);
+    color: var(--line-composer-input-text);
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 220px;
+    overflow-y: auto;
+    user-select: text;
+    -webkit-user-select: text;
   }
 
   .line-quick-mem-secs {
@@ -5984,5 +6080,175 @@
 
     .line-reply-bar.is-bar-enter {
       animation: lineReplyBarIn 160ms var(--ease-out) backwards;
+    }
+  }
+
+  /* 開發者模式：隔離狀態模擬列表 */
+  .line-sandbox-badge {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--line-btn-active-bg);
+    color: var(--line-btn-active-text);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    vertical-align: middle;
+  }
+
+  .is-sandbox-inert {
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+  }
+
+  .line-chat-shell--sandbox .top-actions .is-sandbox-inert {
+    opacity: 0.42;
+  }
+
+  .line-chat-list.is-sandbox-fake {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    opacity: 0.72;
+  }
+
+  .line-status-item.is-sandbox-picked .line-status-avatar {
+    box-shadow: 0 0 0 2px var(--line-btn-active-border);
+  }
+
+  .line-sandbox-panel {
+    position: relative;
+    z-index: 5;
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 14px max(12px, env(safe-area-inset-bottom));
+    background: var(--line-topbar-bg);
+    border-top: 1px solid var(--line-topbar-border);
+    color: var(--line-list-title);
+  }
+
+  :root[data-appearance="light"] .line-sandbox-panel {
+    background: var(--line-date-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .line-sandbox-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .line-sandbox-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .line-sandbox-date {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--line-list-title);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .line-sandbox-band {
+    font-size: 11.5px;
+    color: var(--line-list-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .line-sandbox-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border-radius: var(--r-md);
+    background: var(--line-composer-input-bg);
+  }
+
+  .line-sandbox-detail-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .line-sandbox-detail-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    min-width: 0;
+  }
+
+  .line-sandbox-detail-label {
+    font-size: 12px;
+    color: var(--line-btn-active-text);
+  }
+
+  .line-sandbox-detail-meta {
+    font-size: 11.5px;
+    color: var(--line-list-muted);
+  }
+
+  .line-sandbox-detail-note {
+    font-size: 12px;
+    color: var(--line-list-text);
+    line-height: 1.45;
+  }
+
+  .line-sandbox-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .line-sandbox-slider-time {
+    flex: 0 0 auto;
+    min-width: 42px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--line-list-title);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .line-sandbox-slider {
+    flex: 1 1 auto;
+    min-width: 0;
+    accent-color: var(--line-btn-active-border);
+    cursor: pointer;
+  }
+
+  .line-sandbox-btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .line-sandbox-btn-row .line-rel-pill {
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+
+  @media (max-width: 400px) {
+    .line-sandbox-panel {
+      padding: 8px 10px max(10px, env(safe-area-inset-bottom));
+      gap: 6px;
+    }
+
+    .line-sandbox-btn-row .line-rel-pill {
+      padding: 4px 8px;
+      font-size: 11.5px;
     }
   }

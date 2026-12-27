@@ -117,6 +117,31 @@ if (!window.AIRP_DATA || !window.AIRP_DATA.__ready) {
 <script src="storage/browser.js"></script>
 <script src="storage/backups.js"></script>
 <!-- 獨立聊天室模組（合併在同一個網頁內，背景可持續運作，不需重新載入即可切換） -->
+<script>
+/* 選用的內測模組必須在聊天室初始化前備妥。公測不向伺服器要求這些檔案。 */
+(function () {
+  const host = location.hostname;
+  const local = location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]'].includes(host);
+  if (!local && !/^mayday-sim-test\.[a-z0-9-]+\.workers\.dev$/i.test(host)) return;
+  // 主程式若暫時無法下載，讓其他檔案仍能登記，下一步統一檢查。
+  window.MaydayChatCall = {};
+  document.write('<link rel="stylesheet" href="chat/phone/call.css" id="chat-phone-style">');
+  for (const name of ['call', 'voice', 'prompts', 'room', 'integration']) {
+    document.write('<script src="chat/phone/' + name + '.js"><\/script>');
+  }
+})();
+</script>
+<script>
+/* 缺少任一部分時不顯示入口，避免留下無法使用的按鈕。 */
+(function () {
+  const phone = window.MaydayChatCall;
+  if (!phone) return;
+  if (!document.getElementById('chat-phone-style')?.sheet ||
+      !['create', 'createVoice', 'createPrompts', 'createViews', 'attach'].every(key => typeof phone[key] === 'function')) {
+    delete window.MaydayChatCall;
+  }
+})();
+</script>
 <script src="chat/chat-statuses.js"></script>
 <script src="chat/chat-stickers.js"></script>
 <script src="chat/chat-initiative.js"></script>

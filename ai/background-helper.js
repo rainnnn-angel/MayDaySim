@@ -304,7 +304,10 @@ function urlBase64ToUint8Array(base64String) {
 
 async function getOrRegisterSw() {
   const existing = await navigator.serviceWorker.getRegistration('./sw.js');
-  if (existing) return existing;
+  if (existing) {
+    existing.update().catch(function () {});
+    return existing;
+  }
   await navigator.serviceWorker.register('./sw.js');
   return await navigator.serviceWorker.ready;
 }
@@ -337,6 +340,14 @@ async function enableTurnPushNotification() {
 async function disableTurnPushNotification() {
   try {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    // 主線與聊天室共用同一組推播訂閱：聊天室背景通知啟用中時不取消訂閱，避免誤斷聊天室推播。
+    try {
+      const raw = window.localStorage && localStorage.getItem('mayday_sim_chat_bg_v1');
+      if (raw) {
+        const chatBg = JSON.parse(raw);
+        if (chatBg && (chatBg.enabled || Number(chatBg.testBurstUntil || 0) > Date.now())) return;
+      }
+    } catch (e) { /* ignore */ }
     const reg = await navigator.serviceWorker.getRegistration('./sw.js');
     if (!reg || !reg.pushManager) return;
     const sub = await reg.pushManager.getSubscription();

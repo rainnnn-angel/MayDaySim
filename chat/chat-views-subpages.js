@@ -57,7 +57,7 @@ window.MaydayChatViewsSubpages = (function () {
     const getProactiveError = deps.getProactiveError;
     const getRoomsChangedElsewhere = deps.getRoomsChangedElsewhere;
     const getGroupError = deps.getGroupError;
-    const getBgPushState = deps.getBgPushState || function () { return { supported: false, enabled: false, hidePreview: false, lastSyncedAt: 0, busy: false, status: '' }; };
+    const getBgPushState = deps.getBgPushState || function () { return { supported: false, enabled: false, hidePreview: false, groupDigest: true, lastSyncedAt: 0, busy: false, status: '' }; };
     const getApiState = deps.getApiState || function () { return { loaded: false, profiles: [], activeId: '', chatOverrideId: '', active: null }; };
     const getChatSavesState = deps.getChatSavesState || function () { return { ready: false, activeId: '', activeName: '主世界線', count: 1, saves: [] }; };
     const formatSaveTimestamp = deps.formatSaveTimestamp || function () { return ''; };
@@ -702,7 +702,7 @@ window.MaydayChatViewsSubpages = (function () {
       const voiceOn = Boolean(window.MaydayChatVoice && window.MaydayChatVoice.enabled());
       const chevronSvg = '<svg class="line-row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>';
 
-      function renderBgPushBlock() {
+      function renderBgPushBlock(isGroupSection) {
         const bgSt = getBgPushState();
         const busyAttr = bgSt.busy ? ' disabled' : '';
         return '<div class="line-dm-overall-grid">' +
@@ -711,6 +711,9 @@ window.MaydayChatViewsSubpages = (function () {
             (bgSt.enabled
               ? '<div class="line-rel-pills">' +
                   '<button class="line-rel-pill' + (bgSt.hidePreview ? ' is-on' : '') + '" type="button" data-act="toggle-chat-bg-hide-preview"' + busyAttr + '>' + (bgSt.hidePreview ? '已隱藏鎖屏內容' : '鎖屏隱藏訊息內容') + '</button>' +
+                  (isGroupSection
+                    ? '<button class="line-rel-pill' + (bgSt.groupDigest !== false ? ' is-on' : '') + '" type="button" data-act="toggle-chat-bg-group-digest"' + busyAttr + '>' + (bgSt.groupDigest !== false ? '群聊合併 1 則通知' : '群聊逐條通知') + '</button>'
+                    : '') +
                   '<button class="line-mem-edit-btn" type="button" data-act="test-chat-bg-push"' + busyAttr + '>測試通知</button>' +
                 '</div>'
               : '') +
@@ -876,7 +879,7 @@ window.MaydayChatViewsSubpages = (function () {
                     '</div>' +
                     '<div class="line-pd-hint line-dm-overall-hint" id="group-usage">' + groupUsage(group) + '</div>' +
                   '</div>' +
-                  (grpMode === 'full' ? renderBgPushBlock() : '') +
+                  (grpMode === 'full' ? renderBgPushBlock(true) : '') +
                 '</div>' +
               '</div>' +
             '</div>' +

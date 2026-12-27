@@ -35,7 +35,7 @@ window.MaydayChatVoice = (function () {
       open.onsuccess = function () {
         const db = open.result;
         try {
-          const tx = db.transaction('clips', method === 'get' ? 'readonly' : 'readwrite');
+          const tx = db.transaction('clips', method === 'get' || method === 'getKey' ? 'readonly' : 'readwrite');
           const request = tx.objectStore('clips')[method](...args);
           tx.oncomplete = () => resolve(request.result);
           tx.onabort = () => reject(tx.error);
@@ -45,27 +45,93 @@ window.MaydayChatVoice = (function () {
     });
   }
 
-  async function loadClip(id, text, key, model, token, epoch, job) {
-    const cached = await cache('get', token).catch(() => null);
-    if (cached) return { blob: cached };
-    if (temporary.has(token)) return { blob: temporary.get(token), temporary: true };
+  function latencyForModel(model) {
+    return (model === 's3-pro' || model === 's3-pro-free') ? 'low' : 'balanced';
+  }
+
+  function supportsScopedTags(model) {
+    return model === 's3-pro' || model === 's3-pro-free' || model === 'drama-3';
+  }
+
+  const scopedTagRe = /<\/?(whisper|emphasis|soft|fast|slow|stress|forceful)>/gi;
+  function stripScopedTags(raw) {
+    return String(raw || '').replace(scopedTagRe, '');
+  }
+
+  async function fetchFishAudio(key, model, payload, fallbackPayload, signal) {
+    const reqInit = function (bodyObj) {
+      return {
+        method: 'POST',
+        signal: signal,
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', model: model },
+        body: JSON.stringify(bodyObj)
+      };
+    };
+    let response = await fetch('https://api.fish.audio/v1/tts', reqInit(payload));
+    if (!response.ok && (response.status === 400 || response.status === 422) && fallbackPayload) {
+      response = await fetch('https://api.fish.audio/v1/tts', reqInit(fallbackPayload));
+    }
+    return response;
+  }
+
+  // 讀取失敗和查無音檔分開處理，只有確定查無音檔才可送出合成請求。
+  async function readClip(source, checkOnly = false) {
+    try {
+      for (const token of source.tokens) {
+        if (temporary.has(token)) return { blob: temporary.get(token), temporary: true };
+        const found = await cache(checkOnly ? 'getKey' : 'get', token);
+        if (found === undefined) continue;
+        if (checkOnly) return { temporary: false };
+        if (!(found instanceof Blob) || !found.size) throw new Error('音檔內容不完整');
+        return { blob: found };
+      }
+      return null;
+    } catch (cause) {
+      const err = new Error('讀取本機音檔失敗，未重新生成。');
+      err.readFailed = true;
+      err.voiceDetail = cause?.name === 'Error' ? cause.message : cause?.name;
+      throw err;
+    }
+  }
+
+  async function loadClip(id, text, key, model, token, epoch, job, source) {
+    const cached = await readClip(source);
+    if (cached) return cached;
     job.generating = true;
-    job.onGenerating?.();
+    job.listeners.forEach(fn => fn());
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 60000);
     try {
-      const response = await fetch('https://api.fish.audio/v1/tts', {
-        method: 'POST', signal: controller.signal, redirect: 'error', referrerPolicy: 'no-referrer',
-        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', model },
-        body: JSON.stringify({ reference_id: id, text, format: 'mp3' })
-      });
-      if (!response.ok) {
+      const response = await fetchFishAudio(
+        key,
+        model,
+        { reference_id: id, text, format: 'mp3', mp3_bitrate: 128, latency: latencyForModel(model) },
+        { reference_id: id, text, format: 'mp3' },
+        controller.signal
+      );
+      if (!response.ok || /json|text\//i.test(response.headers.get('content-type') || '')) {
         const reason = {
+          400: '請檢查語音模型、聲音和台詞設定',
           401: '請檢查 Fish Audio API Key', 402: '請檢查 Fish Audio 餘額',
           403: '請檢查金鑰和聲音使用權限', 404: '請檢查 Voice ID',
-          422: '請檢查 Voice ID 和語音內容', 429: '請稍後再試或檢查額度'
+          408: '服務等待逾時，請稍後重試',
+          422: '請檢查 Voice ID 和語音內容', 429: '請求過於頻繁或已達額度限制，請稍後重試'
         };
-        throw new Error(reason[response.status] || 'Fish Audio 生成失敗（' + response.status + '）');
+        const err = new Error(reason[response.status] || (response.ok ? '沒有收到可播放的音檔' :
+          'Fish Audio 暫時無法提供語音（' + response.status + '）'));
+        err.voiceDetail = 'Fish Audio · ' + model + ' · HTTP ' + response.status;
+        try {
+          const body = await response.json();
+          const detail = body.detail ?? body.message ?? body.error;
+          const message = Array.isArray(detail) ? detail[0]?.msg : (detail?.message ?? detail);
+          if (typeof message === 'string') {
+            err.voiceDetail += ' · ' + message.replaceAll(key, '***').replaceAll(id, '***')
+              .replace(/Bearer\s+\S+/gi, 'Bearer ***').slice(0, 200);
+          }
+        } catch (_) { /* 沒有文字說明時仍可查看狀態碼。 */ }
+        throw err;
       }
       const blob = await response.blob();
       if (!blob.size || /json|text\//i.test(blob.type)) throw new Error('沒有收到可播放的音檔');
@@ -77,20 +143,31 @@ window.MaydayChatVoice = (function () {
         }
       }
       return { blob };
+    } catch (err) {
+      if (controller.signal.aborted || err.name === 'TypeError') {
+        const failure = new Error(controller.signal.aborted ? '等待語音超過 60 秒，請稍後重試。' : '無法連上 Fish Audio，請檢查網路後重試。');
+        failure.voiceDetail = 'Fish Audio · ' + model + ' · ' + err.name;
+        throw failure;
+      }
+      throw err;
     } finally { clearTimeout(timeout); }
   }
 
-  function clip(id, text, key, model = 's3-pro', onGenerating) {
+  function cacheToken(model, id, text, take) {
+    return take ? JSON.stringify([model, id, text, String(take)]) : JSON.stringify([model, id, text]);
+  }
+
+  function clip(id, text, key, model = 's3-pro', onGenerating, take = '', source) {
     if (!Object.hasOwn(models, model)) return Promise.reject(new Error('請重新選擇語音模型並儲存。'));
-    const token = JSON.stringify([model, id, text]);
+    const token = cacheToken(model, id, text, take);
     let job = pending.get(token);
     if (!job) {
-      job = { generating: false };
-      job.promise = loadClip(id, text, key, model, token, generation, job).finally(() => pending.delete(token));
+      job = { generating: false, listeners: [] };
+      job.promise = loadClip(id, text, key, model, token, generation, job, source || { tokens: [token] }).finally(() => pending.delete(token));
       pending.set(token, job);
     }
     if (onGenerating) {
-      job.onGenerating = onGenerating;
+      job.listeners.push(onGenerating);
       if (job.generating) onGenerating();
     }
     return job.promise;
@@ -112,68 +189,302 @@ window.MaydayChatVoice = (function () {
     'laughing', 'chuckling', 'sighing', 'sobbing', 'crying loudly', 'groaning', 'panting', 'gasping', 'yawning', 'snoring', 'clear throat',
     'break', 'long-break'
   ]);
-  function isValidCue(name) {
-    if (cueNames.has(name)) return true;
-    const mod = name.match(/^(?:slightly|very)\s+(.+)$/);
-    return !!(mod && emotionNames.has(mod[1]));
+  const scopedTagNames = new Set(['whisper', 'emphasis', 'soft', 'fast', 'slow', 'stress', 'forceful']);
+  const cueAliases = {
+    soft: 'soft tone',
+    whisper: 'whispering',
+    chuckle: 'chuckling',
+    laugh: 'laughing',
+    sigh: 'sighing',
+    yawn: 'yawning'
+  };
+  function normalizeCueName(rawName) {
+    const clean = String(rawName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    return cueAliases[clean] || clean;
   }
-  function splitCues(line) {
-    const cues = [];
-    let text = '', start = 0;
-    for (const match of line.matchAll(/[\[［]([a-z -]+)[\]］]/gi)) {
-      const name = match[1].trim().toLowerCase().replace(/\s+/g, ' ');
-      if (!isValidCue(name)) continue;
-      let chunk = line.slice(start, match.index);
-      if (cues.length) {
-        const prevChar = text.slice(-1);
-        const afterSpaces = chunk.replace(/^[ \t]+/, '');
-        const nextChar = afterSpaces.charAt(0);
-        if (!(/[a-z0-9]/i.test(prevChar) && /[a-z0-9]/i.test(nextChar))) {
-          chunk = afterSpaces;
+  const naturalCueRe = /^[a-z]+(?:[ -][a-z]+){0,4}$/;
+  function isValidCue(name) {
+    if (!name || typeof name !== 'string') return false;
+    if (cueNames.has(name)) return true;
+    const mod = name.match(/^(?:slightly|very|extremely)\s+(.+)$/);
+    if (mod && emotionNames.has(mod[1])) return true;
+    return name.length <= 40 && naturalCueRe.test(name);
+  }
+  const pauseCues = new Set(['break', 'long-break']);
+  const noSpaceBeforeRe = /[，。！？、；：…—「『（《【\s]/;
+  const noSpaceAfterRe = /[，。！？、；：…—」』）》】,.!?;:\s]/;
+
+  function splitCues(line, exactText) {
+    const raw = String(line || '');
+    const tokens = [];
+    let pos = 0;
+    const tokenRe = /(?:[\[［]([a-z][a-z -]{0,38}[a-z]|[a-z])[\]］])|(?:<(\/?)(whisper|emphasis|soft|fast|slow|stress|forceful)>)/gi;
+    for (const match of raw.matchAll(tokenRe)) {
+      if (match[1] != null) {
+        if (raw.charAt(match.index + match[0].length) === '(') continue;
+        const name = normalizeCueName(match[1]);
+        if (!isValidCue(name)) continue;
+        if (match.index > pos) tokens.push({ type: 'text', value: raw.slice(pos, match.index) });
+        tokens.push({ type: 'cue', name });
+        pos = match.index + match[0].length;
+      } else if (match[3] != null) {
+        const tag = match[3].toLowerCase();
+        if (!scopedTagNames.has(tag)) continue;
+        if (match.index > pos) tokens.push({ type: 'text', value: raw.slice(pos, match.index) });
+        tokens.push({ type: 'scoped', tag, close: match[2] === '/', paired: false });
+        pos = match.index + match[0].length;
+      }
+    }
+    if (pos < raw.length) tokens.push({ type: 'text', value: raw.slice(pos) });
+
+    // 只保留有正確成對開關的局部標籤，未閉合的標籤會從字幕清掉且不送壞格式給 Fish Audio。
+    const openStack = [];
+    for (let t = 0; t < tokens.length; t++) {
+      const tok = tokens[t];
+      if (tok.type !== 'scoped') continue;
+      if (!tok.close) {
+        openStack.push(tok);
+      } else {
+        for (let s = openStack.length - 1; s >= 0; s--) {
+          if (openStack[s].tag === tok.tag) {
+            openStack[s].paired = true;
+            tok.paired = true;
+            openStack.splice(s, 1);
+            break;
+          }
         }
       }
-      const trimmedEnd = chunk.replace(/[ \t]+$/, '');
-      if (trimmedEnd.length < chunk.length) {
-        const beforeSpace = trimmedEnd ? trimmedEnd.slice(-1) : text.slice(-1);
-        if (!/[a-z0-9]/i.test(beforeSpace)) chunk = trimmedEnd;
-      }
-      text += chunk;
-      cues.push({ at: text.length, name });
-      start = match.index + match[0].length;
     }
-    let tail = line.slice(start);
-    if (cues.length) {
-      const prevChar = text.slice(-1);
-      const afterSpaces = tail.replace(/^[ \t]+/, '');
-      const nextChar = afterSpaces.charAt(0);
-      if (!(/[a-z0-9]/i.test(prevChar) && /[a-z0-9]/i.test(nextChar))) {
-        tail = afterSpaces;
+
+    const isMetaTok = function (tok) {
+      return tok && (tok.type === 'cue' || tok.type === 'scoped');
+    };
+    const pushMetaCue = function (atPos, c) {
+      if (c.type === 'cue') {
+        cues.push({ at: atPos, name: c.name });
+      } else if (c.type === 'scoped' && c.paired) {
+        cues.push({ at: atPos, tag: c.tag, close: c.close });
+      }
+    };
+
+    const cues = [];
+    let text = '';
+    // 一般編輯只取標籤的位置，連 [break] 前後的空格也以玩家原文為準。
+    if (typeof exactText === 'string') {
+      const stack = [];
+      for (const token of tokens) {
+        if (token.type === 'text') {
+          // 有些模型會在標籤旁補空白。只略過額外的空白，原文的空格、標點都要對得上。
+          for (const ch of token.value) {
+            if (exactText.startsWith(ch, text.length)) text += ch;
+            else if (!/\s/.test(ch)) return null;
+          }
+          continue;
+        }
+        if (token.type === 'scoped') {
+          if (!token.paired) return null;
+          if (token.close) {
+            if (stack.pop() !== token.tag) return null;
+          } else stack.push(token.tag);
+        }
+        pushMetaCue(text.length, token);
+      }
+      return text === exactText ? { text, cues } : null;
+    }
+    let i = 0;
+    while (i < tokens.length) {
+      if (tokens[i].type === 'text' && tokens[i].value.trim()) {
+        let chunk = tokens[i].value;
+        if (!text) chunk = chunk.replace(/^[ \t\r\n]+/, '');
+        const nextIsCue = i + 1 < tokens.length && isMetaTok(tokens[i + 1]);
+        if (nextIsCue) {
+          const mTrail = chunk.match(/[ \t\r\n]+$/);
+          const trailWs = mTrail ? mTrail[0] : '';
+          if (trailWs) chunk = chunk.slice(0, -trailWs.length);
+          text += chunk;
+          i++;
+          let gapHadWs = Boolean(trailWs);
+          const gapCues = [];
+          let prevHadWs = Boolean(trailWs);
+          while (i < tokens.length) {
+            if (isMetaTok(tokens[i])) {
+              gapCues.push(Object.assign({ spaceBefore: prevHadWs }, tokens[i]));
+              prevHadWs = false;
+              i++;
+            } else if (!tokens[i].value.trim()) {
+              if (tokens[i].value) {
+                gapHadWs = true;
+                prevHadWs = true;
+              }
+              i++;
+            } else {
+              break;
+            }
+          }
+          let nextChunk = '';
+          if (i < tokens.length) {
+            const mLead = tokens[i].value.match(/^[ \t\r\n]+/);
+            const leadWs = mLead ? mLead[0] : '';
+            if (leadWs) gapHadWs = true;
+            nextChunk = leadWs ? tokens[i].value.slice(leadWs.length) : tokens[i].value;
+            tokens[i] = { type: 'text', value: nextChunk };
+          }
+          if (!nextChunk) {
+            for (const c of gapCues) pushMetaCue(text.length, c);
+          } else {
+            const prevChar = text.slice(-1);
+            const nextChar = nextChunk.charAt(0);
+            const hasBreak = gapCues.some(c => c.type === 'cue' && pauseCues.has(c.name));
+            const needSpace = (
+              (gapHadWs && !noSpaceBeforeRe.test(prevChar) && !noSpaceAfterRe.test(nextChar)) ||
+              (hasBreak && !noSpaceBeforeRe.test(prevChar) && !noSpaceAfterRe.test(nextChar) && !/[,.!?;:()\[\]]/.test(prevChar))
+            );
+            if (needSpace) {
+              const spaceIdx = text.length;
+              text += ' ';
+              let lastBreakIdx = -1;
+              for (let k = 0; k < gapCues.length; k++) {
+                if (gapCues[k].type === 'cue' && pauseCues.has(gapCues[k].name)) lastBreakIdx = k;
+              }
+              for (let k = 0; k < gapCues.length; k++) {
+                const c = gapCues[k];
+                const beforeSpace = lastBreakIdx >= 0 ? k <= lastBreakIdx : !c.spaceBefore;
+                pushMetaCue(beforeSpace ? spaceIdx : spaceIdx + 1, c);
+              }
+            } else {
+              for (const c of gapCues) pushMetaCue(text.length, c);
+            }
+          }
+        } else {
+          text += chunk.replace(/[ \t\r\n]+$/, '');
+          i++;
+        }
+      } else {
+        while (i < tokens.length) {
+          if (isMetaTok(tokens[i])) {
+            pushMetaCue(0, tokens[i]);
+            i++;
+          } else if (!tokens[i].value.trim()) {
+            i++;
+          } else {
+            break;
+          }
+        }
       }
     }
-    text += tail;
-    const leading = text.length - text.trimStart().length;
-    text = text.trim();
-    for (const cue of cues) cue.at = Math.max(0, Math.min(text.length, cue.at - leading));
     return { text, cues };
   }
 
-  function speechText(msg) {
-    if (!Array.isArray(msg.voiceCues)) return msg.text;
-    let spoken = '', start = 0;
-    for (const cue of msg.voiceCues) {
-      if (!cue || !isValidCue(cue.name) || !Number.isInteger(cue.at) ||
-          cue.at < start || cue.at > msg.text.length) continue;
-      spoken += msg.text.slice(start, cue.at) + '[' + cue.name + ']';
-      start = cue.at;
+  function editedVoiceCues(content, text) {
+    const raw = String(content || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    let voice = raw;
+    if (raw.startsWith('{')) {
+      try { voice = JSON.parse(raw).voice; } catch (_) { return null; }
     }
-    return spoken + msg.text.slice(start);
+    if (typeof voice !== 'string') return null;
+    const parsed = splitCues(voice, text);
+    return parsed ? parsed.cues : null;
   }
 
-  function forMessage(roomId, msg, onGenerating) {
-    if (!msg || msg.from !== 'them' || msg.mediaType !== 'voice' || msg.recalled || !msg.text) return null;
+  function speechText(msg, options) {
+    if (!msg) return '';
+    const baseText = String(msg.text || '');
+    if (!Array.isArray(msg.voiceCues) || !msg.voiceCues.length) return baseText;
+    const allowScoped = !(options && options.allowScoped === false);
+    let spoken = '', start = 0;
+    for (const cue of msg.voiceCues) {
+      if (!cue || !Number.isInteger(cue.at) || cue.at < start || cue.at > baseText.length) continue;
+      if (cue.tag && scopedTagNames.has(cue.tag)) {
+        if (!allowScoped) continue;
+        spoken += baseText.slice(start, cue.at) + (cue.close ? '</' : '<') + cue.tag + '>';
+        start = cue.at;
+      } else if (isValidCue(normalizeCueName(cue.name))) {
+        const name = options?.originalCues ? cue.name : normalizeCueName(cue.name);
+        spoken += baseText.slice(start, cue.at) + '[' + name + ']';
+        start = cue.at;
+      }
+    }
+    return spoken + baseText.slice(start);
+  }
+
+  function canSynthesize(roomId, msg) {
+    if (!msg || msg.from !== 'them' || msg.mediaType !== 'voice' || msg.recalled || !msg.text) {
+      return { ok: false, reason: '這則訊息不是可合成的成員語音。' };
+    }
     const config = settings();
-    const id = config.ids[msg.senderId || roomId];
-    return config.enabled && config.key && id ? clip(id, speechText(msg), config.key, config.model, onGenerating) : null;
+    if (!config.enabled) return { ok: false, reason: '請先到「聊天室設定 → 語音合成」開啟 AI 合成語音。' };
+    if (!String(config.key || '').trim()) return { ok: false, reason: '請先到「聊天室設定 → 語音合成」填入 Fish Audio API Key。' };
+    const id = String((config.ids && config.ids[msg.senderId || roomId]) || '').trim();
+    if (!id) return { ok: false, reason: '這位成員尚未設定 Voice ID，請先到語音設定填寫。' };
+    const model = config.model || 's3-pro';
+    if (!Object.hasOwn(models, model)) return { ok: false, reason: '請重新選擇語音模型並儲存。' };
+    return { ok: true, id, key: config.key.trim(), model };
+  }
+
+  function messageSource(roomId, msg) {
+    const config = settings();
+    const model = config.model || 's3-pro';
+    const id = String(config.ids[msg.senderId || roomId] || '').trim();
+    if (!config.enabled || !id || !Object.hasOwn(models, model)) return null;
+    const allowScoped = supportsScopedTags(model);
+    const spoken = speechText(msg, { allowScoped });
+    const original = speechText(msg, { allowScoped, originalCues: true });
+    const tokens = [cacheToken(model, id, spoken, msg.voiceTake)];
+    // 舊音檔可能採用當時儲存的 [soft] 等簡寫，僅用於查找，不改寫原音檔。
+    if (original !== spoken) tokens.push(cacheToken(model, id, original, msg.voiceTake));
+    return { spoken, tokens, identity: generation + ':' + tokens[0] };
+  }
+
+  function forMessage(roomId, msg, onGenerating, readOnly = false) {
+    if (!msg || msg.from !== 'them' || msg.mediaType !== 'voice' || msg.recalled || !msg.text) return null;
+    if (!settings().enabled) return null;
+    const source = messageSource(roomId, msg);
+    if (readOnly && source) {
+      return readClip(source).then(result => {
+        if (result) return result;
+        const err = new Error('找不到原音檔，未重新生成。');
+        err.missingClip = true;
+        throw err;
+      });
+    }
+    const check = canSynthesize(roomId, msg);
+    if (!check.ok) return Promise.reject(new Error(check.reason));
+    return clip(check.id, source.spoken, check.key, check.model, onGenerating, msg.voiceTake || '', source);
+  }
+
+  function makeVoiceTakeId() {
+    return 't' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+  }
+
+  function regenerateForMessage(roomId, msg, options) {
+    const check = canSynthesize(roomId, msg);
+    if (!check.ok) return Promise.reject(new Error(check.reason));
+    const allowScoped = supportsScopedTags(check.model);
+    const rawSpoken = (options && typeof options.spokenText === 'string') ? options.spokenText : speechText(msg, { allowScoped });
+    const spoken = allowScoped ? rawSpoken : stripScopedTags(rawSpoken);
+    if (!spoken.trim()) return Promise.reject(new Error('語音內容不能為空。'));
+    const take = options?.take || makeVoiceTakeId();
+    return clip(check.id, spoken, check.key, check.model, options?.onGenerating, take).then(function (result) {
+      return Object.assign({}, result, { take, model: check.model, id: check.id, spoken });
+    });
+  }
+
+  function deleteTakeClip(roomId, msg, take, spokenOverride) {
+    if (!take) return;
+    const config = settings();
+    const id = String((config.ids && config.ids[(msg && msg.senderId) || roomId]) || '').trim();
+    const model = config.model || 's3-pro';
+    if (!id) return;
+    const rawSpoken = typeof spokenOverride === 'string' ? spokenOverride : speechText(msg, { allowScoped: supportsScopedTags(model) });
+    const spoken = supportsScopedTags(model) ? rawSpoken : stripScopedTags(rawSpoken);
+    const token = cacheToken(model, id, spoken, take);
+    temporary.delete(token);
+    cache('delete', token).catch(() => {});
+  }
+
+  function modelLabel() {
+    const m = settings().model || 's3-pro';
+    return models[m] || m;
   }
 
   function createVoiceGuide() {
@@ -361,5 +672,24 @@ window.MaydayChatVoice = (function () {
       return false;
     }
   }
-  return { enabled: () => !!settings().enabled, setEnabled, createSettings, forMessage, errorText, splitCues };
+  return {
+    enabled: () => !!settings().enabled,
+    setEnabled,
+    createSettings,
+    messageSource,
+    checkClip: source => readClip(source, true),
+    forMessage,
+    canSynthesize,
+    ...window.MaydayChatCall?.createVoice?.({
+      settings, models, supportsScopedTags, stripScopedTags, fetchFishAudio, latencyForModel
+    }),
+    regenerateForMessage,
+    makeVoiceTakeId,
+    deleteTakeClip,
+    speechText,
+    editedVoiceCues,
+    modelLabel,
+    errorText,
+    splitCues
+  };
 })();

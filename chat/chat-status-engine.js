@@ -26,6 +26,7 @@ window.MaydayChatStatusEngine = (function () {
     let nyMarketClock;
     let memberStatusStore = loadMemberStatusStore();
     let readonlyPreviewDepth = 0;
+    let sandboxDepth = 0;
     // 只在這次開啟的聊天室記住上一個公開活動，切檔時一起清掉。
     const recentActivities = new Map();
 
@@ -309,15 +310,15 @@ window.MaydayChatStatusEngine = (function () {
         const hints = mCfg.hints || {};
 
         if (inHourRange24(hour, sleepStart, sleepEnd)) {
-          return { start: sleepStart, end: sleepEnd, state: 'sleeping', labels: ['休息中'], hint: hints.sleeping || '', daily: daily };
+          return { start: sleepStart, end: sleepEnd, sleepStart: sleepStart, sleepEnd: sleepEnd, state: 'sleeping', labels: ['休息中'], hint: hints.sleeping || '', daily: daily };
         }
         if (inHourRange24(hour, sleepEnd, wakeEnd)) {
-          return { start: sleepEnd, end: wakeEnd, state: 'waking', labels: [], hint: hints.waking || '', daily: daily };
+          return { start: sleepEnd, end: wakeEnd, sleepStart: sleepStart, sleepEnd: sleepEnd, state: 'waking', labels: [], hint: hints.waking || '', daily: daily };
         }
         if (inHourRange24(hour, windDownStart, sleepStart)) {
-          return { start: windDownStart, end: sleepStart, state: 'winding_down', labels: [], hint: hints.winddown || '', daily: daily };
+          return { start: windDownStart, end: sleepStart, sleepStart: sleepStart, sleepEnd: sleepEnd, state: 'winding_down', labels: [], hint: hints.winddown || '', daily: daily };
         }
-        return { start: wakeEnd, end: windDownStart, state: 'active', labels: [], hint: daily.moodKey === 'vacation' ? '' : hints.active || '', daily: daily };
+        return { start: wakeEnd, end: windDownStart, sleepStart: sleepStart, sleepEnd: sleepEnd, state: 'active', labels: [], hint: daily.moodKey === 'vacation' ? '' : hints.active || '', daily: daily };
       }
 
       const slots = MEMBERS[charId] && MEMBERS[charId].rhythm;
@@ -622,7 +623,7 @@ window.MaydayChatStatusEngine = (function () {
       saved.active = false;
       const startTs = exp;
       const startTp = getTaipeiParts(startTs);
-      const agreed = inferImpromptuBandFromRecentChat(now);
+      const agreed = sandboxDepth > 0 ? null : inferImpromptuBandFromRecentChat(now);
       const plan = agreed ||
         (fitsBandTime(saved.followBand, startTp.hourFloat, justFinishedWork(startTp)) ? saved.followBand : pickImpromptuBandPlan(startTs));
       const durMs = randomBetween(45, 105) * 60000;
@@ -1257,7 +1258,7 @@ window.MaydayChatStatusEngine = (function () {
       function hasCustomFor(id) {
         return Boolean(memberStatusStore[id]?.text && memberStatusStore[id].expiresAt > now);
       }
-      const recentGroup = !inBand && (getRooms().find(r => r.id === GROUP_ROOM_ID)?.messages || [])
+      const recentGroup = (sandboxDepth === 0 && !inBand) && (getRooms().find(r => r.id === GROUP_ROOM_ID)?.messages || [])
         .slice(-12).filter(m => !m.failed && !m.recalled && m.ts <= now && now - m.ts < 20 * 60000);
       function stillLookingFor(id) {
         if (!recentGroup || !MEMBERS[id]) return false;
@@ -1561,7 +1562,7 @@ window.MaydayChatStatusEngine = (function () {
       const tsNow = nowMs || Date.now();
       const rhythm = getCurrentRhythm(charId, new Date(tsNow));
       const bandAct = getCurrentBandActivity(tsNow);
-      const activity = getMemberLastActivity(charId);
+      const activity = sandboxDepth > 0 ? { ts: 0, source: '' } : getMemberLastActivity(charId);
       const isRecent = activity.ts > 0 && (tsNow - activity.ts) <= RECENT_ACTIVE_WINDOW_MS;
       const dailyMood = rhythm && rhythm.daily ? rhythm.daily : null;
 
@@ -1729,6 +1730,55 @@ window.MaydayChatStatusEngine = (function () {
       return applyRecentOnline({ state: autoState, category: picked.category, label: picked.label || '清醒中', customText: '', aiText: picked.aiText || '', bandActivity: null, realWorld: rwState || null, isRecent: false, recentSource: '', lastActiveTs: activity.ts, rhythm: rhythm, dailyMood: dailyMood });
     }
 
+    function simulateStatusSandbox(nowMs, sandboxStore, opts) {
+      const tsNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+      const store = (sandboxStore && typeof sandboxStore === 'object') ? sandboxStore : {};
+      const options = opts || {};
+      if (options.resetAll) {
+        Object.keys(store).forEach(function (k) { delete store[k]; });
+      } else if (options.rerollAll) {
+        delete store.__groupEvent;
+        delete store.__bandSides;
+        delete store.__impromptuBand;
+        MEMBER_IDS.forEach(function (id) {
+          if (store[id] && typeof store[id] === 'object') {
+            store[id].autoExpiresAt = 0;
+          }
+        });
+      } else if (options.rerollMemberId && MEMBERS[options.rerollMemberId]) {
+        const rid = options.rerollMemberId;
+        if (store.__groupEvent && store.__groupEvent.members && store.__groupEvent.members[rid]) {
+          delete store.__groupEvent.members[rid];
+          if (!Object.keys(store.__groupEvent.members).length) delete store.__groupEvent;
+        }
+        if (store.__bandSides && store.__bandSides.members && store.__bandSides.members[rid]) {
+          delete store.__bandSides.members[rid];
+        }
+        if (store[rid] && typeof store[rid] === 'object') {
+          store[rid].autoExpiresAt = 0;
+        }
+      }
+
+      const prevStore = memberStatusStore;
+      readonlyPreviewDepth += 1;
+      sandboxDepth += 1;
+      try {
+        memberStatusStore = store;
+        const tp = getTaipeiParts(tsNow);
+        const bandPlan = getBandActivityForDate(tp.iso);
+        const bandAct = getCurrentBandActivity(tsNow);
+        const members = {};
+        MEMBER_IDS.forEach(function (id) {
+          members[id] = readLiveStatus(id, tsNow);
+        });
+        return { tp: tp, bandPlan: bandPlan, bandAct: bandAct, members: members, store: store };
+      } finally {
+        memberStatusStore = prevStore;
+        sandboxDepth -= 1;
+        readonlyPreviewDepth -= 1;
+      }
+    }
+
     return {
       SHORT_WEEKDAYS,
       isRealTs,
@@ -1752,7 +1802,8 @@ window.MaydayChatStatusEngine = (function () {
       applyMemberStatusUpdate,
       getBandActivityForDate,
       getCurrentBandActivity,
-      getMemberLiveStatus
+      getMemberLiveStatus,
+      simulateStatusSandbox
     };
   }
 

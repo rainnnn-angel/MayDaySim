@@ -346,7 +346,8 @@
     applyMemberStatusUpdate,
     getBandActivityForDate,
     getCurrentBandActivity,
-    getMemberLiveStatus
+    getMemberLiveStatus,
+    simulateStatusSandbox
   } = statusEngine;
 
   // 首頁近況預覽（無論獨立頁或合併在 index.html 內都直接提供）
@@ -374,7 +375,9 @@
 
   function isChatEventTarget(target) {
     if (!isEmbedded) return true;
-    return chatVisible && Boolean(chatHost && target && chatHost.contains(target));
+    if (!chatVisible || !target) return false;
+    if (chatHost && chatHost.contains(target)) return true;
+    return Boolean(callMod?.contains(target));
   }
 
   ROOMS = loadRooms(true);
@@ -435,11 +438,14 @@
     replyTo: null, // 準備引用回覆的目標 { roomId, msgIdx, senderName, text }
     editMsg: null, // 正在編輯重發的訊息 { roomId, msgIdx, origText }
     msgEditor: null, // 原地編輯／刪除／插入訊息彈窗 { roomId, msgIdx, mode, text, editText, insertText, insertFrom, insertSenderId }
+    voiceInspect: null, // 開發者模式語音原文／標籤編輯彈窗 { roomId, msgIdx, mode: 'view' | 'edit', rawText }
+    statusSandbox: null, // 開發者模式隔離狀態模擬列表 { simMs, store, selectedId, collapsed, snapshot }
     directorModal: null, // 告訴 AI／插入過場彈窗 { roomId, mode: 'note' | 'scene', sceneText, noteText, noteScope }
     confirmAction: null, // 遊戲內確認彈窗 { roomId, type, msgIdx, title, message, confirmLabel }
     mediaCompose: null, // 傳送語音／照片卡片彈窗 { roomId, kind, text }
     openMediaCards: {}, // 已點開查看文字內容的語音／照片卡片 key 表
     playingVoice: null, // 目前正在準備或播放的語音卡片
+    voiceJobs: new WeakMap(), // 跟著原訊息留在本頁，切換房間仍可查看，不寫入存檔。
     quickMem: null, // 從泡泡快速加入記憶庫的彈窗 { roomId, section, text, whoKnows }
     savesNotice: '', // 聊天存檔頁操作回饋提示
     savesBusy: false,
@@ -518,6 +524,7 @@
   let viewsRoom = null;
   let viewsSubpages = null;
   let engineMod = null;
+  let callMod = null;
 
   const profileMod = window.MaydayChatProfile.create({
     profileStorageKey: PROFILE_STORAGE_KEY,
@@ -914,7 +921,7 @@
       const busy = Object.values(flows).some(f => f.debouncing || f.abortController || f.playingBubbles ||
         f.reroll || f.groupTest || f.readTimer || f.bgReplyId);
       if (chatPaused() || busy || ui.savesBusy || ui.editMsg || ui.confirmAction || ui.selectedMsg ||
-          ui.msgEditor || ui.directorModal || ui.mediaCompose || ui.replyTo || ui.quickMem ||
+          ui.msgEditor || ui.voiceInspect || ui.directorModal || ui.mediaCompose || ui.replyTo || ui.quickMem ||
           ui.menuOpen || chatSaves?.activeChanged() || !['list', 'room'].includes(ui.view)) {
         pauseChat(true);
         return;
@@ -935,7 +942,7 @@
     chatMemory = loadChatMemory();
     calendarEvents = loadCalendarEvents();
     reloadMemberStatusStore();
-    ui.confirmAction = ui.selectedMsg = ui.msgEditor = ui.quickMem = ui.replyTo = ui.editMsg = null;
+    ui.confirmAction = ui.selectedMsg = ui.msgEditor = ui.voiceInspect = ui.quickMem = ui.replyTo = ui.editMsg = null;
     ui.directorModal = ui.mediaCompose = ui.reactDetail = null;
     ui.openMediaCards = {};
     ui.errorText = '';
@@ -955,10 +962,27 @@
     storedRoomsText = text;
   }
 
+  function syncAppBadge() {
+    if (typeof navigator === 'undefined') return;
+    const total = Array.isArray(ROOMS)
+      ? ROOMS.reduce(function (sum, r) {
+          return sum + (r && !r.isTest ? (Number(r.unread) || 0) : 0);
+        }, 0)
+      : 0;
+    try {
+      if (total > 0) {
+        if (typeof navigator.setAppBadge === 'function') navigator.setAppBadge(total).catch(function () {});
+      } else if (typeof navigator.clearAppBadge === 'function') {
+        navigator.clearAppBadge().catch(function () {});
+      }
+    } catch (e) { /* ignore */ }
+  }
+
   function saveRooms() {
     if (!canWriteChat()) return false;
     try { storeRoomMessages(); }
     catch (err) { pauseChat(false); return false; }
+    syncAppBadge();
     if (bgPush) bgPush.scheduleSync();
     scheduleChatSaveSync();
     return true;
@@ -1305,6 +1329,8 @@
     loadSharedWorldbooks,
     resolveMemberId,
     buildChatMessages,
+    buildVoiceEditMessages,
+    buildVoiceCallMessages,
     parseChatResponse,
     buildGroupMessages,
     parseGroupChatResponse
@@ -1349,11 +1375,14 @@
     isRealTs: isRealTs,
     formatDateDivider: formatDateDivider,
     formatListTime: formatListTime,
+    formatHourHM: formatHourHM,
+    shortWeekdays: SHORT_WEEKDAYS,
     getMemberLiveStatus: getMemberLiveStatus,
     getPlayerProfile: function () { return playerProfile; },
     getRooms: function () { return ROOMS; },
     getProactiveRequest: function () { return engineMod ? engineMod.getProactiveRequest() : null; },
     getTestBurstState: function () { return bgPush ? bgPush.getTestBurstState() : { supported: false, active: false, busy: false, status: '' }; },
+    restoreVoiceStatus,
     whoTagClass: function (id) { return viewsSubpages.whoTagClass(id); },
     renderWhoKnowsPickerHTML: function (whoKnows) { return viewsSubpages.renderWhoKnowsPickerHTML(whoKnows); },
     render: function (shouldScroll) { return render(shouldScroll); }
@@ -1372,9 +1401,11 @@
     scrollToMessageIndex,
     renderListResultsHTML,
     renderList,
+    renderStatusSandbox,
     buildRelationSuggestion,
     showRelationSuggestion,
     renderRoomCalToastHTML,
+    renderVoiceStatusHTML,
     updateRoomOverlays: rawUpdateRoomOverlays,
     updateRoomSearchView,
     renderRoom,
@@ -1445,7 +1476,7 @@
     getProactiveError: function () { return engineMod ? engineMod.getProactiveError() : ""; },
     getRoomsChangedElsewhere: function () { return chatOutdated; },
     getGroupError: function () { return engineMod ? engineMod.getGroupError() : ""; },
-    getBgPushState: function () { return bgPush ? bgPush.getState() : { supported: false, enabled: false, hidePreview: false, lastSyncedAt: 0, busy: false, status: '' }; },
+    getBgPushState: function () { return bgPush ? bgPush.getState() : { supported: false, enabled: false, hidePreview: false, groupDigest: true, lastSyncedAt: 0, busy: false, status: '' }; },
     getApiState: function () { return apiState; },
     getChatSavesState: function () { return chatSaves ? chatSaves.getCachedState() : { ready: false, activeId: '', activeName: '主世界線', count: 1, saves: [] }; },
     formatSaveTimestamp: function (ts) { return chatSaves ? chatSaves.formatTimestamp(ts) : ''; }
@@ -1525,9 +1556,11 @@
     else if (ui.view === 'proactive-dm') html = renderProactiveDmPage();
     else if (ui.view === 'chat-saves') html = renderChatSavesPage();
     else if (ui.view === 'chat-save-carry') html = renderChatSaveCarryPage();
+    else if (ui.view === 'status-sandbox') html = renderStatusSandbox();
     else html = renderList();
     const hostEl = chatHost || document.getElementById('app');
     if (hostEl) hostEl.innerHTML = html;
+    if (ui.menuOpen && ui.activeRoomId === 'room_test' && bgPush) bgPush.requestTestLog('read');
     updateChatControls();
     if (ui.view === 'voice-settings') {
       if (!voiceSettings) voiceSettings = window.MaydayChatVoice.createSettings(MEMBERS, function () {
@@ -1540,7 +1573,7 @@
     const pageKey = ui.view + ':' + (ui.activeRoomId || '');
     const drawerOpen = Boolean(ui.view === 'room' && ui.menuOpen);
     const drawerPage = drawerOpen ? (ui.menuPage || 'main') : '';
-    const modalKey = ui.confirmAction ? 'confirm' : (ui.msgEditor ? 'msgEditor' : (ui.directorModal ? 'director' : (ui.mediaCompose ? 'media' : (ui.quickMem ? 'quickMem' : ''))));
+    const modalKey = ui.confirmAction ? 'confirm' : (ui.callRecordModal ? 'callRecord' : (ui.voiceInspect ? 'voiceInspect' : (ui.msgEditor ? 'msgEditor' : (ui.directorModal ? 'director' : (ui.mediaCompose ? 'media' : (ui.quickMem ? 'quickMem' : ''))))));
     const searchOpen = Boolean(ui.view === 'room' && ui.roomSearchOpen);
     const replyActive = Boolean(ui.view === 'room' && (ui.replyTo || ui.editMsg));
     const inlineOpen = ui.view === 'profile-menu' ? {
@@ -1803,6 +1836,35 @@
     applyCloudReplies,
     resetRoom
   } = engineMod;
+
+  // 選用模組。公測未載入時，聊天室繼續使用原本的私訊與語音泡泡。
+  callMod = window.MaydayChatCall?.attach({
+    ui, formatTimeOf, saveRooms, updateRoomSurface, updateRoomOverlays, render,
+    maybeTriggerAutoMemory, showCalendarToast,
+    members: MEMBERS,
+    esc: esc,
+    memberDisplayName: memberDisplayName,
+    avatarHTML: avatarHTML,
+    getRooms: function () { return ROOMS; },
+    getPlayerProfile: function () { return playerProfile; },
+    isAboveFriendsRelation: isAboveFriendsRelation,
+    getMemberLiveStatus: getMemberLiveStatus,
+    isProfileReady: isProfileReady,
+    getApiActive: function () { return apiState.active; },
+    getConnection: function () { return connection; },
+    buildVoiceCallMessages: buildVoiceCallMessages,
+    stopVoiceCardPlayback: stopVoicePlayback,
+    cancelRoomTextFlow: function (roomId) {
+      const fl = flows[roomId];
+      if (fl) {
+        fl.turnSeq++;
+        cancelReplyTimers(fl, true);
+      }
+    },
+    onShowToast: function (msg) { showCalendarToast(msg, 'dismiss-cal-toast'); },
+    onSyncBackGuard: syncChatBackGuard,
+    getHostContainer: function () { return document.body; }
+  }) || null;
 
   var bgPush = window.MaydayChatBgPush ? window.MaydayChatBgPush.create({
     memberIds: MEMBER_IDS,
@@ -2160,6 +2222,7 @@
     ui.replyTo = null;
     ui.editMsg = null;
     ui.msgEditor = null;
+    ui.voiceInspect = null;
     ui.directorModal = null;
     ui.quickMem = null;
     ui.memEdit = null;
@@ -2360,8 +2423,26 @@
       if (ui.quickMem) ui.quickMem.text = e.target.value;
       return;
     }
+    if (callMod?.input(e.target)) return;
     if (e.target.dataset && e.target.dataset.mediaComposeText) {
       if (ui.mediaCompose) ui.mediaCompose.text = e.target.value;
+      return;
+    }
+    if (e.target.dataset && e.target.dataset.sandboxTimeSlider) {
+      const sb = ui.statusSandbox;
+      if (sb && ui.view === 'status-sandbox') {
+        const mins = Math.max(0, Math.min(1435, Number(e.target.value) || 0));
+        const tp = getTaipeiParts(sb.simMs);
+        const nextMs = Date.UTC(tp.year, tp.month - 1, tp.day, Math.floor(mins / 60), mins % 60) - 8 * 3600000;
+        const movingBack = nextMs < sb.simMs;
+        sb.simMs = nextMs;
+        sb.snapshot = simulateStatusSandbox(sb.simMs, sb.store, movingBack ? { rerollAll: true } : null);
+        patchStatusSandboxLiveDOM();
+      }
+      return;
+    }
+    if (e.target.dataset && e.target.dataset.voiceRawText) {
+      if (ui.voiceInspect) ui.voiceInspect.rawText = e.target.value;
       return;
     }
     if (e.target.dataset && e.target.dataset.msgEditorText) {
@@ -2546,6 +2627,19 @@
       }
       return;
     }
+    if (e.target.id === 'chat-voice-raw-input') {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        ui.voiceInspect = null;
+        updateRoomOverlays();
+      } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        if (ui.voiceInspect && ui.voiceInspect.mode === 'edit') {
+          regenerateVoiceMessage(ui.voiceInspect.roomId, ui.voiceInspect.msgIdx, ui.voiceInspect.rawText);
+        }
+      }
+      return;
+    }
     if (e.target.id === 'chat-msg-editor-input') {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -2604,6 +2698,7 @@
       }
       return;
     }
+    if (callMod?.keydown(e)) return;
     if (e.target.id !== 'chat-input') return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
@@ -2613,24 +2708,130 @@
 
   let voicePlayTimer = null;
 
-  function syncVoiceCardDOM(key, isPlaying, sec) {
+  function syncVoiceCardDOM(key, isPlaying, sec, busyLabel = '') {
     const card = document.querySelector('.line-media-card--voice[data-voice-key="' + key + '"]');
     if (!card) return;
     card.classList.toggle('is-playing', isPlaying && sec != null);
     const playBtn = card.querySelector('.line-voice-play-btn');
     if (playBtn) {
-      const generating = sec == null && ui.playingVoice?.generating;
-      playBtn.setAttribute('aria-label', generating ? '語音生成中' : isPlaying ? '暫停語音' : '播放語音');
+      playBtn.disabled = !!busyLabel;
+      playBtn.setAttribute('aria-label', busyLabel ? '語音' + busyLabel : isPlaying ? '暫停語音' : '播放語音');
       const iconHost = playBtn.querySelector('.line-voice-play');
       if (iconHost) {
-        iconHost.innerHTML = isPlaying
+        iconHost.innerHTML = isPlaying || busyLabel
           ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
           : '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
       }
       const durEl = playBtn.querySelector('.line-voice-dur');
-      if (durEl) durEl.textContent = generating ? '生成中' : sec == null ? '…' : sec + '"';
-      playBtn.querySelector('.line-voice-dots').hidden = !generating;
+      if (durEl) durEl.textContent = busyLabel || (sec == null ? '…' : sec + '"');
+      playBtn.querySelector('.line-voice-dots').hidden = !busyLabel;
     }
+  }
+
+  function voiceCardIndex(state) {
+    const idx = state.room.messages.indexOf(state.message);
+    if (idx < 0 || state.message.recalled || state.message.text !== state.text || !ROOMS.includes(state.room)) return -1;
+    return idx;
+  }
+
+  function refreshVoiceCard(state) {
+    const idx = voiceCardIndex(state);
+    if (idx < 0 || ui.activeRoomId !== state.roomId) return;
+    const key = state.roomId + ':' + idx;
+    const status = ui.voiceJobs.get(state.message);
+    const active = ui.playingVoice === state;
+    syncVoiceCardDOM(key, active, active ? state.remainSec : state.durSec, status?.pending ? status.label : '');
+    const host = document.querySelector('.line-media-card--voice[data-voice-key="' + key + '"] .line-voice-status');
+    if (!host) return;
+    const scroller = host.closest('.line-room-scroll');
+    const atBottom = scroller && scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 8;
+    host.innerHTML = renderVoiceStatusHTML(state.message, idx);
+    if (atBottom) scroller.scrollTop = scroller.scrollHeight;
+  }
+
+  function savedVoiceStatus(text, identity, result) {
+    return { text, identity, readOnly: true, ready: true,
+      notice: result.temporary ? '已生成，音檔只在本次開啟時保留。' : '已生成，可播放' };
+  }
+
+  // 只查目前畫面中各則語音的檔名。點播放才讀音檔，查詢本身不會觸發合成。
+  function restoreVoiceStatus(room, message, durSec) {
+    const previous = ui.voiceJobs.get(message);
+    if (previous?.pending || message.voiceCuePending) return;
+    const source = window.MaydayChatVoice.messageSource(room.id, message);
+    if (!source) {
+      if (previous?.identity) ui.voiceJobs.delete(message);
+      return;
+    }
+    if (previous?.identity === source.identity && previous.text === message.text) return;
+    const state = { room, roomId: room.id, message, text: message.text, durSec };
+    const marker = { text: state.text, identity: source.identity, notice: '' };
+    ui.voiceJobs.set(message, marker);
+    window.MaydayChatVoice.checkClip(source).then(result => {
+      if (!result || ui.voiceJobs.get(message) !== marker || voiceCardIndex(state) < 0) return;
+      ui.voiceJobs.set(message, savedVoiceStatus(state.text, source.identity, result));
+      refreshVoiceCard(state);
+    }, err => {
+      if (ui.voiceJobs.get(message) !== marker || voiceCardIndex(state) < 0) return;
+      Object.assign(marker, { readOnly: true, retry: true, notice: err.message, detail: err.voiceDetail });
+      refreshVoiceCard(state);
+    });
+  }
+
+  function beginVoiceJob(state, regen = false) {
+    const job = { pending: true, label: state.message.voiceCuePending ? '生成中' : '讀取中', text: state.text, regen };
+    const previous = ui.voiceJobs.get(state.message);
+    if (!regen && !state.edited && previous?.regen && previous.text === state.text) job.previous = previous;
+    ui.voiceJobs.set(state.message, job);
+    state.job = job;
+    state.remainSec = null;
+    refreshVoiceCard(state);
+    return function () { markVoiceGenerating(state, job); };
+  }
+
+  function markVoiceGenerating(state, job) {
+    if (ui.voiceJobs.get(state.message) !== job || job.started) return;
+    job.label = '生成中';
+    job.started = Date.now();
+    refreshVoiceCard(state);
+    if (!isChatDevModeOn()) return;
+    job.timer = setInterval(function () {
+      if (ui.activeRoomId !== state.roomId) return;
+      const idx = voiceCardIndex(state);
+      if (idx < 0) return;
+      const el = document.querySelector('[data-voice-key="' + state.roomId + ':' + idx + '"] .line-voice-elapsed');
+      if (el) el.textContent = Math.floor((Date.now() - job.started) / 1000);
+    }, 1000);
+  }
+
+  function finishVoiceJob(state, result, err) {
+    const job = state.job;
+    clearInterval(job.timer);
+    if (ui.voiceJobs.get(state.message) !== job) return;
+    if (voiceCardIndex(state) < 0) {
+      ui.voiceJobs.delete(state.message);
+      if (ui.playingVoice === state) stopVoicePlayback();
+      if (state.message.text !== state.text && state.roomId === ui.activeRoomId && ui.view === 'room') {
+        updateRoomSurface(false);
+      }
+      return;
+    }
+    const identity = window.MaydayChatVoice.messageSource(state.roomId, state.message)?.identity;
+    if (err) {
+      const prefix = state.edited ? '新原文已儲存，語音未完成。' :
+        err.readFailed || err.missingClip ? '' : job.regen ? '重新生成失敗，原語音已保留。' : '生成失敗。';
+      ui.voiceJobs.set(state.message, {
+        text: state.text, identity, retry: true, regen: job.regen, cueRetry: !!state.message.voiceCuePending,
+        readOnly: err.readFailed || err.missingClip, missingClip: err.missingClip,
+        notice: prefix + window.MaydayChatVoice.errorText(err), detail: err.voiceDetail || (err.name !== 'Error' ? err.name : '')
+      });
+      if (ui.playingVoice === state) stopVoicePlayback();
+      else refreshVoiceCard(state);
+      return;
+    }
+    ui.voiceJobs.set(state.message, job.previous || savedVoiceStatus(state.text, identity, result));
+    refreshVoiceCard(state);
+    if (ui.playingVoice === state) playFishVoice(state, result);
   }
 
   function stopVoicePlayback() {
@@ -2645,17 +2846,24 @@
         prev.audio.pause();
         if (prev.url) URL.revokeObjectURL(prev.url);
       }
-      syncVoiceCardDOM(prev.key, false, prev.durSec);
+      refreshVoiceCard(prev);
     }
   }
 
-  async function playFishVoice(state, clip) {
+  async function playFishVoice(state, result) {
     const audio = state.audio = new Audio();
     const current = () => ui.playingVoice === state;
     function fail(err) {
       if (!current()) return;
+      const blocked = err.name === 'NotAllowedError';
+      const previous = ui.voiceJobs.get(state.message);
+      ui.voiceJobs.set(state.message, {
+        ...previous, readOnly: true, ready: false,
+        text: state.text, detail: err.name === 'Error' ? err.message : err.name,
+        notice: (blocked ? '瀏覽器暫停了播放。' : '播放失敗。') +
+          '再點 ▶ 播放。' + (result.temporary ? '音檔只在本次開啟時保留。' : '')
+      });
       stopVoicePlayback();
-      showCalendarToast(window.MaydayChatVoice.errorText(err), 'dismiss-cal-toast');
     }
     audio.onended = () => { if (current()) stopVoicePlayback(); };
     audio.onerror = () => fail(new Error('無法播放這段音檔，仍可查看文字。'));
@@ -2674,33 +2882,47 @@
     state.remainSec = null;
     syncVoiceCardDOM(state.key, true, null);
     try {
-      const result = await clip;
-      if (!current()) return;
-      if (result.temporary) showCalendarToast('音檔只在本次開啟時保留，下次生成可能收費。', 'dismiss-cal-toast');
       audio.src = state.url = URL.createObjectURL(result.blob);
       await audio.play();
     } catch (err) { fail(err); }
   }
 
-  function toggleVoicePlayback(roomId, msgIdx, durSec) {
+  async function toggleVoicePlayback(roomId, msgIdx, durSec, allowMissing = false) {
     const key = roomId + ':' + msgIdx;
     const sec = Math.min(59, Math.max(1, Math.round(Number(durSec) || 3)));
+    const room = ROOMS.find(r => r.id === roomId);
+    const message = room?.messages[msgIdx];
+    if (!message || message.recalled || message.mediaType !== 'voice' || ui.voiceJobs.get(message)?.pending) return;
     if (ui.playingVoice && ui.playingVoice.key === key) {
       stopVoicePlayback();
       return;
     }
     stopVoicePlayback();
-    const room = ROOMS.find(r => r.id === roomId);
-    const message = room?.messages[msgIdx];
-    if (!message || message.recalled || message.mediaType !== 'voice') return;
     ui.playingVoice = { key, room, roomId, message, text: message.text, index: msgIdx, durSec: sec, remainSec: sec };
     const state = ui.playingVoice;
-    const clip = window.MaydayChatVoice.forMessage(roomId, message, function () {
-      if (ui.playingVoice !== state) return;
-      state.generating = true;
-      syncVoiceCardDOM(key, true, null);
-    });
-    if (clip) return playFishVoice(state, clip);
+    if (message.from === 'them' && message.text && window.MaydayChatVoice.enabled()) {
+      const previous = ui.voiceJobs.get(message);
+      const readOnly = previous?.readOnly && !(previous.missingClip && allowMissing);
+      const onGenerating = beginVoiceJob(state);
+      let result;
+      try {
+        if (message.voiceCuePending) {
+          await arrangeVoiceCues(state, onGenerating);
+          if (voiceCardIndex(state) < 0 || ui.voiceJobs.get(message) !== state.job) {
+            finishVoiceJob(state);
+            return;
+          }
+        }
+        const clip = window.MaydayChatVoice.forMessage(roomId, message, onGenerating, readOnly);
+        if (!clip) throw new Error('語音合成已關閉，未送出語音請求。');
+        result = await clip;
+      } catch (err) {
+        finishVoiceJob(state, null, err);
+        return;
+      }
+      finishVoiceJob(state, result);
+      return;
+    }
     syncVoiceCardDOM(key, true, sec);
     voicePlayTimer = setInterval(function () {
       if (!ui.playingVoice || ui.playingVoice.key !== key) {
@@ -2714,6 +2936,162 @@
         syncVoiceCardDOM(key, true, ui.playingVoice.remainSec);
       }
     }, 1000);
+  }
+
+  function isChatDevModeOn() {
+    try { return localStorage.getItem('mayday_sim_dev_mode_v1') === '1'; } catch (e) { return false; }
+  }
+
+  function openStatusSandboxView() {
+    if (!isChatDevModeOn()) return;
+    const simMs = Date.now();
+    const store = {};
+    ui.menuOpen = false;
+    ui.menuPage = 'main';
+    ui.selectedMsg = null;
+    ui.msgEditor = null;
+    ui.voiceInspect = null;
+    ui.directorModal = null;
+    ui.quickMem = null;
+    ui.statusSandbox = {
+      simMs: simMs,
+      store: store,
+      selectedId: '',
+      collapsed: false,
+      snapshot: simulateStatusSandbox(simMs, store, { resetAll: true })
+    };
+    ui.view = 'status-sandbox';
+    render(false);
+  }
+
+  function refreshStatusSandbox(opts) {
+    const sb = ui.statusSandbox;
+    if (!sb) return;
+    sb.snapshot = simulateStatusSandbox(sb.simMs, sb.store, opts || null);
+    render(false);
+  }
+
+  function patchStatusSandboxLiveDOM() {
+    const hostEl = document.getElementById('chat-main');
+    if (!hostEl || !hostEl.classList.contains('line-chat-shell--sandbox')) {
+      render(false);
+      return;
+    }
+    const tmp = document.createElement('div');
+    tmp.innerHTML = renderStatusSandbox();
+    const nextMain = tmp.firstElementChild;
+    if (!nextMain) return;
+    ['.line-list-overview', '.line-chat-list.is-sandbox-fake', '.line-sandbox-meta'].forEach(function (sel) {
+      const cur = hostEl.querySelector(sel);
+      const nxt = nextMain.querySelector(sel);
+      if (cur && nxt) cur.innerHTML = nxt.innerHTML;
+    });
+    const curReadout = hostEl.querySelector('#sandbox-time-readout');
+    const nxtReadout = nextMain.querySelector('#sandbox-time-readout');
+    if (curReadout && nxtReadout) curReadout.textContent = nxtReadout.textContent;
+    const curDetail = hostEl.querySelector('.line-sandbox-detail');
+    const nxtDetail = nextMain.querySelector('.line-sandbox-detail');
+    if (curDetail && nxtDetail) curDetail.innerHTML = nxtDetail.innerHTML;
+  }
+
+  function getInspectableVoiceMsg(roomId, msgIdx) {
+    const room = ROOMS.find(function (r) { return r.id === roomId; });
+    const idx = Number(msgIdx);
+    if (!room || !Array.isArray(room.messages) || !isFinite(idx) || idx < 0 || idx >= room.messages.length) return null;
+    const msg = room.messages[idx];
+    if (!msg || msg.from !== 'them' || msg.mediaType !== 'voice' || msg.recalled) return null;
+    if (!MEMBERS[msg.senderId || room.id]) return null;
+    return { room: room, msg: msg, idx: idx };
+  }
+
+  async function regenerateVoiceMessage(roomId, msgIdx, editedRawText) {
+    if (!isChatDevModeOn()) return false;
+    if (!canWriteChat() || flows[roomId]?.reroll?.edit) return false;
+    const found = getInspectableVoiceMsg(roomId, msgIdx);
+    if (!found) return false;
+    const { room, msg } = found;
+    let idx = found.idx;
+    if (ui.voiceJobs.get(msg)?.pending) {
+      showCalendarToast('這則語音還在生成中，請稍候。', 'dismiss-cal-toast');
+      return false;
+    }
+    const isEdit = typeof editedRawText === 'string';
+    if (!isEdit && msg.voiceCuePending) {
+      updateRoomOverlays();
+      return toggleVoicePlayback(roomId, idx, msg.duration);
+    }
+    let nextText = msg.text;
+    let nextCues = Array.isArray(msg.voiceCues) ? msg.voiceCues : [];
+    let nextSpoken = window.MaydayChatVoice.speechText(msg);
+    if (isEdit) {
+      const parsed = window.MaydayChatVoice.splitCues(editedRawText);
+      if (!parsed.text) {
+        showCalendarToast('語音內容不能為空', 'dismiss-cal-toast');
+        return false;
+      }
+      nextText = parsed.text;
+      nextCues = parsed.cues;
+      nextSpoken = window.MaydayChatVoice.speechText({ text: nextText, voiceCues: nextCues });
+    }
+    const check = window.MaydayChatVoice.canSynthesize(roomId, msg);
+    if (!isEdit && !check.ok) {
+      showCalendarToast(check.reason, 'dismiss-cal-toast');
+      return false;
+    }
+    const oldTake = msg.voiceTake || '';
+    const oldSpoken = window.MaydayChatVoice.speechText(msg);
+    ui.voiceInspect = null;
+    updateRoomOverlays();
+    stopVoicePlayback();
+    if (isEdit) {
+      // 先把新原文配到獨立的錄音版本。即使只改語氣或中途重開，也不會播到舊音檔。
+      msg.voiceTake = window.MaydayChatVoice.makeVoiceTakeId();
+      delete msg.voiceCuePending;
+      msg.text = nextText;
+      if (nextCues.length) msg.voiceCues = nextCues;
+      else delete msg.voiceCues;
+      msg.duration = Math.min(59, Math.max(2, Math.round(nextText.length / 3.8) + 1));
+      const nextQuote = trimQuoteSnippet('［語音］' + nextText, 60);
+      room.messages.forEach(function (m) {
+        if (m && m.replyTo && m.replyTo.msgIdx === idx) m.replyTo.text = nextQuote;
+      });
+      if (ui.replyTo && ui.replyTo.roomId === room.id && ui.replyTo.msgIdx === idx) {
+        ui.replyTo.text = nextQuote;
+      }
+      if (idx === room.messages.length - 1) refreshRoomPreview(room);
+      if (!saveRooms()) {
+        updateRoomSurface(false);
+        return false;
+      }
+    }
+    const key = roomId + ':' + idx;
+    const durSec = Math.min(59, Math.max(1, Math.round(Number(msg.duration) || (Math.round(String(msg.text || '').length / 3.8) + 1))));
+    const state = { key, room, roomId, message: msg, text: msg.text, index: idx, durSec, remainSec: null, edited: isEdit };
+    ui.playingVoice = state;
+    const onGenerating = beginVoiceJob(state, !isEdit);
+    if (isEdit && ui.view === 'room' && ui.activeRoomId === roomId) updateRoomSurface(false);
+    let result;
+    try {
+      result = await window.MaydayChatVoice.regenerateForMessage(roomId, msg, {
+        spokenText: nextSpoken, onGenerating, take: isEdit ? msg.voiceTake : undefined
+      });
+    } catch (err) {
+      finishVoiceJob(state, null, err);
+      return false;
+    }
+    idx = voiceCardIndex(state);
+    if (idx < 0) {
+      window.MaydayChatVoice.deleteTakeClip(roomId, msg, result.take, nextSpoken);
+      finishVoiceJob(state, result);
+      return false;
+    }
+    state.index = idx;
+    state.key = roomId + ':' + idx;
+    if (!isEdit) msg.voiceTake = result.take;
+    const saved = isEdit || saveRooms();
+    if (saved && oldTake) window.MaydayChatVoice.deleteTakeClip(roomId, msg, oldTake, oldSpoken);
+    finishVoiceJob(state, result);
+    return true;
   }
 
   function extractSingleReactionEmoji(raw) {
@@ -2771,6 +3149,8 @@
       room.preview = (lastMsg.from === 'me' ? '你' : memberDisplayName(lastMsg.senderId || room.id)) + '收回了一則訊息';
     } else if (lastMsg.from === 'scene') {
       room.preview = '（過場）' + String(lastMsg.text || '');
+    } else if (lastMsg.from === 'call') {
+      room.preview = '［' + String(lastMsg.text || '語音通話') + '］';
     } else {
       const body = lastMsg.media
         ? (lastMsg.media.type === 'voice' ? '[語音訊息]' : '[照片]')
@@ -2780,6 +3160,37 @@
         : body;
     }
     if (lastMsg.time) room.time = lastMsg.time;
+  }
+
+  // 只有按下生成才分析一般編輯過的台詞。先存好結果，音檔生成失敗時就能直接重試合成。
+  async function arrangeVoiceCues(state, onGenerating) {
+    const { room, message: msg, job } = state;
+    const check = window.MaydayChatVoice.canSynthesize(room.id, msg);
+    if (!check.ok) throw new Error(check.reason);
+    if (!isProfileReady(apiState.active)) throw new Error('請先設定聊天室的文字 AI。');
+    const storageError = '請先處理聊天室的儲存提醒。';
+    if (!canWriteChat()) throw new Error(storageError);
+    const messages = buildVoiceEditMessages(room, state.index, msg.voiceCuePending.tones);
+    onGenerating();
+    const controller = job.controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45000);
+    let result;
+    try {
+      result = await connection.callLLM(messages, null, null, apiState.active, controller.signal);
+    } catch (err) {
+      throw new Error(controller.signal.aborted ? '調整語氣逾時，已保留你的文字。' :
+        '調整語氣失敗' + (err?.httpStatus ? '（' + err.httpStatus + '）' : '') + '，已保留你的文字。');
+    } finally {
+      clearTimeout(timer);
+      delete job.controller;
+    }
+    if (ui.voiceJobs.get(msg) !== job || voiceCardIndex(state) < 0) return;
+    const cues = window.MaydayChatVoice.editedVoiceCues(result.content, state.text);
+    if (!cues) throw new Error('AI 回傳的台詞或標籤不符，已保留你的文字。');
+    if (!canWriteChat()) throw new Error(storageError);
+    if (cues.length) msg.voiceCues = cues;
+    delete msg.voiceCuePending;
+    if (!saveRooms()) throw new Error(storageError);
   }
 
   function applySaveMsgEditor() {
@@ -2801,8 +3212,33 @@
       updateRoomOverlays();
       return;
     }
+    const memberVoice = msg.from === 'them' && msg.mediaType === 'voice' && MEMBERS[msg.senderId || room.id];
+    if (memberVoice) {
+      if (text === msg.text) {
+        ui.msgEditor = null;
+        updateRoomOverlays();
+        return;
+      }
+      const active = ui.voiceJobs.get(msg);
+      if (active?.pending && !active.controller) {
+        showCalendarToast('請等這則語音生成完再儲存。', 'dismiss-cal-toast');
+        return;
+      }
+      active?.controller?.abort();
+      if (ui.playingVoice?.message === msg) stopVoicePlayback();
+      ui.voiceJobs.delete(msg);
+      // 只留先前的語氣種類供參考，避免將被替換的台詞或舊停頓位置寫回存檔。
+      if (!msg.voiceCuePending) {
+        const cues = Array.isArray(msg.voiceCues) ? msg.voiceCues : [];
+        const tones = cues.filter(c => c && !c.close).map(c => c.name || c.tag).filter(Boolean);
+        msg.voiceCuePending = { tones: [...new Set(tones)] };
+      }
+      delete msg.voiceCues;
+      msg.voiceTake = window.MaydayChatVoice.makeVoiceTakeId();
+      msg.duration = Math.min(59, Math.max(2, Math.round(text.length / 3.8) + 1));
+    }
     msg.text = text;
-    const mediaTag = msg.media ? (msg.media.type === 'voice' ? '[語音] ' : '[照片] ') : '';
+    const mediaTag = memberVoice ? '［語音］' : msg.media ? (msg.media.type === 'voice' ? '[語音] ' : '[照片] ') : '';
     const nextQuote = trimQuoteSnippet(mediaTag + text, 60);
     room.messages.forEach(function (m) {
       if (m && m.replyTo && m.replyTo.msgIdx === mIdx) {
@@ -2814,9 +3250,10 @@
     }
     if (mIdx === room.messages.length - 1) refreshRoomPreview(room);
     ui.msgEditor = null;
-    saveRooms();
+    const saved = saveRooms();
     updateRoomSurface(false);
-    showCalendarToast('已修改這則訊息', 'dismiss-cal-toast');
+    if (!saved) return;
+    showCalendarToast(msg.mediaType === 'voice' || msg.media?.type === 'voice' ? '已修改這則語音' : '已修改這則訊息', 'dismiss-cal-toast');
   }
 
   function applyInsertMsgBelow() {
@@ -3000,6 +3437,7 @@
   document.addEventListener('click', function (e) {
     const inNotifyBanner = Boolean(e.target && e.target.closest && e.target.closest('#chat-dm-notify-banner'));
     if (!inNotifyBanner && !isChatEventTarget(e.target)) return;
+    if (e.target.closest('.line-voice-status details')) return;
     const btn = e.target.closest('[data-act]');
     if (!btn) {
       const bubble = e.target.closest('.line-bubble[data-bubble-idx]');
@@ -3043,6 +3481,7 @@
       return;
     }
     const act = btn.dataset.act;
+    if (callMod && callMod.isActive() && callMod.handleAction(act)) return;
     if (act === 'recover-chat') { recoverChat(); return; }
     if (act === 'emergency-chat-backup') {
       try { downloadEmergencyChat(); }
@@ -3057,11 +3496,16 @@
       return;
     }
     const changesMessage = ['send-msg', 'retry-send', 'retry-reroll', 'reroll-msg', 'start-edit-msg', 'start-reply',
-      'open-msg-editor', 'save-msg-editor', 'insert-msg-below', 'request-delete-msg', 'recall-msg', 'apply-confirm-action',
-      'reset-room', 'clear-room-ai-note', 'submit-media-compose', 'pick-sticker', 'open-director-modal', 'open-media-compose'];
+      'open-msg-editor', 'save-msg-editor', 'retry-voice-cues', 'insert-msg-below', 'request-delete-msg', 'recall-msg', 'apply-confirm-action',
+      'reset-room', 'clear-room-ai-note', 'submit-media-compose', 'pick-sticker', 'open-director-modal', 'open-media-compose',
+      'edit-voice-tags', 'switch-voice-edit', 'submit-voice-edit', 'regen-voice-audio', ...(callMod?.changesMessage || [])];
     if (changesMessage.includes(act) && (!canWriteChat() || flows[ui.activeRoomId]?.reroll?.edit)) return;
     if (chatPaused() && !['back-list', 'back-home', 'close-menu', 'cancel-confirm-action', 'cancel-msg-editor',
-      'cancel-director-modal', 'cancel-media-compose', 'close-msg-actions', 'dismiss-dm-notify'].includes(act)) return;
+      'cancel-voice-inspect', 'cancel-director-modal', 'cancel-media-compose', ...(callMod?.allowedWhilePaused || []),
+      'close-msg-actions', 'dismiss-dm-notify',
+      'open-status-sandbox', 'close-status-sandbox', 'sandbox-select-member', 'sandbox-reroll-all', 'sandbox-reroll-one',
+      'sandbox-shift-min', 'sandbox-set-hm', 'sandbox-next-day', 'sandbox-rand-day', 'sandbox-reset-now', 'sandbox-toggle-collapse'].includes(act)) return;
+    if (callMod?.roomAction(act, btn)) return;
     if (act === 'choose-wallpaper') {
       document.getElementById('chat-wallpaper-file').click();
       return;
@@ -3126,7 +3570,9 @@
       ui.roomSearchQuery = '';
       ui.roomSearchMatchIdx = 0;
       ui.selectedMsg = null;
+      ui.callRecordModal = null;
       ui.msgEditor = null;
+      ui.voiceInspect = null;
       ui.directorModal = null;
       ui.quickMem = null;
       const room = ROOMS.find(function (r) { return r.id === id; });
@@ -3166,6 +3612,7 @@
         ui.roomSearchMatchIdx = 0;
         ui.selectedMsg = null;
         ui.msgEditor = null;
+        ui.voiceInspect = null;
         ui.directorModal = null;
         ui.quickMem = null;
         const room = ROOMS.find(function (r) { return r.id === id; });
@@ -3313,11 +3760,17 @@
       ui.customReactOpen = false;
       ui.reactDetail = null;
       updateRoomOverlays();
+    } else if (act === 'retry-voice-cues') {
+      const found = getInspectableVoiceMsg(ui.activeRoomId, btn.dataset.msgIdx);
+      const status = found && ui.voiceJobs.get(found.msg);
+      if (status?.cueRetry && status.text === found.msg.text) {
+        toggleVoicePlayback(found.room.id, found.idx, found.msg.duration);
+      }
     } else if (act === 'play-voice-card') {
       const mIdx = Number(btn.dataset.msgIdx);
       const durSec = Number(btn.dataset.dur);
       if (ui.activeRoomId && isFinite(mIdx) && mIdx >= 0) {
-        toggleVoicePlayback(ui.activeRoomId, mIdx, durSec);
+        toggleVoicePlayback(ui.activeRoomId, mIdx, durSec, btn.dataset.generateMissing === 'yes');
       }
     } else if (act === 'toggle-media-card') {
       const mIdx = Number(btn.dataset.msgIdx);
@@ -3451,6 +3904,8 @@
           updateRoomSurface(false);
           showCalendarToast('已刪除這則訊息', 'dismiss-cal-toast');
         }
+      } else if (ca && ca.type === 'regen-voice') {
+        regenerateVoiceMessage(ca.roomId, ca.msgIdx);
       } else if (ca && ca.type === 'recall') {
         const room = ROOMS.find(function (r) { return r.id === ca.roomId; });
         const mIdx = Number(ca.msgIdx);
@@ -3473,6 +3928,159 @@
             updateRoomSurface(false);
           }
         }
+      }
+    } else if (act === 'view-voice-raw' || act === 'edit-voice-tags') {
+      if (isChatDevModeOn()) {
+        const found = getInspectableVoiceMsg(ui.activeRoomId, btn.dataset.msgIdx);
+        if (found) {
+          const rawText = window.MaydayChatVoice.speechText(found.msg);
+          ui.selectedMsg = null;
+          ui.customReactOpen = false;
+          ui.reactDetail = null;
+          ui.msgEditor = null;
+          ui.voiceInspect = {
+            roomId: found.room.id,
+            msgIdx: found.idx,
+            mode: act === 'edit-voice-tags' ? 'edit' : 'view',
+            rawText: rawText
+          };
+          updateRoomOverlays();
+          if (act === 'edit-voice-tags') {
+            const vInput = document.getElementById('chat-voice-raw-input');
+            if (vInput) {
+              vInput.focus();
+              vInput.setSelectionRange(vInput.value.length, vInput.value.length);
+            }
+          }
+        }
+      }
+    } else if (act === 'copy-voice-raw') {
+      const raw = ui.voiceInspect ? String(ui.voiceInspect.rawText || '') : '';
+      if (raw) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(raw).then(function () {
+            showCalendarToast('已複製語音原文', 'dismiss-cal-toast');
+          }).catch(function () {
+            showCalendarToast('無法自動複製，請手動選取原文', 'dismiss-cal-toast');
+          });
+        } else {
+          showCalendarToast('請長按選取上方原文複製', 'dismiss-cal-toast');
+        }
+      }
+    } else if (act === 'switch-voice-edit') {
+      if (ui.voiceInspect && isChatDevModeOn()) {
+        ui.voiceInspect.mode = 'edit';
+        updateRoomOverlays();
+        const vInput = document.getElementById('chat-voice-raw-input');
+        if (vInput) {
+          vInput.focus();
+          vInput.setSelectionRange(vInput.value.length, vInput.value.length);
+        }
+      }
+    } else if (act === 'cancel-voice-inspect') {
+      ui.voiceInspect = null;
+      updateRoomOverlays();
+    } else if (act === 'submit-voice-edit') {
+      if (ui.voiceInspect) {
+        regenerateVoiceMessage(ui.voiceInspect.roomId, ui.voiceInspect.msgIdx, ui.voiceInspect.rawText);
+      }
+    } else if (act === 'regen-voice-audio') {
+      if (isChatDevModeOn()) {
+        const found = getInspectableVoiceMsg(ui.activeRoomId, btn.dataset.msgIdx);
+        ui.selectedMsg = null;
+        ui.customReactOpen = false;
+        ui.reactDetail = null;
+        if (found) {
+          const check = window.MaydayChatVoice.canSynthesize(found.room.id, found.msg);
+          if (!check.ok) {
+            updateRoomOverlays();
+            showCalendarToast(check.reason, 'dismiss-cal-toast');
+          } else {
+            ui.confirmAction = {
+              roomId: found.room.id,
+              type: 'regen-voice',
+              msgIdx: found.idx,
+              title: '要重新生成這則語音嗎？',
+              message: found.msg.voiceCuePending
+                ? '會先用文字 AI 安排語氣，再由 Fish Audio 生成語音。兩步都可能使用額度。'
+                : '會保留原本台詞與語氣標籤，只為這一則重新向 Fish Audio 生成聲音（可能再次產生費用）。若生成失敗，原本音檔會完整保留。',
+              confirmLabel: '確定重新生成'
+            };
+            updateRoomOverlays();
+          }
+        } else {
+          updateRoomOverlays();
+        }
+      }
+    } else if (act === 'open-status-sandbox') {
+      openStatusSandboxView();
+    } else if (act === 'close-status-sandbox') {
+      ui.statusSandbox = null;
+      ui.view = 'room';
+      ui.activeRoomId = 'room_test';
+      ui.menuOpen = false;
+      render(false);
+    } else if (act === 'sandbox-select-member') {
+      const sb = ui.statusSandbox;
+      const cid = btn.dataset.id || '';
+      if (sb && MEMBERS[cid]) {
+        sb.selectedId = sb.selectedId === cid ? '' : cid;
+        sb.collapsed = false;
+        render(false);
+      }
+    } else if (act === 'sandbox-reroll-all') {
+      refreshStatusSandbox({ rerollAll: true });
+    } else if (act === 'sandbox-reroll-one') {
+      const cid = btn.dataset.id || '';
+      if (cid && MEMBERS[cid]) refreshStatusSandbox({ rerollMemberId: cid });
+    } else if (act === 'sandbox-shift-min') {
+      const sb = ui.statusSandbox;
+      const delta = Number(btn.dataset.delta) || 0;
+      if (sb && delta) {
+        const prevIso = getTaipeiParts(sb.simMs).iso;
+        sb.simMs += delta * 60000;
+        const nextIso = getTaipeiParts(sb.simMs).iso;
+        const crossedDay = prevIso !== nextIso;
+        refreshStatusSandbox(crossedDay ? { resetAll: true } : (delta < 0 ? { rerollAll: true } : null));
+      }
+    } else if (act === 'sandbox-set-hm') {
+      const sb = ui.statusSandbox;
+      if (sb) {
+        const h = Math.max(0, Math.min(23, Number(btn.dataset.h) || 0));
+        const m = Math.max(0, Math.min(59, Number(btn.dataset.m) || 0));
+        const tp = getTaipeiParts(sb.simMs);
+        const nextMs = Date.UTC(tp.year, tp.month - 1, tp.day, h, m) - 8 * 3600000;
+        const movingBack = nextMs < sb.simMs;
+        sb.simMs = nextMs;
+        refreshStatusSandbox(movingBack ? { rerollAll: true } : null);
+      }
+    } else if (act === 'sandbox-next-day') {
+      const sb = ui.statusSandbox;
+      const days = Number(btn.dataset.days) || 1;
+      if (sb) {
+        sb.simMs += days * 86400000;
+        refreshStatusSandbox({ resetAll: true });
+      }
+    } else if (act === 'sandbox-rand-day') {
+      const sb = ui.statusSandbox;
+      if (sb) {
+        let offsetDays = Math.floor(Math.random() * 360) - 180;
+        if (offsetDays === 0) offsetDays = 1;
+        const tp = getTaipeiParts(sb.simMs);
+        sb.simMs = Date.UTC(tp.year, tp.month - 1, tp.day + offsetDays, tp.hours, tp.minutes) - 8 * 3600000;
+        refreshStatusSandbox({ resetAll: true });
+      }
+    } else if (act === 'sandbox-reset-now') {
+      const sb = ui.statusSandbox;
+      if (sb) {
+        sb.simMs = Date.now();
+        refreshStatusSandbox({ resetAll: true });
+      }
+    } else if (act === 'sandbox-toggle-collapse') {
+      const sb = ui.statusSandbox;
+      if (sb) {
+        sb.collapsed = !sb.collapsed;
+        render(false);
       }
     } else if (act === 'open-msg-editor') {
       const room = ROOMS.find(function (r) { return r.id === ui.activeRoomId; });
@@ -3952,8 +4560,14 @@
       if (bgPush) bgPush.toggleEnabled();
     } else if (act === 'toggle-chat-bg-hide-preview') {
       if (bgPush) bgPush.toggleHidePreview();
+    } else if (act === 'toggle-chat-bg-group-digest') {
+      if (bgPush) bgPush.toggleGroupDigest();
     } else if (act === 'test-chat-bg-push') {
       if (bgPush) bgPush.testPush();
+    } else if (act === 'refresh-test-log' || act === 'clear-test-log') {
+      if (bgPush && ui.activeRoomId === 'room_test') bgPush.requestTestLog(act === 'clear-test-log' ? 'clear' : 'read');
+    } else if (act === 'start-stability' || act === 'stop-stability' || act === 'refresh-stability') {
+      if (bgPush && ui.activeRoomId === 'room_test') bgPush.stabilityAction(act.split('-')[0]);
     } else if (act === 'start-test-burst') {
       if (bgPush) bgPush.startTestBurst();
     } else if (act === 'stop-test-burst') {
@@ -4390,7 +5004,9 @@
       ui.roomSearchQuery = '';
       ui.roomSearchMatchIdx = 0;
       ui.selectedMsg = null;
+      ui.callRecordModal = null;
       ui.msgEditor = null;
+      ui.voiceInspect = null;
       ui.directorModal = null;
       ui.quickMem = null;
       render(false);
@@ -5078,6 +5694,7 @@
 
   function closeChat() {
     if (!isEmbedded || !chatHost) return;
+    if (callMod && callMod.isActive()) callMod.hangup();
     stopVoicePlayback();
     closeVoiceSettings();
     chatVisible = false;
@@ -5210,8 +5827,9 @@
 
   function canGoBackInChat() {
     if (!chatVisible) return false;
+    if (callMod && callMod.isActive()) return true;
     if (
-      ui.confirmAction || ui.msgEditor || ui.directorModal || ui.mediaCompose || ui.quickMem ||
+      ui.confirmAction || ui.callRecordModal || ui.voiceInspect || ui.msgEditor || ui.directorModal || ui.mediaCompose || ui.quickMem ||
       ui.selectedMsg || ui.reactDetail || ui.replyTo || ui.editMsg ||
       ui.roomSearchOpen || ui.menuOpen || ui.calEdit || ui.memEdit || ui.pendingAboutEdit ||
       ui.savesSwitchPrompt || ui.savesMode || ui.savesRenameId || ui.savesDeleteId || ui.savesMenuId
@@ -5245,7 +5863,13 @@
 
   function handleChatSystemBack() {
     if (!chatVisible) return false;
+    if (callMod && callMod.isActive()) {
+      callMod.hangup();
+      return true;
+    }
     if (ui.confirmAction) { ui.confirmAction = null; updateRoomOverlays(); return true; }
+    if (callMod?.backFromRecord()) return true;
+    if (ui.voiceInspect) { ui.voiceInspect = null; updateRoomOverlays(); return true; }
     if (ui.msgEditor) { ui.msgEditor = null; updateRoomOverlays(); return true; }
     if (ui.directorModal) { ui.directorModal = null; updateRoomOverlays(); return true; }
     if (ui.mediaCompose) { ui.mediaCompose = null; updateRoomOverlays(); return true; }
@@ -5300,6 +5924,14 @@
       render(false);
       return true;
     }
+    if (ui.view === 'status-sandbox') {
+      ui.statusSandbox = null;
+      ui.view = 'room';
+      ui.activeRoomId = 'room_test';
+      ui.menuOpen = false;
+      render(false);
+      return true;
+    }
     if (ui.view === 'room') {
       clearCalendarToast(true);
       ui.confirmResetAll = false;
@@ -5311,7 +5943,9 @@
       ui.roomSearchQuery = '';
       ui.roomSearchMatchIdx = 0;
       ui.selectedMsg = null;
+      ui.callRecordModal = null;
       ui.msgEditor = null;
+      ui.voiceInspect = null;
       ui.directorModal = null;
       ui.quickMem = null;
       render(false);
@@ -5447,11 +6081,15 @@
       stopAutoGroup();
     }
     if (!document.hidden) {
+      if (callMod && callMod.isActive()) callMod.onVisibilityRestore();
+      syncAppBadge();
+      if (ui.menuOpen && ui.activeRoomId === 'room_test' && bgPush) bgPush.requestTestLog('read');
       loadSharedWorldbooks();
       if (window.MaydayChatRealWorld) window.MaydayChatRealWorld.refresh(false);
     }
   });
   syncAllBusyReleases(Date.now());
+  syncAppBadge();
   setInterval(checkProactiveDm, 30000);
   setInterval(checkProactiveGroup, 30000);
   setInterval(function () { if (!document.hidden) touchReconnectSeen(); }, 60000);
@@ -5480,9 +6118,14 @@
     setTimeout(checkReconnectCatchup, 2500);
   }
   if (typeof navigator !== 'undefined' && navigator.serviceWorker && typeof navigator.serviceWorker.addEventListener === 'function') {
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (bgPush && ui.menuOpen && ui.activeRoomId === 'room_test') bgPush.requestTestLog('read');
+    });
     navigator.serviceWorker.addEventListener('message', function (ev) {
       const msg = ev && ev.data;
-      if (msg && msg.type === 'mayday-open-chat') {
+      if (msg && msg.type === 'mayday-test-log-result') {
+        if (bgPush) bgPush.showTestLog(msg.log);
+      } else if (msg && msg.type === 'mayday-open-chat') {
         const targetRoom = (msg.roomId === 'room_test' || msg.roomId === GROUP_ROOM_ID || MEMBER_IDS.includes(msg.roomId)) ? msg.roomId : '';
         if (isEmbedded) {
           openChat(targetRoom);
@@ -5493,6 +6136,8 @@
         if (bgPush) bgPush.pullNow();
       } else if (msg && msg.type === 'mayday-chat-push-received') {
         if (bgPush) bgPush.pullNow();
+      } else if (msg && msg.type === 'mayday-push-sub-changed') {
+        if (bgPush) bgPush.syncNow({ silent: true });
       }
     });
   }

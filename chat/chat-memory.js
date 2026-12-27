@@ -848,6 +848,13 @@ window.MaydayChatMemory = (function () {
       }).join('\n');
 
       const transcript = unsummarized.slice(-MAX_DAILY_CONTEXT_MESSAGES).map(function (msg) {
+        const stamp = isRealTs(msg.ts)
+          ? (formatShortDate(msg.ts) + ' ' + formatTimeOf(new Date(msg.ts)))
+          : (msg.time || '');
+        if (msg.from === 'call') {
+          const excerpt = window.MaydayChatCall?.memoryExcerpt?.(msg, memberShort, 600);
+          return excerpt ? (stamp ? '[' + stamp + '] ' : '') + excerpt : '';
+        }
         let who = '你';
         if (msg.from === 'scene') {
           who = '場景過場';
@@ -855,9 +862,6 @@ window.MaydayChatMemory = (function () {
           if (isGroup && msg.senderId && MEMBERS[msg.senderId]) who = MEMBERS[msg.senderId].name;
           else who = memberShort;
         }
-        const stamp = isRealTs(msg.ts)
-          ? (formatShortDate(msg.ts) + ' ' + formatTimeOf(new Date(msg.ts)))
-          : (msg.time || '');
         return (stamp ? '[' + stamp + '] ' : '') + who + '：' + String(msg.text || '').trim();
       }).join('\n');
 
@@ -1401,6 +1405,9 @@ window.MaydayChatMemory = (function () {
       }).filter(Boolean).join('\n');
       const recentMsgs = (room.messages || []).filter(function (msg) { return msg && !msg.failed && String(msg.text || '').trim(); })
         .slice(-40).map(function (msg) {
+          if (msg.from === 'call') {
+            return window.MaydayChatCall?.memoryExcerpt?.(msg, memberShort, 420) || '';
+          }
           const who = msg.from === 'scene' ? '場景過場' : (msg.from === 'me' ? '你' : memberShort);
           return who + '：' + String(msg.text || '').trim();
         }).join('\n');

@@ -36,6 +36,11 @@ window.MaydayChatViewsRoom = (function () {
     const formatDateDivider = deps.formatDateDivider;
     const formatListTime = deps.formatListTime;
     const getMemberLiveStatus = deps.getMemberLiveStatus;
+    const formatHourHM = deps.formatHourHM || function (h) {
+      const m = Math.round(((Number(h) || 0) % 24 + 24) % 24 * 60);
+      return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+    };
+    const SHORT_WEEKDAYS = deps.shortWeekdays || ['日', '一', '二', '三', '四', '五', '六'];
     const getPlayerProfile = deps.getPlayerProfile;
     const getRooms = deps.getRooms;
     const getProactiveRequest = deps.getProactiveRequest || function () { return null; };
@@ -326,6 +331,197 @@ window.MaydayChatViewsRoom = (function () {
       '</main>';
     }
 
+    const SANDBOX_FAKE_PREVIEWS = {
+      group_mayday: '阿信：等一下練團室見',
+      char_ashin: '剛寫完一段旋律，晚點給你聽',
+      char_monster: '剛調完效果器，等等去吃飯',
+      char_stone: '今天天氣不錯，先泡杯咖啡',
+      char_masa: '剛聽完一段 demo，還不錯耶',
+      char_ming: '剛練完鼓，先喘口氣休息一下'
+    };
+
+    const SANDBOX_STATE_NAMES = {
+      band: '團日共同行程',
+      online: '在線',
+      awake: '清醒活動中',
+      fun: '輕鬆玩樂中',
+      busy: '忙碌行程',
+      winding_down: '準備休息',
+      sleeping: '休息睡覺中'
+    };
+
+    function formatSandboxHM(tp) {
+      return String(tp.hours).padStart(2, '0') + ':' + String(tp.minutes).padStart(2, '0');
+    }
+
+    function renderStatusSandbox() {
+      const sb = ui.statusSandbox || {};
+      const snap = sb.snapshot;
+      const tp = (snap && snap.tp) || { year: 2026, month: 12, day: 27, dow: 0, hours: 12, minutes: 0, iso: '' };
+      const membersMap = (snap && snap.members) || {};
+      const hm = formatSandboxHM(tp);
+      const minsOfDay = Math.max(0, Math.min(1435, tp.hours * 60 + tp.minutes));
+      const dateStr = tp.year + '/' + String(tp.month).padStart(2, '0') + '/' + String(tp.day).padStart(2, '0') +
+        '（' + SHORT_WEEKDAYS[tp.dow || 0] + '） ' + hm;
+
+      let bandNote = '今日無排定團日';
+      if (snap && snap.bandAct) {
+        bandNote = '現在團日：' + snap.bandAct.label;
+      } else if (snap && snap.bandPlan) {
+        const bp = snap.bandPlan;
+        const range = (typeof bp.start === 'number' && typeof bp.end === 'number')
+          ? (' ' + formatHourHM(bp.start) + '–' + formatHourHM(bp.end))
+          : '';
+        bandNote = '今日團日：' + (bp.label || '團日') + range;
+      }
+
+      const stripItemsHTML = MEMBER_IDS.map(function (id) {
+        const live = membersMap[id] || { state: 'awake', label: '清醒中' };
+        const name = memberDisplayName(id);
+        const stateCls = 'is-' + live.state;
+        const pickedCls = sb.selectedId === id ? ' is-sandbox-picked' : '';
+        return '<button class="line-status-item ' + stateCls + pickedCls + '" type="button" data-act="sandbox-select-member" data-id="' + esc(id) + '" aria-pressed="' + (sb.selectedId === id ? 'true' : 'false') + '">' +
+          '<span class="line-status-avatar-wrap">' +
+            avatarHTML(id, 'line-status-avatar') +
+            '<span class="line-status-dot ' + stateCls + '" aria-hidden="true"></span>' +
+          '</span>' +
+          '<span class="line-status-name">' + esc(name) + '</span>' +
+          '<span class="line-status-label">' + esc(live.label) + '</span>' +
+        '</button>';
+      }).join('');
+
+      const groupRoom = getRooms().find(function (r) { return r && r.isGroup; }) || { id: 'group_mayday', title: '五月天（6）', isGroup: true, memberIds: MEMBER_IDS };
+      const fakeRowsHTML =
+        '<div class="line-chat-row is-sandbox-inert">' +
+          groupAvatarHTML(groupRoom, 'line-avatar') +
+          '<div class="line-chat-body">' +
+            '<span class="line-chat-name">' + esc(groupDisplayTitle(groupRoom)) + '</span>' +
+            '<span class="line-chat-preview">' + esc(SANDBOX_FAKE_PREVIEWS.group_mayday) + '</span>' +
+          '</div>' +
+          '<div class="line-chat-side">' +
+            '<span class="line-chat-time">' + esc(hm) + '</span>' +
+            '<span class="line-unread-spacer" aria-hidden="true"></span>' +
+          '</div>' +
+        '</div>' +
+        MEMBER_IDS.map(function (id) {
+          const name = memberDisplayName(id);
+          return '<div class="line-chat-row is-sandbox-inert">' +
+            avatarHTML(id, 'line-avatar') +
+            '<div class="line-chat-body">' +
+              '<span class="line-chat-name">' + esc(name) + '</span>' +
+              '<span class="line-chat-preview">' + esc(SANDBOX_FAKE_PREVIEWS[id] || '模擬列表示意') + '</span>' +
+            '</div>' +
+            '<div class="line-chat-side">' +
+              '<span class="line-chat-time">' + esc(hm) + '</span>' +
+              '<span class="line-unread-spacer" aria-hidden="true"></span>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+
+      let detailHTML = '';
+      if (sb.selectedId && MEMBERS[sb.selectedId] && membersMap[sb.selectedId]) {
+        const sid = sb.selectedId;
+        const live = membersMap[sid];
+        const stateText = SANDBOX_STATE_NAMES[live.state] || live.state;
+        const moodLabel = (live.dailyMood && live.dailyMood.label) ? live.dailyMood.label : '';
+        const rhythm = live.rhythm;
+        const schedText = (rhythm && typeof rhythm.sleepEnd === 'number' && typeof rhythm.sleepStart === 'number')
+          ? ('作息 ' + formatHourHM(rhythm.sleepEnd) + ' 醒 ～ ' + formatHourHM(rhythm.sleepStart) + ' 睡')
+          : '';
+        const metaParts = [stateText, moodLabel, schedText].filter(Boolean);
+        let extraLine = '';
+        if (live.realWorld && live.realWorld.mode) {
+          extraLine = '現實日程：' + (live.realWorld.detail || live.realWorld.label || live.realWorld.mode);
+        } else if (live.eventMembers) {
+          const names = Object.keys(live.eventMembers).map(function (oid) { return memberDisplayName(oid); }).join('、');
+          extraLine = '互動事件：' + names;
+        } else if (live.bandActivity && live.bandActivity.hint) {
+          extraLine = live.bandActivity.hint;
+        }
+        const aiLine = live.aiText ? ('AI 補充：' + live.aiText) : '';
+        detailHTML = '<div class="line-sandbox-detail">' +
+          '<div class="line-sandbox-detail-head">' +
+            '<div class="line-sandbox-detail-title">' +
+              '<strong>' + esc(memberDisplayName(sid)) + '</strong>' +
+              '<span class="line-sandbox-detail-label">' + esc(live.label) + '</span>' +
+            '</div>' +
+            '<button class="line-pd-mini-btn" type="button" data-act="sandbox-reroll-one" data-id="' + esc(sid) + '">重骰這位</button>' +
+          '</div>' +
+          '<div class="line-sandbox-detail-meta">' + esc(metaParts.join(' · ')) + '</div>' +
+          (extraLine ? '<div class="line-sandbox-detail-note">' + esc(extraLine) + '</div>' : '') +
+          (aiLine ? '<div class="line-sandbox-detail-note">' + esc(aiLine) + '</div>' : '') +
+        '</div>';
+      }
+
+      const collapsed = Boolean(sb.collapsed);
+      const controlsBodyHTML = collapsed ? '' : (
+        detailHTML +
+        '<div class="line-sandbox-slider-row">' +
+          '<span class="line-sandbox-slider-time" id="sandbox-time-readout">' + esc(hm) + '</span>' +
+          '<input class="line-sandbox-slider" id="sandbox-time-slider" type="range" min="0" max="1435" step="15" value="' + minsOfDay + '" data-sandbox-time-slider="1" aria-label="調整模擬時間">' +
+        '</div>' +
+        '<div class="line-sandbox-btn-row">' +
+          '<button class="line-rel-pill" type="button" data-act="sandbox-shift-min" data-delta="-60">-1時</button>' +
+          '<button class="line-rel-pill" type="button" data-act="sandbox-shift-min" data-delta="30">+30分</button>' +
+          '<button class="line-rel-pill" type="button" data-act="sandbox-shift-min" data-delta="60">+1時</button>' +
+          '<button class="line-rel-pill" type="button" data-act="sandbox-set-hm" data-h="9" data-m="0">早</button>' +
+          '<button class="line-rel-pill" type="button" data-act="sandbox-set-hm" data-h="13" data-m="0">午</button>' +
+          '<button class="line-rel-pill" type="button" data-act="sandbox-set-hm" data-h="19" data-m="0">晚</button>' +
+          '<button class="line-rel-pill" type="button" data-act="sandbox-set-hm" data-h="1" data-m="0">深夜</button>' +
+        '</div>' +
+        '<div class="line-sandbox-btn-row">' +
+          '<button class="line-rel-pill is-on" type="button" data-act="sandbox-reroll-all">重骰狀態</button>' +
+          '<button class="line-rel-pill" type="button" data-act="sandbox-next-day" data-days="-1">上一天</button>' +
+          '<button class="line-rel-pill" type="button" data-act="sandbox-next-day" data-days="1">新一天</button>' +
+          '<button class="line-rel-pill" type="button" data-act="sandbox-rand-day">隨機一天</button>' +
+          '<button class="line-rel-pill" type="button" data-act="sandbox-reset-now">回到現在</button>' +
+        '</div>'
+      );
+
+      return '<main class="main chat-page line-chat-shell line-chat-shell--list line-chat-shell--sandbox" id="chat-main">' +
+        '<header class="line-topbar--list">' +
+          '<div class="topbar">' +
+            '<button class="icon-btn" type="button" data-act="close-status-sandbox" aria-label="返回 Test 測試室">' +
+              '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
+            '</button>' +
+            '<h1 class="brand line-list-title">聊天<span class="line-sandbox-badge">模擬</span></h1>' +
+            '<div class="top-actions" aria-hidden="true">' +
+              '<span class="icon-btn is-sandbox-inert">' +
+                '<svg class="ic" viewBox="8 -4 56 56" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M36 12Q26 5 13 8Q11 8.5 11 11V35Q11 37 13 36.5Q26 34 36 41V12Q46 5 59 8Q61 8.5 61 11V35Q61 37 59 36.5Q46 34 36 41"/></svg>' +
+              '</span>' +
+              '<span class="icon-btn is-sandbox-inert">' +
+                '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+                  (ui.lightTheme ? '<path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/>' :
+                    '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>') +
+                '</svg>' +
+              '</span>' +
+              '<span class="icon-btn is-sandbox-inert"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></span>' +
+            '</div>' +
+          '</div>' +
+        '</header>' +
+        '<div class="line-search-wrap is-sandbox-inert" aria-hidden="true">' +
+          '<div class="line-search-pill">' +
+            '<svg class="line-search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>' +
+            '<input class="line-search-input" type="text" value="" placeholder="搜尋訊息…" disabled tabindex="-1">' +
+          '</div>' +
+        '</div>' +
+        '<div class="line-list-overview">' +
+          '<section class="line-status-strip" aria-label="模擬成員狀態">' + stripItemsHTML + '</section>' +
+        '</div>' +
+        '<div class="line-chat-list is-sandbox-fake" aria-hidden="true">' + fakeRowsHTML + '</div>' +
+        '<section class="line-sandbox-panel" aria-label="狀態模擬控制">' +
+          '<div class="line-sandbox-head">' +
+            '<div class="line-sandbox-meta">' +
+              '<span class="line-sandbox-date">' + esc(dateStr) + '</span>' +
+              '<span class="line-sandbox-band">' + esc(bandNote) + '</span>' +
+            '</div>' +
+            '<button class="line-pd-mini-btn" type="button" data-act="sandbox-toggle-collapse">' + (collapsed ? '展開' : '收起') + '</button>' +
+          '</div>' +
+          controlsBodyHTML +
+        '</section>' +
+      '</main>';
+    }
+
     const QUICK_REACTION_EMOJIS = ['❤️', '😆', '😮', '😢', '🙏', '👍'];
     const EXTRA_REACTION_EMOJIS = ['🔥', '🥹', '🤣', '🫶', '✨', '🙄', '😭', '🫠', '👀', '💯', '🎸', '🍺'];
 
@@ -339,9 +535,18 @@ window.MaydayChatViewsRoom = (function () {
       return out;
     }
 
+    function isDevModeOn() {
+      try { return localStorage.getItem('mayday_sim_dev_mode_v1') === '1'; } catch (e) { return false; }
+    }
+
     function renderBubblePopoverHTML(room, idx) {
-      const posCls = idx === 0 ? ' is-below' : '';
       const msg = room && Array.isArray(room.messages) ? room.messages[idx] : null;
+      const isMemberVoice = Boolean(
+        msg && msg.from === 'them' && msg.mediaType === 'voice' && !msg.recalled &&
+        MEMBERS[msg.senderId || (room ? room.id : '')]
+      );
+      const showDevVoice = isMemberVoice && isDevModeOn();
+      const posCls = (idx === 0 || (idx === 1 && showDevVoice)) ? ' is-below' : '';
       const myEmoji = (msg && msg.reactions && msg.reactions.me) ? String(msg.reactions.me).trim() : '';
       const quickBtns = QUICK_REACTION_EMOJIS.map(function (em) {
         const activeCls = myEmoji === em ? ' is-active' : '';
@@ -394,6 +599,14 @@ window.MaydayChatViewsRoom = (function () {
       const actRowHTML = useGrid
         ? actButtons.join('')
         : actButtons.join('<span class="line-bubble-pop-sep" aria-hidden="true"></span>');
+      const devVoiceHTML = showDevVoice
+        ? '<div class="line-bubble-dev-voice">' +
+            '<div class="line-bubble-dev-label">語音測試</div>' +
+            '<button class="line-bubble-pop-btn" type="button" data-act="view-voice-raw" data-msg-idx="' + idx + '">查看語音原文</button>' +
+            '<button class="line-bubble-pop-btn" type="button" data-act="edit-voice-tags" data-msg-idx="' + idx + '">編輯原文</button>' +
+            '<button class="line-bubble-pop-btn" type="button" data-act="regen-voice-audio" data-msg-idx="' + idx + '">重新生成語音</button>' +
+          '</div>'
+        : '';
       return '<div class="line-bubble-popover' + posCls + '" role="toolbar" aria-label="訊息操作">' +
         '<div class="line-bubble-react-row">' +
           quickBtns +
@@ -403,6 +616,7 @@ window.MaydayChatViewsRoom = (function () {
         '<div class="line-bubble-act-row' + (useGrid ? ' is-grid-2x2' : '') + '">' +
           actRowHTML +
         '</div>' +
+        devVoiceHTML +
       '</div>';
     }
 
@@ -487,32 +701,63 @@ window.MaydayChatViewsRoom = (function () {
       return Math.min(59, Math.max(2, Math.round(len / 3.8) + 1));
     }
 
+    function renderVoiceStatusHTML(msg, idx) {
+      const status = ui.voiceJobs.get(msg);
+      if (!status || status.text !== msg.text) return '';
+      if (status.pending) {
+        if (!status.started || !isDevModeOn()) return '';
+        const seconds = Math.floor((Date.now() - status.started) / 1000);
+        return '已等待 <span class="line-voice-elapsed">' + Math.max(0, seconds) + '</span> 秒';
+      }
+      const dev = isDevModeOn();
+      if (status.ready && !dev) return '';
+      let html = esc(status.notice);
+      if (status.cueRetry) {
+        return html + ' <button type="button" class="line-voice-retry" data-act="retry-voice-cues" data-msg-idx="' + idx + '">重試</button>';
+      }
+      if (status.retry && (!status.regen || dev)) {
+        const action = status.regen ? 'regen-voice-audio' : 'play-voice-card';
+        const label = status.regen ? '重試' :
+          status.missingClip ? '生成語音' : status.readOnly ? '重新讀取' : '重試';
+        html += ' <button type="button" class="line-voice-retry" data-act="' + action +
+          '" data-msg-idx="' + idx + '" data-dur="' + getVoiceDurationSec(msg.duration, msg.text) + '"' +
+          (status.missingClip ? ' data-generate-missing="yes"' : '') + '>' + label + '</button>';
+      }
+      if (dev && status.detail) {
+        html += '<details><summary>查看錯誤</summary>' + esc(status.detail) + '</details>';
+      }
+      return html;
+    }
+
     function renderMediaCardHTML(room, msg, idx, bodyHTML) {
       const openKey = (room ? room.id : '') + ':' + idx;
       const isOpen = !!(ui.openMediaCards && ui.openMediaCards[openKey]);
       const moreBtn = '<button class="line-media-more-btn" type="button" data-act="open-bubble-menu" data-msg-idx="' + idx + '" aria-label="回覆或更多操作">⋯</button>';
       if (msg.mediaType === 'voice') {
         const durSec = getVoiceDurationSec(msg.duration, msg.text);
+        if (msg.from === 'them' && !msg.recalled) deps.restoreVoiceStatus(room, msg, durSec);
         const isPlaying = !!(ui.playingVoice && ui.playingVoice.key === openKey);
         const shownSec = isPlaying ? Math.max(1, ui.playingVoice.remainSec) : durSec;
         const waiting = isPlaying && ui.playingVoice.remainSec == null;
-        const generating = waiting && ui.playingVoice.generating;
-        const playSvg = isPlaying
+        const job = ui.voiceJobs.get(msg);
+        const busyLabel = job?.pending ? job.label : '';
+        const playSvg = isPlaying || busyLabel
           ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
           : '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
         return '<div class="line-media-card line-media-card--voice' + (isOpen ? ' is-open' : '') + (isPlaying && !waiting ? ' is-playing' : '') + '" data-voice-key="' + esc(openKey) + '">' +
           '<div class="line-media-card-head">' +
-            '<button class="line-voice-play-btn" type="button" data-act="play-voice-card" data-msg-idx="' + idx + '" data-dur="' + durSec + '" aria-label="' + (generating ? '語音生成中' : isPlaying ? '暫停語音' : '播放語音') + '">' +
+            '<button class="line-voice-play-btn" type="button" data-act="play-voice-card" data-msg-idx="' + idx + '" data-dur="' + durSec + '"' + (busyLabel ? ' disabled' : '') + ' aria-label="' + (busyLabel ? '語音' + busyLabel : isPlaying ? '暫停語音' : '播放語音') + '">' +
               '<span class="line-voice-play" aria-hidden="true">' + playSvg + '</span>' +
               '<span class="line-voice-waves" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>' +
-              '<span class="line-voice-dur">' + (generating ? '生成中' : waiting ? '…' : esc(shownSec + '"')) + '</span>' +
-              '<span class="line-typing-dots line-voice-dots" aria-hidden="true"' + (generating ? '' : ' hidden') + '><span></span><span></span><span></span></span>' +
+              '<span class="line-voice-dur">' + (busyLabel || (waiting ? '…' : esc(shownSec + '"'))) + '</span>' +
+              '<span class="line-typing-dots line-voice-dots" aria-hidden="true"' + (busyLabel ? '' : ' hidden') + '><span></span><span></span><span></span></span>' +
             '</button>' +
             '<button class="line-voice-text-btn" type="button" data-act="toggle-media-card" data-msg-idx="' + idx + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '">' +
               '<span class="line-media-hint">' + (isOpen ? '收起' : '轉文字') + '</span>' +
             '</button>' +
             moreBtn +
           '</div>' +
+          '<div class="line-voice-status">' + renderVoiceStatusHTML(msg, idx) + '</div>' +
           '<div class="line-media-reveal-wrap" aria-hidden="' + (isOpen ? 'false' : 'true') + '">' +
             '<div class="line-media-reveal">' + bodyHTML + '</div>' +
           '</div>' +
@@ -600,6 +845,10 @@ window.MaydayChatViewsRoom = (function () {
                 (msg.time ? '<span class="line-scene-time">' + esc(msg.time) + '</span>' : '') +
               '</button>' +
             '</div>';
+        }
+
+        if (msg && msg.from === 'call') {
+          return phone?.record(msg, idx, activeSearchQuery, isSearchFocus, dividerHTML) || '';
         }
 
         const prev = idx > 0 ? visibleMessages[idx - 1] : null;
@@ -888,14 +1137,64 @@ window.MaydayChatViewsRoom = (function () {
             '</div>' +
           '</div>';
       }
+      const vi = ui.voiceInspect;
+      if (vi && room && vi.roomId === room.id) {
+        const isEdit = vi.mode === 'edit';
+        const targetMsg = Array.isArray(room.messages) ? room.messages[vi.msgIdx] : null;
+        const cueCount = targetMsg && Array.isArray(targetMsg.voiceCues) ? targetMsg.voiceCues.length : 0;
+        const modelName = (window.MaydayChatVoice && typeof window.MaydayChatVoice.modelLabel === 'function')
+          ? window.MaydayChatVoice.modelLabel()
+          : '';
+        if (!isEdit) {
+          const metaText = (cueCount ? ('共 ' + cueCount + ' 個語氣／停頓標籤') : '這則目前沒有語氣標籤') +
+            (modelName ? (' · 目前模型：' + modelName) : '');
+          return '<div class="line-quick-mem-backdrop" data-act="cancel-voice-inspect"></div>' +
+            '<div class="line-quick-mem-modal" role="dialog" aria-modal="true" aria-label="語音原文">' +
+              '<div class="line-quick-mem-head">' +
+                '<div class="line-quick-mem-title">語音原文</div>' +
+                '<button class="line-quick-mem-close" type="button" data-act="cancel-voice-inspect" aria-label="關閉">✕</button>' +
+              '</div>' +
+              '<div class="line-quick-mem-sub">目前的原文，包含語氣與停頓標籤。</div>' +
+              '<div class="line-voice-raw-box">' + esc(vi.rawText || '') + '</div>' +
+              '<div class="line-quick-mem-sub">' + esc(metaText) + '</div>' +
+              '<div class="line-quick-mem-actions is-split">' +
+                '<button class="line-mem-edit-btn" type="button" data-act="copy-voice-raw">複製原文</button>' +
+                '<div class="line-quick-mem-actions-right">' +
+                  '<button class="line-mem-edit-btn" type="button" data-act="switch-voice-edit">編輯原文</button>' +
+                  '<button class="line-mem-edit-btn is-save" type="button" data-act="cancel-voice-inspect">關閉</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>';
+        }
+        return '<div class="line-quick-mem-backdrop" data-act="cancel-voice-inspect"></div>' +
+          '<div class="line-quick-mem-modal" role="dialog" aria-modal="true" aria-label="編輯原文">' +
+            '<div class="line-quick-mem-head">' +
+              '<div class="line-quick-mem-title">編輯原文</div>' +
+              '<button class="line-quick-mem-close" type="button" data-act="cancel-voice-inspect" aria-label="關閉">✕</button>' +
+            '</div>' +
+            '<div class="line-quick-mem-sub">支援 [情緒/英文短描述] 與 S3 Pro 局部標籤（&lt;soft&gt;…&lt;/soft&gt;、&lt;whisper&gt;…&lt;/whisper&gt;、&lt;slow&gt;…&lt;/slow&gt;、&lt;emphasis&gt;…&lt;/emphasis&gt;），常用：[soft tone] [chuckling] [sighing] [break] [long-break]</div>' +
+            '<textarea class="line-drawer-textarea" id="chat-voice-raw-input" rows="4" data-voice-raw-text="1" placeholder="輸入台詞，也可以加上語氣標籤…">' + esc(vi.rawText || '') + '</textarea>' +
+            '<div class="line-quick-mem-sub">儲存後「轉文字」會立即更新。生成語音可能使用額度，失敗時會保留新原文，可直接重試。</div>' +
+            '<div class="line-quick-mem-actions">' +
+              '<button class="line-mem-edit-btn" type="button" data-act="cancel-voice-inspect">取消</button>' +
+              '<button class="line-mem-edit-btn is-save" type="button" data-act="submit-voice-edit">儲存並生成</button>' +
+            '</div>' +
+          '</div>';
+      }
+      const phoneModal = phone?.modal(room);
+      if (phoneModal) return phoneModal;
       const me = ui.msgEditor;
       if (me && room && me.roomId === room.id) {
         const isInsert = me.mode === 'insert';
         const targetMsg = Array.isArray(room.messages) ? room.messages[me.msgIdx] : null;
         const isScene = Boolean(targetMsg && targetMsg.from === 'scene');
+        const isVoiceEdit = !isInsert && (targetMsg?.mediaType === 'voice' || targetMsg?.media?.type === 'voice');
+        const editorTitle = isVoiceEdit ? '編輯語音' : '編輯訊息';
         const isMedia = Boolean(targetMsg && targetMsg.media);
         const mediaLabel = isMedia && targetMsg.media.type === 'voice' ? '語音' : '照片';
-        const subText = isInsert
+        const subText = isVoiceEdit && targetMsg.from === 'them'
+          ? '儲存只更新「轉文字」，不使用額度。點 ▶ 時，文字 AI 會先安排語氣，再自動合成語音。'
+          : isVoiceEdit ? '儲存後會更新這則語音的「轉文字」，後面的對話會保留。' : isInsert
           ? '在這一則後面插入一則新訊息（時間跟隨上一則），不會清除後面的對話。'
           : (isScene
             ? '修改這條場景過場的文字，不會清除後面的對話，也不會重跑 AI。'
@@ -935,9 +1234,9 @@ window.MaydayChatViewsRoom = (function () {
               '</div>' +
             '</div>';
         return '<div class="line-quick-mem-backdrop" data-act="cancel-msg-editor"></div>' +
-          '<div class="line-quick-mem-modal" role="dialog" aria-modal="true" aria-label="編輯訊息">' +
+          '<div class="line-quick-mem-modal" role="dialog" aria-modal="true" aria-label="' + editorTitle + '">' +
             '<div class="line-quick-mem-head">' +
-              '<div class="line-quick-mem-title">編輯訊息</div>' +
+              '<div class="line-quick-mem-title">' + editorTitle + '</div>' +
               '<button class="line-quick-mem-close" type="button" data-act="cancel-msg-editor" aria-label="關閉">✕</button>' +
             '</div>' +
             '<div class="line-rel-pills line-quick-mem-secs">' +
@@ -946,7 +1245,7 @@ window.MaydayChatViewsRoom = (function () {
             '</div>' +
             '<div class="line-quick-mem-sub">' + esc(subText) + '</div>' +
             speakerPickerHTML +
-            '<textarea class="line-drawer-textarea" id="chat-msg-editor-input" rows="' + (isInsert ? '3' : '4') + '" data-msg-editor-text="1" placeholder="' + (isInsert ? '輸入要插入的訊息內容…' : '輸入修改後的訊息內容…') + '">' + esc(me.text || '') + '</textarea>' +
+            '<textarea class="line-drawer-textarea" id="chat-msg-editor-input" rows="' + (isInsert ? '3' : '4') + '" data-msg-editor-text="1" placeholder="' + (isInsert ? '輸入要插入的訊息內容…' : isVoiceEdit ? '輸入修改後的語音內容…' : '輸入修改後的訊息內容…') + '">' + esc(me.text || '') + '</textarea>' +
             actionsHTML +
           '</div>';
       }
@@ -1164,6 +1463,25 @@ window.MaydayChatViewsRoom = (function () {
                 '<div class="line-pd-hint">這裡是完全獨立的 AI 測試室：使用精簡提示詞、不寫入記憶庫或行事曆，也不影響五位團員的關係與主動訊息。</div>' +
               '</div>' +
               '<div class="line-drawer-section">' +
+                '<div class="line-pd-label">成員狀態｜隔離模擬列表</div>' +
+                '<div class="line-pd-hint">打開跟真實聊天列表一樣的隔離預覽頁，可自由調整時間、換新一天或重骰五人狀態。下方聊天列與旁邊圖示為示意不可點，絕不影響真實狀態。</div>' +
+                '<div class="line-rel-pills">' +
+                  '<button class="line-rel-pill is-on" type="button" data-act="open-status-sandbox">進入狀態模擬列表</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="line-drawer-section">' +
+                '<div class="line-pd-label">背景推播穩定性測試</div>' +
+                '<div class="line-pd-hint">每 15 秒送 1 則編號通知，共 5 則。使用固定文字，不呼叫 AI。看到「已排程」就能切出去，約 75 秒後回來看結果。</div>' +
+                '<div class="line-rel-pills">' +
+                  '<button class="line-rel-pill" type="button" data-act="start-stability">開始測試</button>' +
+                  '<button class="line-rel-pill" type="button" data-act="stop-stability" hidden>停止測試</button>' +
+                  '<button class="line-rel-pill" type="button" data-act="refresh-stability">更新結果</button>' +
+                '</div>' +
+                '<div id="stability-summary" role="status"></div>' +
+                '<div id="stability-results"></div>' +
+                '<div class="line-pd-hint">手機收到代表瀏覽器已接到推播。遲到的通知會補計，雲端只保留最近一輪結果 24 小時。</div>' +
+              '</div>' +
+              '<div class="line-drawer-section">' +
                 '<div class="line-pd-label">背景鎖屏自動測試（5 分鐘）</div>' +
                 '<div class="line-rel-pills">' +
                   (burst.active
@@ -1180,8 +1498,8 @@ window.MaydayChatViewsRoom = (function () {
                     '<option value="">隨機成員</option>' +
                     MEMBER_IDS.map(function (id) { return '<option value="' + esc(id) + '">' + esc(MEMBERS[id].name) + '</option>'; }).join('') +
                   '</select>' +
-                  '<button class="line-mem-edit-btn is-save" type="button" data-act="test-proactive-dm"' + dmBusy + '>30 秒後背景推播</button>' +
-                  '<span>按下後等 30 秒由雲端叫 AI 並送出鎖屏通知（可立刻鎖屏測試），不扣每日自動次數。</span>' +
+                  '<button class="line-mem-edit-btn is-save" type="button" data-act="test-proactive-dm"' + dmBusy + '>15 秒後背景推播</button>' +
+                  '<span>看到「已排程」就能鎖屏。15 秒後 AI 開始寫私訊，寫好就發通知，不扣每日自動次數。</span>' +
                   '<span id="dm-test-status" role="status">' + (dmBusy ? '正在準備私訊…' : '') + '</span>' +
                 '</div>' : '<div class="line-pd-hint">需先於選單將主動私訊設為「他隨時能找你」才可立即測試私訊。</div>') +
                 '<div class="line-dm-test line-dm-simulation">' +
@@ -1195,11 +1513,21 @@ window.MaydayChatViewsRoom = (function () {
                 '<div class="line-dm-test">' +
                   '<button class="line-mem-edit-btn" type="button" data-act="simulate-group">免費模擬一次</button>' +
                   '<button class="line-mem-edit-btn" type="button" data-act="test-proactive-group" aria-label="立即測試主動群聊" aria-describedby="group-test-status">前景立即測試</button>' +
-                  '<button class="line-mem-edit-btn is-save" type="button" data-act="test-proactive-group-cloud" aria-label="30 秒後背景推播主動群聊" aria-describedby="group-test-status">30 秒後背景推播</button>' +
-                  '<span>前景測試會立刻在群組開聊；30 秒後背景推播可立刻鎖屏驗證群組鎖屏通知，兩者都不扣自動次數。</span>' +
+                  '<button class="line-mem-edit-btn is-save" type="button" data-act="test-proactive-group-cloud" aria-label="15 秒後背景推播主動群聊" aria-describedby="group-test-status">15 秒後背景推播</button>' +
+                  '<span>前景測試會立刻開聊。背景測試看到「已排程」就能鎖屏，15 秒後 AI 開始寫群聊，寫好就發通知。兩者都不扣自動次數。</span>' +
                   '<span id="group-test-status" role="status"></span>' +
                   '<span id="group-simulation" role="status"></span>' +
                 '</div>' +
+              '</div>' +
+              '<div class="line-drawer-section">' +
+                '<div class="line-pd-label">通知診斷紀錄</div>' +
+                '<div class="line-pd-hint">每次排程測試後記錄 10 分鐘的聊天室推播。本機只留最近 40 筆，最新在上，不含訊息內容。</div>' +
+                '<div class="line-pd-quick-actions">' +
+                  '<button type="button" class="line-pd-mini-btn" data-act="refresh-test-log">重新讀取</button>' +
+                  '<button type="button" class="line-pd-mini-btn" data-act="clear-test-log">清空診斷紀錄</button>' +
+                '</div>' +
+                '<div id="chat-test-log" role="region" aria-label="通知診斷紀錄" tabindex="0">讀取中…</div>' +
+                '<div class="line-pd-hint">「顯示要求已接受」表示瀏覽器已接受要求，手機是否彈出通知仍要看通知欄。回到遊戲時也會自動領回訊息。</div>' +
               '</div>' +
               '<div class="line-drawer-section">' +
                 '<button class="line-settings-reset-btn line-settings-reset-btn--danger" type="button" data-act="reset-room">重設測試室紀錄</button>' +
@@ -1232,9 +1560,7 @@ window.MaydayChatViewsRoom = (function () {
             '<button class="line-icon-btn' + (ui.roomSearchOpen ? ' is-active' : '') + '" type="button" data-act="toggle-room-search" aria-label="搜尋訊息">' +
               '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>' +
             '</button>' +
-            '<button class="line-icon-btn" type="button" aria-label="通話（預覽）" tabindex="-1">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg>' +
-            '</button>' +
+            (phone?.trigger(room) || '') +
             '<button class="line-icon-btn" type="button" data-act="toggle-menu" aria-label="聊天室選單">' +
               '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>' +
             '</button>' +
@@ -1678,6 +2004,8 @@ window.MaydayChatViewsRoom = (function () {
     }
 
 
+    const phone = window.MaydayChatCall?.createViews?.({ MEMBERS, ui, esc, memberDisplayName, highlightMatchHTML });
+
     return {
       stickers,
       scrollRoomToBottom,
@@ -1694,9 +2022,11 @@ window.MaydayChatViewsRoom = (function () {
       scrollToMessageIndex,
       renderListResultsHTML,
       renderList,
+      renderStatusSandbox,
       buildRelationSuggestion,
       showRelationSuggestion,
       renderRoomCalToastHTML,
+      renderVoiceStatusHTML,
       updateRoomOverlays,
       updateRoomSearchView,
       renderRoom,

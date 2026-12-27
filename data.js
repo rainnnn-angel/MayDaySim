@@ -916,7 +916,7 @@ const PATCHES = {
   /* ---------- 對外匯出 ---------- */
   window.AIRP_DATA = {
     __ready: true,
-    __version: 'v4.0.80',
+    __version: 'v4.2.00',
     BG_HELPER_DEFAULT_URL: 'https://mayday-sim-bg-helper.angelinakamhappy.workers.dev',
     BG_HELPER_VAPID_PUBLIC_KEY: 'BJFWOyHVkpIAEQvHP1mkaBHKWjp5j1AWpECSG9APEUeXilqGSFX2QQXN7DK-2svE294gHQbJeCzZH2HYfC4oIHg',
     STORAGE_KEY: STORAGE_KEY,

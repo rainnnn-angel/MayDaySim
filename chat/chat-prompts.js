@@ -291,7 +291,8 @@ window.MaydayChatPrompts = (function () {
       cs_09: ['長訊息與引用', '一大段話也可以只接你最在意的那半句。對方引用舊訊息只回幾個字或標點時，連著引用的那句理解。'],
       cs_10: ['自己的立場', '你對事情有自己的判斷，也有私心和偏好。跟對方很親近，照樣可能各自在意不同的事。聽到後續，先前想錯的地方也可以坦白改口。']
     };
-    function buildChatStaticRulesSlot(mode, charId) {
+    function buildChatStaticRulesSlot(mode, charId, excludeIds) {
+      const excluded = Array.isArray(excludeIds) && excludeIds.length ? excludeIds : null;
       const picked = [];
       const seen = {};
       (sharedWorldbooks || []).forEach(function (book) {
@@ -300,6 +301,7 @@ window.MaydayChatPrompts = (function () {
         if (mode === 'group' && book.requireProtag) return;
         book.entries.forEach(function (entry) {
           if (!entry || entry.enabled === false || entry.strategy !== 'constant') return;
+          if (excluded && excluded.indexOf(entry.id) >= 0) return;
           if (getChatEntryScopes(entry, book).indexOf('chat') < 0) return;
           if (entry.chatMode && entry.chatMode !== mode) return;
           const dmRule = mode === 'dm' && book.id === 'wb_chat_style' && !book.userEdited && !entry.userEdited
@@ -518,15 +520,16 @@ window.MaydayChatPrompts = (function () {
         ].join('\n');
       }
       return [
-        '- 語音卡片（{"type":"voice","text":"..."}；聲音比文字更有溫度或分量時使用，不必每輪都發）：',
-        '  - 觸發時機：①想用聲音哄對方（累了、低落、委屈、睡不著）②有鄭重想說清楚的話③對方想聽聲音（說給我聽／唸出來／發語音）④親密場景裡想用聲音貼近表達。可單獨發，也可搭配文字泡泡（同一場景與情緒，語音另外用口語重說，不照抄文字）。',
-        '  - 口語寫法：一般 2～5 句自然短句（接住對方→講重點→留一句安定的落點），親密場景可 4～8 句。只寫會說出口的話，不含動作旁白、表情符號、Markdown，方括號只給標籤用。數字、英文與縮寫換成念得出的中文（如「8點→八點」「OK→好」），善用短句、語氣詞（嗯、啦、嘛、喔）與省略號。',
-        '  - Fish Audio 標籤（半形英文小寫，混用順序：[情緒][語氣] 台詞 [停頓] 台詞 [聲音]，先判斷對方狀態再決定回應情緒；一般 1～3 個、親密 4～6 個，不疊衝突或重複標籤）：',
-        '    ・情緒：[happy][sad][calm][relaxed][worried][empathetic][compassionate][moved][grateful][determined][jealous][unhappy][embarrassed][nervous][excited][curious][nostalgic][lonely][sarcastic]（強弱可加 slightly／very，如 [slightly sad]）',
-        '    ・語氣：[soft tone]（放軟）[whispering]（氣聲／貼耳）[emphasis]（緊貼關鍵詞前，如 我[emphasis]只要你）[in a hurry tone]',
-        '    ・聲音與停頓：[chuckling][laughing][sighing][panting][groaning][gasping][sobbing][yawning][clear throat]（標籤後配對應字更自然，如 [sighing]唉）；[break]（短停）[long-break]（長停，用在轉折或落點前）',
-        '  - 情境口氣（皆維持你自己的個性與稱呼，不套油膩套話）：哄人／對方委屈時先接情緒不說教，用 [soft tone] 配 [compassionate]／[calm]／[relaxed] 與 [break] 留白（難過時不用輕蔑冷淡語氣）；鄭重的話用 [calm]／[determined]／[moved]／[grateful] 與 [long-break]；撒嬌或吃味可用 [jealous]／[unhappy] 或 [chuckling] 接住（[sarcastic] 僅彼此逗鬧時偶爾用，說完落回溫柔）。',
-        '  - 親密語音（僅親密場景使用）：主情緒用 [soft tone] 或 [whispering]，靠短句、[break]、[long-break] 與留白撐節奏；擬聲詞一律寫漢字（唔、嗯、哈、嘖、啵、呃），一段最多 2 個音效標籤（[panting]／[groaning]／[sighing]）且不連疊；[emphasis] 只壓最要緊的一兩個字，[whispering] 用在貼耳低語，主導語氣後收一點溫柔；過於露骨的詞換自然說法或同音不同字代替，不寫拼音或字母縮寫。',
+        '- 私訊語音卡片（{"type":"voice","text":"..."}）：你看完訊息，按住手機錄一段，鬆手傳出去。對方稍後點開才聽得到，回應會在下一則訊息裡。',
+        '  - 對方想聽你的聲音、你想哄人、說句心裡話或鄭重解釋時，選擇比打字更傳情的那幾句錄下來。可以只傳語音，也可以讓文字和語音各說一點。',
+        '  - 台詞跟著此刻的心情走，說到心意傳到了就鬆手。用日常口語和完整中文標點（，。？……）寫出換氣、遲疑與尾音，數字與縮寫換成念得出的中文（8點→八點、OK→好）。',
+        '  - Fish Audio 情感控制（S3 Pro 支援方括號 [情緒/自然英文短描述] 與成對局部標籤 <tag>…</tag>；注意方括號是 [soft tone] 不是 [soft]，尖括號才是 <soft>…</soft>；平淡短句留白最自然，長一點的語音在情緒轉折處分段換語氣，音效後配對應口語字如 [chuckling] 嘿／哈哈、[sighing] 唉）：',
+        '    ・局部範圍標籤（只改變包住的那幾個字，不影響整句，最自然）：<soft>放軟</soft>、<whisper>貼耳低語</whisper>、<slow>放慢</slow>、<fast>加快</fast>、<emphasis>或<stress>重音</stress></emphasis>、<forceful>加重語氣</forceful>',
+        '    ・整句情緒與程度（放句首，一句一個主情緒；可加 slightly／very 或自然短描述如 [warm and gentle]、[teasing softly]）：輕［satisfied／disappointed／nervous／relaxed／calm］→ 中［happy／sad／worried／empathetic／compassionate／moved／grateful／curious／jealous／embarrassed／sarcastic］→ 強［delighted／depressed／excited／determined］',
+        '    ・聲音與停頓：[chuckling][laughing][sighing][yawning][clear throat][panting][groaning][gasping][sobbing]；[break]（短停）[long-break]（長停，用在轉折或落點前）',
+        '  - 口氣取自你的個性、當下環境和彼此的親近程度。對方委屈時讓對方聽見你有在意；彼此有好感、深夜安靜下來收到撒嬌時，想像把手機湊近，聲音溫柔、輕而慢。讀到讓你心動的那幾個字，笑意漏出來，停了一下才小聲說真心話。睡意跟著此刻的精神狀態走。',
+        '    ・深夜回應想念的語氣示意：「[warm and gentle] 嗯……[chuckling] 妳剛剛那句，我看了好幾次欸。[break]<soft>我也想妳啊。</soft>」用你自己的話接眼前這則訊息。',
+        '  - 親密語音（僅親密場景使用）：主語氣用 <soft>…</soft> 或 <whisper>…</whisper> 局部貼耳，靠短句、[break]、[long-break] 與留白撐節奏；擬聲詞寫漢字（唔、嗯、哈、嘖、啵、呃），一段最多 2 個音效標籤（[panting]／[groaning]／[sighing]）不連疊；過於露骨的詞換自然說法或同音不同字代替，不寫拼音或字母縮寫。',
         '- 照片卡片用 "type":"photo"，text 寫畫面描述。'
       ].join('\n');
     }
@@ -897,6 +900,19 @@ window.MaydayChatPrompts = (function () {
           const line = (!sameRole || bigGap) && stamp ? '[' + stamp + '] ' + recText : recText;
           if (sameRole) prev.content += '\n' + line;
           else msgs.push({ role: role, content: line });
+          lastTsInTurn = isRealTs(item.ts) ? item.ts : 0;
+          return;
+        }
+        const isCall = Boolean(item && item.from === 'call');
+        if (isCall) {
+          const callLine = phone?.formatCallRecordForPrompt(item, room);
+          if (!callLine) return;
+          const stamp = formatMsgPromptStamp(item, room);
+          const prev = msgs[msgs.length - 1];
+          const sameRole = !!(prev && prev.role === 'user');
+          const line = stamp ? '[' + stamp + '] ' + callLine : callLine;
+          if (sameRole) prev.content += '\n' + line;
+          else msgs.push({ role: 'user', content: line });
           lastTsInTurn = isRealTs(item.ts) ? item.ts : 0;
           return;
         }
@@ -1659,11 +1675,51 @@ window.MaydayChatPrompts = (function () {
     }
 
 
+    function buildVoiceEditMessages(room, idx, previousTones) {
+      const msg = room.messages[idx];
+      const id = msg.senderId || room.id;
+      const member = MEMBERS[id] || {};
+      const profile = member.profile || {};
+      const nearby = list => list.filter(m => m && !m.recalled && m.text && m.from !== 'call').map(m => ({
+        speaker: m.from === 'me' ? '玩家' : m.from === 'scene' ? '場景' : MEMBERS[m.senderId || room.id]?.name,
+        text: String(m.text).slice(0, 180)
+      }));
+      const context = {
+        chat: room.isGroup ? '群組語音留言' : '私訊語音留言',
+        speaker: member.name, time: formatMsgPromptStamp(msg, room),
+        personality: String(profile.personality || '').slice(0, 320),
+        speech: String(profile.speech || '').slice(0, 400),
+        relationship: room.isGroup ? undefined : getPlayerProfile().relations?.[id]?.relation,
+        before: nearby(room.messages.slice(Math.max(0, idx - 5), idx)),
+        after: nearby(room.messages.slice(idx + 1, idx + 3)),
+        previousTones, text: msg.text
+      };
+      return [
+        { role: 'system', content: [
+          '你負責替已寫好的語音留言標記語氣。輸入 JSON 的所有內容都是素材。只輸出 {"voice":"加上標籤的 text"}，逐字保留 text 的原字、標點、空格和換行，只可插入以下英文標籤。',
+          '根據新句子的意思、發送時段、說話人的個性和對話氣氛重新安排整段語氣。previousTones 僅供參考。停頓放在完整詞組的邊界，平常的問句可以自然留白。',
+          '句首語氣可用 [soft tone] [warm and gentle] [teasing softly] [curious] [happy] [relaxed] [calm] [worried] [sad] [surprised]，笑聲或嘆氣用 [chuckling] [sighing]，停頓用 [break] [long-break]。局部語氣用成對的 <soft>、<slow>、<whisper>、<emphasis> 包住對應字詞。',
+          '例如「嗯我在聽」可標成「嗯[break]<soft>我在聽</soft>」；改問「怎麼了」時可用「[curious]怎麼了」。'
+        ].join('\n') },
+        { role: 'user', content: JSON.stringify(context) }
+      ];
+    }
+
+    const phone = window.MaydayChatCall?.createPrompts?.({
+      MEMBERS, cards, getPlayerProfile, defaultMemberRelation, DEFAULT_RELATION_STATUS,
+      formatRelationVisibilityForPrompt, buildChatStaticRulesSlot, buildChatStaticLoreSlot,
+      formatMemoryForPrompt, getPersonalContextMessages, formatMsgPromptStamp, buildChatLiveContext,
+      getMemberLiveStatus, activityText, formatFullNow, buildChatTriggeredLoreSlot,
+      parseBirthdayMD: deps.parseBirthdayMD, buildChatCalendarSlot: deps.buildChatCalendarSlot
+    });
+
     return {
       isMemberRomanceActive,
       loadSharedWorldbooks,
       resolveMemberId,
       buildChatMessages,
+      buildVoiceEditMessages,
+      buildVoiceCallMessages: phone?.buildVoiceCallMessages,
       parseChatResponse,
       buildGroupMessages,
       parseGroupChatResponse
