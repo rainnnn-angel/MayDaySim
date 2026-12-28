@@ -420,11 +420,7 @@ window.MaydayChatMemory = (function () {
     }
 
     function saveChatMemory() {
-      try {
-        if (window.localStorage) {
-          localStorage.setItem(MEMORY_STORAGE_KEY, JSON.stringify(getChatMemory()));
-        }
-      } catch (e) { /* ignore */ }
+      return deps.savePart(MEMORY_STORAGE_KEY, getChatMemory());
     }
 
     function countRoomMemoryItems(roomId) {
@@ -1127,6 +1123,7 @@ window.MaydayChatMemory = (function () {
     }
 
     async function updateRoomMemory(roomId, isAuto, customBatch) {
+      if (deps.chatPaused()) return;
       const room = getRooms().find(function (r) { return r.id === roomId; });
       if (!room) return;
       const rt = getMemoryRuntime(roomId);
@@ -1169,7 +1166,7 @@ window.MaydayChatMemory = (function () {
 
       try {
         const built = buildMemoryUpdateMessages(room, mem, unsummarized, targetLogDate);
-        const result = await getConnection().callLLM(built.messages, null, null, apiState.active);
+        const result = await getConnection().callLLM(built.messages, null, null, apiState.active, null, { kind:'memory', title:window.MaydayDiagnostics.member(roomId)+' · 聊天記憶' });
         if (memoryRuntime[roomId] !== rt) return;
         const parsed = parseMemoryUpdateResponse(result && result.content);
         if (!parsed) {
@@ -1275,6 +1272,7 @@ window.MaydayChatMemory = (function () {
     }
 
     function maybeTriggerAutoMemory(roomId) {
+      if (deps.chatPaused()) return;
       if (!getChatMemory().autoUpdate) return;
       const room = getRooms().find(function (r) { return r.id === roomId; });
       if (!room) return;
@@ -1336,7 +1334,7 @@ window.MaydayChatMemory = (function () {
         const result = await getConnection().callLLM([
           { role: 'system', content: sysPrompt },
           { role: 'user', content: lines.join('\n') }
-        ], null, null, apiState.active);
+        ], null, null, apiState.active, null, { kind:'memory', title:window.MaydayDiagnostics.member(roomId)+' · 聊天記憶' });
         if (memoryRuntime[roomId] !== rt) return;
         let raw = String(result && result.content || '').trim();
         raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
@@ -1440,7 +1438,7 @@ window.MaydayChatMemory = (function () {
         const result = await getConnection().callLLM([
           { role: 'system', content: sysPrompt },
           { role: 'user', content: userParts }
-        ], null, null, apiState.active);
+        ], null, null, apiState.active, null, { kind:'memory', title:window.MaydayDiagnostics.member(roomId)+' · 聊天記憶' });
         if (memoryRuntime[roomId] !== rt) return;
         const draft = String(result && result.content || '').trim().replace(/^```(?:\w+)?\s*/i, '').replace(/\s*```$/i, '').trim();
         if (!draft) throw new Error('AI 沒有回傳可用文字');

@@ -97,8 +97,14 @@ window.MaydayChatVoice = (function () {
   }
 
   async function loadClip(id, text, key, model, token, epoch, job, source) {
+    const origin = window.MaydayDiagnostics.chatSource();
     const cached = await readClip(source);
     if (cached) return cached;
+    const diag = window.MaydayDiagnostics;
+    const trace = diag.begin('voice', (source.roomId ? diag.member(source.roomId)+' · ' : '') + (source.operation || '語音合成'), { parent: source.parent, source:origin });
+    trace.hide(key); trace.hide(id);
+    trace.content('語音文字', text);
+    trace.step('已請求合成，等待音檔', { 模型:model, 字數:text.length });
     job.generating = true;
     job.listeners.forEach(fn => fn());
     const controller = new AbortController();
@@ -111,6 +117,7 @@ window.MaydayChatVoice = (function () {
         { reference_id: id, text, format: 'mp3' },
         controller.signal
       );
+      trace.step('收到語音服務回應', { HTTP:response.status });
       if (!response.ok || /json|text\//i.test(response.headers.get('content-type') || '')) {
         const reason = {
           400: '請檢查語音模型、聲音和台詞設定',
@@ -127,23 +134,29 @@ window.MaydayChatVoice = (function () {
           const detail = body.detail ?? body.message ?? body.error;
           const message = Array.isArray(detail) ? detail[0]?.msg : (detail?.message ?? detail);
           if (typeof message === 'string') {
-            err.voiceDetail += ' · ' + message.replaceAll(key, '***').replaceAll(id, '***')
+            err.serviceMessage = message.replaceAll(key, '***').replaceAll(id, '***');
+            err.voiceDetail += ' · ' + err.serviceMessage
               .replace(/Bearer\s+\S+/gi, 'Bearer ***').slice(0, 200);
           }
         } catch (_) { /* 沒有文字說明時仍可查看狀態碼。 */ }
+        err.httpStatus = response.status;
         throw err;
       }
       const blob = await response.blob();
       if (!blob.size || /json|text\//i.test(blob.type)) throw new Error('沒有收到可播放的音檔');
+      trace.step('取得音檔', { 音檔位元組:blob.size });
       if (epoch === generation) {
         try { await cache('put', blob, token); }
         catch (_) {
           if (epoch === generation) temporary.set(token, blob);
+          trace.finish('無法長期儲存，暫存於本頁','warn');
           return { blob, temporary: true };
         }
       }
+      trace.finish('音檔已就緒');
       return { blob };
     } catch (err) {
+      trace.fail(controller.signal.aborted ? {timeout:true} : err);
       if (controller.signal.aborted || err.name === 'TypeError') {
         const failure = new Error(controller.signal.aborted ? '等待語音超過 60 秒，請稍後重試。' : '無法連上 Fish Audio，請檢查網路後重試。');
         failure.voiceDetail = 'Fish Audio · ' + model + ' · ' + err.name;
@@ -157,13 +170,13 @@ window.MaydayChatVoice = (function () {
     return take ? JSON.stringify([model, id, text, String(take)]) : JSON.stringify([model, id, text]);
   }
 
-  function clip(id, text, key, model = 's3-pro', onGenerating, take = '', source) {
+  function clip(id, text, key, model = 's3-pro', onGenerating, take = '', source, meta) {
     if (!Object.hasOwn(models, model)) return Promise.reject(new Error('請重新選擇語音模型並儲存。'));
     const token = cacheToken(model, id, text, take);
     let job = pending.get(token);
     if (!job) {
       job = { generating: false, listeners: [] };
-      job.promise = loadClip(id, text, key, model, token, generation, job, source || { tokens: [token] }).finally(() => pending.delete(token));
+      job.promise = loadClip(id, text, key, model, token, generation, job, { ...(source || { tokens: [token] }), ...meta }).finally(() => pending.delete(token));
       pending.set(token, job);
     }
     if (onGenerating) {
@@ -449,7 +462,7 @@ window.MaydayChatVoice = (function () {
     }
     const check = canSynthesize(roomId, msg);
     if (!check.ok) return Promise.reject(new Error(check.reason));
-    return clip(check.id, source.spoken, check.key, check.model, onGenerating, msg.voiceTake || '', source);
+    return clip(check.id, source.spoken, check.key, check.model, onGenerating, msg.voiceTake || '', source, {roomId:msg.senderId || roomId, parent:window.MaydayDiagnostics.links.get(msg)});
   }
 
   function makeVoiceTakeId() {
@@ -464,7 +477,7 @@ window.MaydayChatVoice = (function () {
     const spoken = allowScoped ? rawSpoken : stripScopedTags(rawSpoken);
     if (!spoken.trim()) return Promise.reject(new Error('語音內容不能為空。'));
     const take = options?.take || makeVoiceTakeId();
-    return clip(check.id, spoken, check.key, check.model, options?.onGenerating, take).then(function (result) {
+    return clip(check.id, spoken, check.key, check.model, options?.onGenerating, take, null, {operation:'重新合成',roomId:msg.senderId || roomId,parent:window.MaydayDiagnostics.links.get(msg)}).then(function (result) {
       return Object.assign({}, result, { take, model: check.model, id: check.id, spoken });
     });
   }
@@ -606,7 +619,7 @@ window.MaydayChatVoice = (function () {
         try {
           const result = await clip(field.value.trim(), '[chuckling]嗨。[break][soft tone]今天過得怎麼樣？', secret.value.trim(), picker.value, function () {
             if (preview === audio) status.textContent = '語音生成中…';
-          });
+          }, '', null, {operation:'語音試聽',roomId:member});
           if (preview !== audio) return;
           audio.src = URL.createObjectURL(result.blob);
           await audio.play();

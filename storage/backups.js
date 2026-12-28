@@ -19,7 +19,7 @@ function downloadBackup(blob, name) {
   setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
 }
 
-function offerSeparateBackups(payload, name) {
+function offerSeparateBackups(payload, name, recovery) {
   const { format, schemaVersion, appVersion, exportedAt, sections, chatBackup, apiProfiles, activeApiId,
     voiceApi, lightTheme, activeWbId, worldbooks, styleExcerpts, styleInjectMode, styleEnabledAt, ...story } = payload;
   const files = [];
@@ -44,6 +44,7 @@ function offerSeparateBackups(payload, name) {
     }
   }
   if (sections.api) add('api', 'API 設定與金鑰', { apiProfiles, activeApiId, voiceApi: voiceApi || chatBackup?.voice });
+  if (recovery) return files;
   // 每次由玩家按一下下載，避免手機瀏覽器擋下連續下載。
   function promptFile(i) {
     const part = files[i];
@@ -62,8 +63,9 @@ function offerSeparateBackups(payload, name) {
   promptFile(0);
 }
 
-async function exportAllData(opts) {
+async function exportAllData(opts, source) {
   try {
+    const state = source || appContext.state;
     const isObj = typeof opts === 'object' && opts !== null;
     const withStory = isObj ? opts.includeStory !== false : true;
     const withChat = isObj ? opts.includeChat !== false : false;
@@ -86,49 +88,55 @@ async function exportAllData(opts) {
       }
     };
     if (withStory) {
-      payload.simulatorTitle = appContext.state.simulatorTitle;
-      payload.titleManual = !!appContext.state.titleManual;
-      payload.scripts = appContext.state.scripts;
-      payload.activeScriptId = appContext.state.activeScriptId;
-      payload.activeProtagonistIds = appContext.state.activeProtagonistIds;
-      payload.showPov = appContext.state.showPov;
-      payload.characters = appContext.state.characters;
-      payload.meta = appContext.state.meta;
-      payload.nowState = appContext.state.nowState;
-      payload.nowValues = appContext.state.nowValues;
-      payload.wbAuto = appContext.state.wbAuto;
-      payload.worldbookOverrides = (appContext.state.worldbookOverrides && typeof appContext.state.worldbookOverrides === 'object') ? appContext.state.worldbookOverrides : {};
-      payload.storyEngine = appContext.state.storyEngine;
-      payload.initSummary = appContext.state.initSummary;
-      payload.runInitAnswers = appContext.state.runInitAnswers || null;
-      payload.charNow = appContext.state.charNow;
-      payload.storySummary = appContext.state.storySummary;
-      payload.saves = appContext.state.saves;
-      payload.turns = (appContext.state.turns || []).map(function (t) {
+      payload.simulatorTitle = state.simulatorTitle;
+      payload.titleManual = !!state.titleManual;
+      payload.scripts = state.scripts;
+      payload.activeScriptId = state.activeScriptId;
+      payload.logRunId = state.logRunId;
+      payload.activeProtagonistIds = state.activeProtagonistIds;
+      payload.showPov = state.showPov;
+      payload.characters = state.characters;
+      payload.meta = state.meta;
+      payload.nowState = state.nowState;
+      payload.nowValues = state.nowValues;
+      payload.wbAuto = state.wbAuto;
+      payload.worldbookOverrides = (state.worldbookOverrides && typeof state.worldbookOverrides === 'object') ? state.worldbookOverrides : {};
+      payload.storyEngine = state.storyEngine;
+      payload.initSummary = state.initSummary;
+      payload.runInitAnswers = state.runInitAnswers || null;
+      payload.charNow = state.charNow;
+      payload.storySummary = state.storySummary;
+      payload.saves = state.saves;
+      payload.turns = (state.turns || []).map(function (t) {
         const copy = Object.assign({}, t);
         delete copy.isEditing;
         delete copy.editBuffer;
         return copy;
       });
-      payload.choices = appContext.state.choices;
+      payload.choices = state.choices;
     }
     if (withSettings) {
-      payload.lightTheme = !!appContext.state.lightTheme;
-      payload.activeWbId = appContext.state.activeWbId;
-      payload.worldbooks = appContext.state.worldbooks;
-      payload.styleExcerpts = appContext.state.styleExcerpts;
-      payload.styleInjectMode = appContext.state.styleInjectMode === 'periodic' ? 'periodic' : 'anchor3';
-      payload.styleEnabledAt = (appContext.state.styleEnabledAt && typeof appContext.state.styleEnabledAt === 'object') ? appContext.state.styleEnabledAt : {};
+      payload.lightTheme = !!state.lightTheme;
+      payload.activeWbId = state.activeWbId;
+      payload.worldbooks = state.worldbooks;
+      payload.styleExcerpts = state.styleExcerpts;
+      payload.styleInjectMode = state.styleInjectMode === 'periodic' ? 'periodic' : 'anchor3';
+      payload.styleEnabledAt = (state.styleEnabledAt && typeof state.styleEnabledAt === 'object') ? state.styleEnabledAt : {};
     }
     if (withApi) {
-      payload.apiProfiles = appContext.clone(appContext.state.apiProfiles || []);
-      payload.activeApiId = appContext.state.activeApiId || '';
+      payload.apiProfiles = appContext.clone(state.apiProfiles || []);
+      payload.activeApiId = state.activeApiId || '';
       if (!withChat) {
         try {
           const rawVoice = localStorage.getItem('mayday_sim_chat_fish_v1');
           if (rawVoice) payload.voiceApi = JSON.parse(rawVoice);
         } catch (e) {}
       }
+    }
+    if (source && source.apiProfiles?.length) {
+      payload.sections.api = true;
+      payload.apiProfiles = source.apiProfiles.map(p => ({ ...p, apiKey: '' }));
+      payload.activeApiId = source.activeApiId;
     }
     let chatIncluded = false;
     if (withChat && !window.MaydayChatApp?.exportFullBackup) throw new Error('聊天室尚未就緒');
@@ -143,6 +151,7 @@ async function exportAllData(opts) {
     const blob = backupBlob(payload);
     const name = 'mayday-sim-backup-' + stamp;
     if (blob.size > BACKUP_LIMIT) {
+      if (opts?.recovery) return offerSeparateBackups(payload, name, true);
       offerSeparateBackups(payload, name);
       return;
     }
@@ -152,10 +161,214 @@ async function exportAllData(opts) {
     if (chatIncluded) parts.push('聊天室');
     if (withSettings) parts.push('世界書與偏好設定');
     parts.push(withApi ? '含 API 金鑰，請妥善保管' : '不含 API 金鑰');
+    if (opts?.recovery) return '已送出下載，請確認檔案已儲存。不含金鑰與聊天室。';
     appContext.showToast('已匯出備份（' + parts.join('、') + '）');
   } catch (err) {
+    if (opts?.recovery) return '匯出失敗，' + (err.message || '請再試一次。');
     appContext.showToast('匯出失敗：' + (err.message || err));
   }
+}
+
+// 不依賴主畫面完成啟動，讀取失敗時也能下載本機備份。
+function openRecovery(reason = '', chatTab = false) {
+  document.getElementById('local-recovery')?.remove();
+  const dialog = document.createElement('dialog');
+  dialog.id = 'local-recovery';
+  dialog.className = 'recovery-shell';
+  document.body.appendChild(dialog);
+  const esc = appContext.esc;
+  const failed = reason === 'failed' || reason === 'quota';
+  const stale = reason === 'stale';
+  let busy = false;
+  const button = (action, text, primary = false) =>
+    '<button class="btn' + (primary ? ' btn-primary' : '') + '" data-recovery="' + action + '">' + text + '</button>';
+  function draw(title, body, actions) {
+    dialog.setAttribute('aria-label', title);
+    dialog.innerHTML = '<div class="modal-box compact"><div class="modal-head"><div class="drawer-title">' +
+      appContext.icon('save') + '<span>' + title + '</span></div></div>' +
+      '<div class="modal-body">' + body + '<div role="status" class="backup-hint" hidden></div></div>' +
+      '<div class="modal-foot">' + actions + '</div></div>';
+    dialog.querySelector('button')?.focus();
+  }
+  function status(text) {
+    const el = dialog.querySelector('[role="status"]');
+    el.hidden = false;
+    el.textContent = text;
+  }
+  function warning() {
+    const title = stale ? '另一個分頁已更新進度' : failed ? '遊戲進度尚未儲存' :
+      reason === 'damaged' ? '主線資料不完整' : '暫時無法讀取遊戲資料';
+    const detail = stale ? '已暫停這個分頁的儲存。重新讀取會放棄本頁未存的進度，建議先匯出。' :
+      failed ? (reason === 'quota' ? '瀏覽器空間不足。' : '') + '請先不要關閉或重新整理遊戲。可重試儲存，或先下載目前的主線與設定。' :
+      '為保護原本的進度，已暫停儲存。請先重新讀取，避免清除網站資料。';
+    draw(title, '<div class="warn-banner">' + appContext.icon('alertTriangle') + '<div>' + detail + '</div></div>',
+      (failed ? button('retry', '重新儲存', true) : button('reload', '重新讀取', !stale)) +
+      (failed || stale ? button('export', '立即匯出備份', stale) : button('list', '查看本機備份')));
+  }
+  const names = ['最近備份', '每日備份', '仍可讀取的主線資料'];
+  let items = [], parts = [];
+  const chat = window.MaydayChatApp;
+  const saves = window.MaydayChatSaves;
+  const tabs = () => reason || !saves ? '' : '<div class="row recovery-tabs">' +
+    button('story', '主線故事', !chatTab) + button('chat', '聊天室', chatTab) + '</div>';
+  const lineNames = ['最近備份', '每日備份', '世界線存檔'];
+  let selected = '', chatItems = [], requestNumber = 0;
+
+  async function chatList(id, message = '') {
+    const request = ++requestNumber;
+    chatTab = true;
+    draw('本機自動備份', tabs() + '<div class="backup-hint">讀取中…</div>', button('back', '關閉'));
+    try {
+      await chat.chatStorageReady();
+      const state = saves.getCachedState();
+      selected = id || state.activeId;
+      if (!selected || !state.ready) throw new Error('暫時無法開啟聊天存檔，請稍後重新讀取。');
+      const items = await saves.readCopies(selected);
+      const rescue = chat.needsRescue();
+      if (rescue) {
+        const current = await saves.getSaveRecord(selected);
+        if (saves.validData(current?.data)) items.push({ ...current, msgCount: current.data.rooms.reduce((n, r) => n + r.messages.length, 0) });
+      }
+      if (request !== requestNumber) return;
+      chatItems = items;
+      let body = tabs() + '<label class="field"><span class="label">世界線</span>' +
+        '<select class="input" data-line-select>' + state.saves.map(s =>
+          '<option value="' + esc(s.id) + '"' + (s.id === selected ? ' selected' : '') + '>' +
+          esc(s.name) + (s.id === state.activeId ? '（目前）' : '') + '</option>').join('') + '</select></label>';
+      if (message || state.copyWarning) body += '<div class="backup-hint">' + esc(message || '最近有備份未能更新，請先匯出存檔。') + '</div>';
+      items.forEach((item, i) => {
+        const info = item.data ? saves.formatTimestamp(item.updatedAt) + ' · ' + item.msgCount + ' 則訊息' +
+          (item.memories != null ? ' · ' + item.memories + ' 筆記憶' : '') : item.damaged ? '資料不完整' : '尚無備份';
+        body += '<div class="recovery-item"><strong>' + lineNames[i] + '</strong><div class="backup-hint">' +
+          esc(info) + '</div>' + (item.data ? '<div class="row">' + button('chatfile' + i, '匯出') +
+            button('chatask' + i, i === 2 ? '恢復對話' : '還原', true) + '</div>' : '') + '</div>';
+      });
+      body += '<div class="backup-hint">每條世界線獨立保存。聊天有變化時約每 15 分鐘備份一次，跨日後首次變更時另留一份。刪除世界線也會清除它的備份，建議定期匯出。</div>';
+      draw('本機自動備份', body, button('back', '關閉'));
+    } catch (err) {
+      if (request === requestNumber) draw('本機自動備份', tabs() + '<div class="backup-hint">無法讀取聊天備份，請稍後再試。</div>', button('back', '關閉'));
+    }
+  }
+
+  dialog.onchange = event => {
+    if (event.target.matches('[data-line-select]')) chatList(event.target.value);
+  };
+
+  async function chatAction(act) {
+    const index = Number(act.slice(-1));
+    const item = chatItems[index];
+    const line = saves.getCachedState().saves.find(s => s.id === selected);
+    if (!line || !item?.data) return;
+    if (act.startsWith('chatfile')) {
+      const data = { ...item.data, rooms: item.data.rooms.filter(r => !r.isTest && r.id !== 'room_test') };
+      downloadBackup(backupBlob({ format: 'mayday_sim_chat_save_v1', name: line.name, createdAt: item.createdAt,
+        updatedAt: item.updatedAt, exportedAt: Date.now(), data }), 'mayday-chat-' + item.updatedAt);
+      status('已送出下載，可從「聊天存檔」匯入。');
+    } else if (act.startsWith('chatask')) {
+      const rescue = chat.needsRescue();
+      draw('還原' + lineNames[index] + '？', '<div class="backup-hint">「' + esc(line.name) + '」 · ' +
+        esc(saves.formatTimestamp(item.updatedAt)) + '<br>' +
+        (rescue ? '將重新載入聊天室，取代目前未能讀取的對話。' :
+          '建議另存一條世界線，原進度會保留。選擇覆蓋時，原進度會先存入這條世界線的「最近備份」。') + '</div>',
+        (index === 2 ? button('chatload2', '確認恢復對話', true) : button('chatnew' + index, '還原為新的世界線（推薦）', true) +
+         (rescue ? '' : button('chatconfirm' + index, '覆蓋這條世界線'))) + button('chat', '取消'));
+    } else if (act.startsWith('chatconfirm')) {
+      draw('確認覆蓋世界線', '<div class="warn-banner">確定要以這份備份取代「' + esc(line.name) +
+        '」的訊息、關係、記憶與行程嗎？</div>', button('chatapply' + index, '確定覆蓋', true) + button('chat', '取消'));
+    } else {
+      busy = true;
+      status('正在還原…');
+      try {
+        if (chat.needsRescue()) await chat.rescueWorld(selected, item, index !== 2);
+        else {
+          const fresh = act.startsWith('chatnew');
+          const res = await chat.restoreWorld(selected, item, fresh);
+          if (!res?.ok) throw new Error('未能完成還原');
+          await chatList(selected, fresh ? '已新增「' + res.save.name + '」，請到聊天存檔切換。' : '已還原「' + line.name + '」，原進度保留在最近備份。');
+        }
+      } finally { busy = false; }
+    }
+  }
+
+  async function list() {
+    const request = ++requestNumber;
+    chatTab = false;
+    draw('本機自動備份', '<div class="backup-hint">讀取中…</div>', button('back', reason ? '返回' : '關閉'));
+    let body = '';
+    try {
+      items = await appContext.storage.readCopies();
+      items.forEach(({ data, damaged }, i) => {
+        let info = damaged ? '資料不完整，無法還原' : '尚無備份';
+        if (data) {
+          const latest = data.saves.reduce((a, b) => !a || b.updatedAt > a.updatedAt ? b : a, null);
+          const round = data.turns[data.turns.length - 1]?.round || latest?.round;
+          info = (data._savedAt ? new Date(data._savedAt).toLocaleString('zh-TW', { hour12: false }) : '時間未知') +
+            ' · ' + data.saves.length + ' 個存檔' + (round ? ' · 第 ' + round + ' 回' : '');
+        }
+        body += '<div class="recovery-item"><strong>' + names[i] + '</strong><div class="backup-hint">' +
+          esc(info) + '</div>' + (data ? '<div class="row">' + button('download' + i, '匯出') +
+          (reason === 'read' ? '' : button('restore' + i, '還原', true)) + '</div>' : '') + '</div>';
+      });
+      body += '<div class="backup-hint">主線進度有變化時，約每 15 分鐘更新最近備份。跨日後首次變更進度前保留上一份。包含主線與設定，不含金鑰和聊天室。清除網站資料也會刪除這些備份，請定期匯出。</div>';
+    } catch (e) {
+      body = '<div class="backup-hint">目前無法讀取本機備份。請稍後重試，別清除網站資料。</div>';
+    }
+    if (request === requestNumber) draw('本機自動備份', tabs() + body, button('back', reason ? '返回' : '關閉'));
+  }
+  dialog.oncancel = e => { if (reason || busy) e.preventDefault(); };
+  dialog.onclose = () => dialog.remove();
+  dialog.onkeydown = e => e.stopPropagation();
+  dialog.onclick = async e => {
+    const act = e.target.closest('[data-recovery]')?.dataset.recovery;
+    if (!act || busy) return;
+    const item = items[Number(act.slice(-1))];
+    if (act === 'story') return list();
+    if (act === 'chat') return chatList(selected);
+    if (act.startsWith('chat')) {
+      try { await chatAction(act); }
+      catch (err) { status('操作未完成。' + (err.message || '請稍後再試')); }
+      return;
+    }
+    if (act === 'reload') location.reload();
+    else if (act === 'back') reason ? warning() : dialog.close();
+    else if (act === 'list') list();
+    else if (act === 'retry') {
+      busy = true;
+      status('儲存中…');
+      if (await appContext.storage.retrySave()) dialog.close();
+      busy = false;
+    } else if (act === 'export' || act.startsWith('download')) {
+      const result = await exportAllData({ includeChat: false, includeApi: false, recovery: true }, act === 'export' ? null : item.data);
+      if (Array.isArray(result)) {
+        parts = result;
+        draw('分開匯出', '<div class="backup-hint">備份超過 100 MB，請分別下載。不含金鑰。</div>' +
+          parts.map((part, i) => button('part' + i, esc(part.key === 'api' ? 'API 來源設定' : part.label))).join(''),
+          button(act === 'export' ? 'back' : 'list', '返回'));
+      } else status(result || '請確認檔案已下載。');
+    } else if (act.startsWith('part')) {
+      const part = parts[Number(act.slice(4))];
+      downloadBackup(part.blob, 'mayday-sim-backup-' + Date.now() + '-' + part.key);
+      status('已送出下載，請確認檔案已儲存。');
+    } else if (act.startsWith('restore')) {
+      draw('還原' + names[Number(act.slice(-1))] + '？',
+        '<div class="backup-hint">將替換主線故事、存檔、角色、世界書與設定。' +
+        (reason ? '目前損壞的資料可能無法保留。' : '目前的主線會先存入「最近備份」，取代原本的最近備份。') +
+        '僅沿用相同來源和網址的金鑰，其他金鑰須重新填寫。聊天室不受影響。</div>',
+        button('apply' + act.slice(-1), '確定還原', true) + button('list', '取消'));
+    } else if (act.startsWith('apply')) {
+      busy = true;
+      status('正在保護原進度並還原…');
+      if (!await appContext.storage.restoreCopy(item.key, item.savedAt)) {
+        busy = false;
+        status('未能完成還原。請檢查空間，或先將備份匯出。');
+      }
+    }
+  };
+  if (reason) warning();
+  else if (chatTab) chatList();
+  else list();
+  if (dialog.showModal) dialog.showModal();
+  else dialog.setAttribute('open', '');
 }
 
 function copyTurnAiNotes(notes) {
@@ -269,6 +482,7 @@ function importAllData(file) {
       lightTheme: appContext.state.lightTheme,
       scripts: appContext.clone(appContext.state.scripts),
       activeScriptId: appContext.state.activeScriptId,
+      logRunId: appContext.state.logRunId,
       activeProtagonistIds: appContext.clone(appContext.state.activeProtagonistIds),
       showPov: appContext.state.showPov,
       apiProfiles: appContext.clone(appContext.state.apiProfiles),
@@ -449,6 +663,7 @@ function importAllData(file) {
         }
 
         const scriptIds = appContext.state.scripts.map(function (s) { return s.id; });
+        appContext.state.logRunId = window.MaydayDiagnostics.runId(data) || window.MaydayDiagnostics.uid();
         appContext.state.activeScriptId = (typeof data.activeScriptId === 'string' && scriptIds.indexOf(data.activeScriptId) >= 0)
           ? data.activeScriptId
           : appContext.state.scripts[0].id;
@@ -567,6 +782,7 @@ function captureRunSnapshot() {
   const player = cast ? cast.player : null;
   return {
     scriptId: appContext.state.activeScriptId,
+    logRunId: window.MaydayDiagnostics.runId(appContext.state),
     simulatorTitle: appContext.state.simulatorTitle,
     titleManual: !!appContext.state.titleManual,
     activeProtagonistIds: appContext.clone(appContext.state.activeProtagonistIds || []),
@@ -594,8 +810,9 @@ function captureRunSnapshot() {
   };
 }
 
-function applyRunSnapshot(snap, targetScriptId) {
+function applyRunSnapshot(snap, targetScriptId, slot) {
   if (!snap) return;
+  appContext.state.logRunId = window.MaydayDiagnostics.runId(snap,slot) || window.MaydayDiagnostics.uid();
   appContext.state.activeScriptId = targetScriptId || snap.scriptId || appContext.state.activeScriptId;
   appContext.state.simulatorTitle = snap.simulatorTitle || appContext.state.simulatorTitle;
   appContext.state.titleManual = !!snap.titleManual;
@@ -684,18 +901,23 @@ function upsertAutoSave() {
 }
 
 function createNewSave() {
+  if (appContext.storage.saving) return;
   if (appContext.guardNotGenerating('儲存進度')) return;
   if (!appContext.state.activeScriptId) return;
   const snap = captureRunSnapshot();
+  // 第一次手動保存沿用本局紀錄，再另存時才分支。自動存檔跟隨當前進度。
+  const diag = window.MaydayDiagnostics;
+  const fork = appContext.state.saves.some(s => !s.isAuto && s.scriptId===snap.scriptId && diag.runId(s.snapshot,s)===snap.logRunId);
+  if (fork || !snap.logRunId) snap.logRunId = diag.uid();
+  appContext.state.logRunId = snap.logRunId;
   appContext.state.saves.unshift(saveRecordFromSnapshot(snap, {
     id: 'save_' + Date.now(),
     scriptId: appContext.state.activeScriptId,
     isAuto: false
   }));
   syncScriptSaveBadge(appContext.state.activeScriptId);
-  appContext.saveNow();
   appContext.render();
-  appContext.showToast('已建立新存檔');
+  appContext.storage.confirmSave('已建立新存檔');
 }
 
 function overwriteSaveById(id) {
@@ -713,11 +935,12 @@ function overwriteSaveById(id) {
       const target = (appContext.state.saves || []).find((s) => s.id === id);
       if (!target) return;
       const snap = captureRunSnapshot();
+      snap.logRunId = window.MaydayDiagnostics.runId(target.snapshot,target) || window.MaydayDiagnostics.uid();
+      appContext.state.logRunId = snap.logRunId;
       Object.assign(target, saveRecordFromSnapshot(snap));
       syncScriptSaveBadge(target.scriptId);
-      appContext.saveNow();
       appContext.render();
-      appContext.showToast('已覆蓋保存');
+      appContext.storage.confirmSave('已覆蓋保存');
     }
   });
 }
@@ -729,7 +952,7 @@ function loadSaveById(id) {
   if (!(rec.isAuto && rec.scriptId === appContext.state.activeScriptId)) {
     upsertAutoSave();
   }
-  applyRunSnapshot(rec.snapshot, rec.scriptId);
+  applyRunSnapshot(rec.snapshot, rec.scriptId, rec);
   appContext.showToast('已讀取存檔（第 ' + rec.round + ' 回）');
   if (typeof appContext.resumePendingBgJob === 'function') {
     appContext.resumePendingBgJob();
@@ -751,9 +974,8 @@ function deleteSaveById(id) {
       if (!target || target.isAuto) return;
       appContext.state.saves = appContext.state.saves.filter((s) => s.id !== id);
       syncScriptSaveBadge(target.scriptId);
-      appContext.saveNow();
       appContext.render();
-      appContext.showToast('已刪除存檔');
+      appContext.storage.confirmSave('已刪除存檔');
     }
   });
 }
@@ -891,7 +1113,7 @@ function appendStorySaves(data) {
   const records = incoming.map(function (src, i) {
     const scriptId = mapped.get(src.scriptId || src.snapshot.scriptId);
     if (!scriptId) throw new Error('有存檔找不到對應的劇本');
-    const snap = Object.assign({}, src.snapshot, { scriptId });
+    const snap = Object.assign({}, src.snapshot, { scriptId, logRunId: window.MaydayDiagnostics.uid() });
     const last = snap.turns[snap.turns.length - 1];
     return saveRecordFromSnapshot(snap, {
       id: 'save_' + stamp + '_' + i, isAuto: false, scriptId,
@@ -933,6 +1155,7 @@ function finalizeRunImport(scriptId, snap, targetSaveId) {
       snapshot: cleanSnap
     };
     const existing = targetSaveId ? (appContext.state.saves || []).find((s) => s.id === targetSaveId && !s.isAuto) : null;
+    cleanSnap.logRunId = existing ? window.MaydayDiagnostics.runId(existing.snapshot,existing) : window.MaydayDiagnostics.uid();
     if (existing) {
       Object.assign(existing, fields);
     } else {
@@ -941,8 +1164,7 @@ function finalizeRunImport(scriptId, snap, targetSaveId) {
     syncScriptSaveBadge(scriptId);
     applyRunSnapshot(cleanSnap, scriptId);
     upsertAutoSave();
-    appContext.saveNow();
-    appContext.showToast('已匯入並讀取單局存檔');
+    appContext.storage.confirmSave('已匯入並讀取單局存檔');
   } catch (err) {
     appContext.showToast('匯入失敗：' + ((err && err.message) || '存檔內容格式損壞'));
   }
@@ -1302,6 +1524,10 @@ function handleAction(act, el, e, d) {
       exportAllData({ includeChat: true, includeApi: true });
       break;
 
+    case 'local-backups':
+      if (!appContext.guardNotGenerating('還原備份')) openRecovery();
+      break;
+
     case 'data-clear-all':
       appContext.openConfirmModal('clearDataChoices');
       break;
@@ -1310,10 +1536,12 @@ function handleAction(act, el, e, d) {
       const clearStory = !!document.getElementById('clear-opt-story')?.checked;
       const clearChat = !!document.getElementById('clear-opt-chat')?.checked;
       const clearApi = !!document.getElementById('clear-opt-api')?.checked;
+      const clearDiagnostics = !!document.getElementById('clear-opt-diagnostics')?.checked;
       const picked = [];
-      if (clearStory) picked.push('主線故事與設定');
+      if (clearStory) picked.push('主線故事、設定與本機自動備份');
       if (clearChat) picked.push('獨立聊天室');
       if (clearApi) picked.push('AI 與語音金鑰');
+      if (clearDiagnostics) picked.push('生成紀錄與私人原文');
       if (!picked.length) {
         appContext.showToast('請至少勾選一項要清除的資料');
         break;
@@ -1322,6 +1550,7 @@ function handleAction(act, el, e, d) {
       if (!clearStory) kept.push('主線故事與設定');
       if (!clearChat) kept.push('獨立聊天室');
       if (!clearApi) kept.push('AI 與語音金鑰');
+      if (!clearDiagnostics) kept.push('生成紀錄與私人原文');
       appContext.openAppConfirm({
         title: '確認永久清除',
         lead: '將永久刪除：' + picked.join('、') + '，且無法復原。',
@@ -1330,12 +1559,22 @@ function handleAction(act, el, e, d) {
         confirmLabel: '確定永久刪除',
         danger: true,
         onConfirm: async function () {
+          if (clearDiagnostics && !await window.MaydayDiagnostics.clear()) {
+            appContext.showToast('生成紀錄未能清除，請重新讀取後再試');
+            return;
+          }
+          if (!clearStory && !clearChat && !clearApi) { appContext.showToast('已清除生成紀錄'); return; }
           appContext.isPurging = true;
           clearTimeout(appContext.saveTimer);
           appContext.saveTimer = null;
           appContext.savePending = null;
           try { await appContext.saveChain; } catch (e) { /* ignore */ }
 
+          if ((clearStory || clearApi) && !await appContext.purgeAllStorage(clearStory, clearApi)) {
+            appContext.isPurging = false;
+            appContext.showToast('清除未完成，請重新讀取後再試');
+            return;
+          }
           if (clearChat) {
             if (window.MaydayChatApp && typeof window.MaydayChatApp.purgeAllData === 'function') {
               try { await window.MaydayChatApp.purgeAllData(); } catch (e) { /* ignore */ }
@@ -1372,25 +1611,9 @@ function handleAction(act, el, e, d) {
             }
           }
 
-          if (clearStory && clearApi) {
+          if (clearStory) {
             try { localStorage.removeItem('mayday_sim_display_language_v1'); } catch (e) {}
-            try { await appContext.purgeAllStorage(); } catch (e) { /* ignore */ }
-          } else if (clearStory) {
-            const preserved = {
-              apiProfiles: appContext.clone(appContext.state.apiProfiles || []),
-              activeApiId: appContext.state.activeApiId || ''
-            };
-            try { localStorage.removeItem('mayday_sim_display_language_v1'); } catch (e) {}
-            try { await appContext.purgeAllStorage(); } catch (e) { /* ignore */ }
-            try { await appContext.writeMinimalMainRecord(preserved); } catch (e) { /* ignore */ }
-          } else if (clearApi) {
-            appContext.state.apiProfiles = [];
-            appContext.state.activeApiId = '';
-            appContext.isPurging = false;
-            try { await appContext.saveNowAsync(); } catch (e) { /* ignore */ }
-            appContext.isPurging = true;
           }
-
           location.reload();
         }
       });
@@ -1486,6 +1709,7 @@ function handleAction(act, el, e, d) {
 }
 
 return {
+  openRecovery,
   copyTurnAiNotes,
   importAllData,
   importRunFile,

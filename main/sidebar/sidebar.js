@@ -1704,8 +1704,7 @@ function handleAction(act, el, e, d) {
       appContext.state.editingNowState = false;
       appContext.state.editingSummary = false;
       if (dirty) {
-        appContext.saveNow();
-        appContext.showToast('已儲存設定並套用');
+        appContext.storage.confirmSave('已儲存設定並套用');
         appContext.render();
       } else {
         renderSidebarHost();

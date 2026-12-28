@@ -749,6 +749,24 @@
 }
 .install-steps strong { color: var(--bright); font-weight: 600; }
 .backup-row + .backup-row { border-top: 1px solid var(--border); }
+/* 讀取失敗時也能獨立顯示，不受主畫面重繪影響。 */
+.recovery-shell {
+  position: fixed; inset: 0; margin: auto; padding: 0; border: 0;
+  width: min(390px, calc(100% - 32px)); max-width: none;
+  background: transparent; color: var(--text); font: inherit; z-index: 100000;
+}
+.recovery-shell::backdrop { background: rgba(var(--obsidian-rgb), .82); }
+.recovery-shell .modal-body { display: block; line-height: 1.7; }
+.recovery-shell .backup-hint { margin: 0; line-height: 1.7; }
+.recovery-shell .recovery-item { margin-bottom: 16px; }
+.recovery-shell .row { margin-top: 8px; gap: 8px; flex-wrap: wrap; }
+.recovery-shell .row .btn { flex: 1; }
+.recovery-shell .recovery-tabs { margin: 0 0 14px; }
+.recovery-shell .field { display: block; margin-bottom: 14px; }
+.recovery-shell select { max-width: 100%; width: 100%; text-overflow: ellipsis; }
+.recovery-shell option { color: var(--text); background: var(--midnight); }
+.recovery-shell [role="status"]:not([hidden]) { margin-top: 8px; color: var(--bright); }
+
 .backup-row.accent { color: var(--bright); }
 .backup-row-split { justify-content: space-between; gap: 12px; }
 .backup-row-meta { font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }

@@ -358,9 +358,7 @@ window.MaydayChatStatusEngine = (function () {
 
     function saveMemberStatusStore() {
       if (readonlyPreviewDepth > 0) return;
-      try {
-        localStorage.setItem(STATUS_STORAGE_KEY, JSON.stringify(memberStatusStore));
-      } catch (e) { /* ignore */ }
+      return deps.savePart(STATUS_STORAGE_KEY, memberStatusStore);
     }
 
     function normalizeStatusState(rawState) {
@@ -1300,7 +1298,7 @@ window.MaydayChatStatusEngine = (function () {
       if (saved && saved.active && saved.context === context && now < (Number(saved.expiresAt) || 0)) {
         const labels = Object.values(saved.members || {}).map(item => item.label);
         if (labels.includes('群組洗版中')) return null;
-        if (isQuietHours && saved.kind !== 'duo') return null;
+        if ((!inBand || isQuietHours) && saved.kind !== 'duo') return null;
         if (saved.kind === 'duo') {
           const matchedDuo = (ge.duo || []).find(d =>
             saved.members?.[d.aId]?.label === d.aText && saved.members?.[d.bId]?.label === d.bText
@@ -1338,10 +1336,11 @@ window.MaydayChatStatusEngine = (function () {
           activeIds.indexOf(duo.aId) >= 0 && activeIds.indexOf(duo.bId) >= 0 &&
           !hasCustomFor(duo.aId) && !hasCustomFor(duo.bId);
       });
-      if (isQuietHours && !duoPool.length) return null;
+      if ((!inBand || isQuietHours) && !duoPool.length) return null;
 
-      // 每次冷卻結束後約 28% 機率觸發彩蛋，沒中就等 15～25 分鐘再試
-      if (Math.random() > 0.28) {
+      // 共同行程中約 28% 機率觸發彩蛋；各自生活時僅抽雙人彩蛋（約 14%），沒中就等 15～25 分鐘再試
+      const triggerChance = inBand ? 0.28 : 0.14;
+      if (Math.random() > triggerChance) {
         memberStatusStore.__groupEvent = { active: false, cooldownUntil: now + randomBetween(15, 25) * 60000 };
         saveMemberStatusStore();
         return null;
@@ -1392,7 +1391,7 @@ window.MaydayChatStatusEngine = (function () {
         }
       }
       const hasCustom = MEMBER_IDS.some(hasCustomFor);
-      const callouts = (isQuietHours || hasCustom) ? [] : (ge.memberCallout || []).filter(fitsCallout);
+      const callouts = (!inBand || isQuietHours || hasCustom) ? [] : (ge.memberCallout || []).filter(fitsCallout);
       // 四類彩蛋均衡分配比重，變化版不另佔抽選機會。
       const generalCount = callouts.filter(mc => mc.scene !== 'studio').length;
       callouts.forEach(function (mc) {
@@ -1413,7 +1412,7 @@ window.MaydayChatStatusEngine = (function () {
 
       // 3) 隨機點名。群組已經指名找人時，不能把正在回話的人抽成失聯那位。
       const searchTargets = activeIds.filter(stillLookingFor);
-      const rcPool = (isQuietHours || hasCustom) ? [] : (ge.randomCallout || []).filter(function (tpl) {
+      const rcPool = (!inBand || isQuietHours || hasCustom) ? [] : (ge.randomCallout || []).filter(function (tpl) {
         if (tpl.allAwake && !allFiveActive) return false;
         if (tpl.scene === 'search') return searchTargets.length > 0;
         if (tpl.scene === 'treat') {
@@ -1465,7 +1464,7 @@ window.MaydayChatStatusEngine = (function () {
       }
 
       // 4) 全員／多人同步（部分共同行程場次可顯示五人各自反應）
-      const syncPool = isQuietHours ? [] : (ge.sync || []).filter(function (s) {
+      const syncPool = (!inBand || isQuietHours) ? [] : (ge.sync || []).filter(function (s) {
         if (!s) return false;
         if (s.bandOnly && !inBand) return false;
         if (s.allAwake && !allFiveActive) return false;

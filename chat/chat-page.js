@@ -309,7 +309,184 @@
   let chatOutdated = false;
   let recoveringChat = false;
   let cloudPausedForStorage = false;
+  let needsStarterSave = false;
+  const chatSaves = window.MaydayChatSaves;
+  let chatSaveSyncTimer = null;
+  let isPurgingChat = false;
+  // 先比較目前畫面與世界線，不讓讀取錯誤時的示範訊息寫回手機。
+  const activeKey = 'mayday_sim_chat_saves_active_v1';
+  const parts = [PROFILE_STORAGE_KEY, MEMORY_STORAGE_KEY, CALENDAR_STORAGE_KEY];
+  const localKeys = [CHAT_STORAGE_KEY, ...parts, STATUS_STORAGE_KEY, PROACTIVE_DM_KEY,
+    PROACTIVE_GROUP_KEY, 'mayday_sim_chat_reconnect_v1', activeKey];
+  const seen = new Map();
+  const unsaved = new Map();
+  let checking = true;
+  let readIssue = '';
+  let interruptedId = '';
+  let changingLine = false;
+  let chatReady;
+
+  function rememberParts() {
+    for (const key of parts) seen.set(key, localStorage.getItem(key));
+  }
+
+  function savePart(key, data, sync = true) {
+    if (!canWriteChat()) {
+      if (chatSaveFailed && !chatOutdated) unsaved.set(key, data);
+      return false;
+    }
+    try {
+      const value = JSON.stringify(data);
+      localStorage.setItem(key, value);
+      if (parts.includes(key)) seen.set(key, value);
+      if (sync) scheduleChatSaveSync();
+      return true;
+    } catch (err) {
+      unsaved.set(key, data);
+      pauseChat(false);
+      return false;
+    }
+  }
+
+  function checkLocal() {
+    const raw = localStorage.getItem(CHAT_STORAGE_KEY);
+    if (raw !== null) {
+      const rooms = JSON.parse(raw);
+      if (!chatSaves.validData({ rooms }) || !DEFAULT_ROOMS.every(r => r.isTest || rooms.some(s => s.id === r.id))) {
+        throw new Error('目前的聊天紀錄不完整');
+      }
+    }
+    for (const key of [...parts, STATUS_STORAGE_KEY, 'mayday_sim_chat_reconnect_v1', PROACTIVE_GROUP_KEY]) {
+      const text = localStorage.getItem(key);
+      if (text === null) continue;
+      const obj = JSON.parse(text);
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj) !== (key === CALENDAR_STORAGE_KEY)) {
+        throw new Error('聊天室設定讀取失敗');
+      }
+    }
+    return raw;
+  }
+
+  async function startChatStorage() {
+    setRoomsChangedElsewhere(true);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const id = localStorage.getItem(activeKey);
+        let raw;
+        try { raw = checkLocal(); }
+        catch (err) {
+          await chatSaves.init(() => null, false);
+          throw err;
+        }
+        const hasLocal = raw !== null;
+        if (hasLocal) {
+          const loaded = loadRooms();
+          ROOMS.splice(0, ROOMS.length, ...loaded);
+        }
+        playerProfile = loadPlayerProfile();
+        chatMemory = loadChatMemory();
+        calendarEvents = loadCalendarEvents();
+        reloadMemberStatusStore();
+        rememberParts();
+        const state = await chatSaves.init(() => captureCurrentSaveData(true), !id);
+        const current = await chatSaves.getSaveRecord(state.activeId);
+        if (!chatSaves.validData(current?.data) || chatSaves.activeChanged() ||
+            (!hasLocal && !state.created) || localStorage.getItem(CHAT_STORAGE_KEY) !== raw ||
+            current.savedParts?.some(key => !seen.get(key))) throw new Error('暫時無法核對目前的聊天紀錄');
+        if (!hasLocal || needsStarterSave) storeRoomMessages();
+        checking = false;
+        setRoomsChangedElsewhere(false);
+        if (chatVisible) render(false);
+        loadChatProfiles();
+        syncAllBusyReleases(Date.now());
+        const cloud = bgPush?.getState().pausedBySave ? bgPush.syncAfterSaveSwitch() : bgPush?.pullNow();
+        Promise.resolve(cloud).catch(() => {}).then(() => setTimeout(checkReconnectCatchup, 1500));
+        return;
+      } catch (err) {
+        if (!checking) { reportChatWriteError(err); return; }
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+      }
+    }
+    checking = false;
+    readIssue = '未能確認目前的聊天紀錄。已暫停傳送與自動儲存，請先重新讀取或查看世界線備份。';
+    try { interruptedId = localStorage.getItem(activeKey); } catch (e) {}
+    if (bgPush?.getState().enabled) bgPush.disable(true, true);
+    if (chatVisible) render(false);
+  }
+
+  function protectLocal() {
+    const before = new Map(localKeys.map(key => [key, localStorage.getItem(key)]));
+    return () => {
+      const changed = [...before].filter(([key, value]) => localStorage.getItem(key) !== value);
+      for (const [key] of changed) localStorage.removeItem(key);
+      for (const [key, value] of changed) if (value !== null) localStorage.setItem(key, value);
+      chatSaves.resetActiveCache(before.get(activeKey));
+    };
+  }
+
+  async function changeWorld(action) {
+    clearTimeout(chatSaveSyncTimer);
+    let undo;
+    try {
+      const res = await action(data => {
+        if (!canWriteChat()) throw new Error('請先處理聊天室的儲存提醒');
+        changingLine = true;
+        undo = protectLocal();
+        storeLoadedSaveData(data, true);
+      });
+      if (undo) activateStoredChat();
+      return res;
+    } catch (err) {
+      if (undo) undo();
+      if (err.outdated) pauseChat(true);
+      throw err;
+    } finally { changingLine = false; }
+  }
+
+  async function restoreWorld(id, item, asNew) {
+    if (ui.savesBusy || callMod?.isActive() || !canWriteChat()) throw new Error('請先結束通話或處理聊天儲存提醒');
+    ui.savesBusy = true;
+    try {
+      const active = id === chatSaves.getCachedState().activeId;
+      if (active && !asNew) {
+        await syncBgBeforeLeaveSave();
+        await chatSaves.syncActive(captureCurrentSaveData);
+      }
+      const result = await changeWorld(prepare => chatSaves.restoreCopy(id, item, asNew, active ? prepare : null));
+      if (!asNew && active) {
+        clearSeamlessResume();
+        syncBgAfterEnterSave();
+      }
+      return result;
+    } finally {
+      ui.savesBusy = false;
+      if (chatVisible) render(false);
+    }
+  }
+
+  async function rescueWorld(id, item, asNew) {
+    if (!readIssue || localStorage.getItem(activeKey) !== interruptedId) throw new Error('資料已更新，請先重新讀取');
+    let current = await chatSaves.getSaveRecord(id);
+    if (asNew) {
+      const source = (await chatSaves.readCopies(id)).find(s => s.kind === item.kind && s.updatedAt === item.updatedAt);
+      if (!source?.data) throw new Error('請重新選擇備份');
+      const res = await chatSaves.importSavePayload({ format: 'mayday_sim_chat_save_v1', name: item.name + '（還原）', data: source.data });
+      if (!res.ok) throw new Error('無法建立還原的世界線');
+      id = res.save.id;
+      current = await chatSaves.getSaveRecord(id);
+    }
+    if (!current || (!asNew && current.updatedAt !== item.updatedAt) || !chatSaves.validData(current.data)) throw new Error('存檔已更新，請重新讀取');
+    const undo = protectLocal();
+    try {
+      storeLoadedSaveData(current.data, true);
+      localStorage.setItem(activeKey, id);
+      location.reload();
+    } catch (err) { undo(); throw err; }
+  }
+
+
   const statusEngine = window.MaydayChatStatusEngine.create({
+    savePart, chatPaused,
     statusStorageKey: STATUS_STORAGE_KEY,
     recentActiveWindowMs: RECENT_ACTIVE_WINDOW_MS,
     statusDefaultTtlMs: STATUS_DEFAULT_TTL_MS,
@@ -380,7 +557,7 @@
     return Boolean(callMod?.contains(target));
   }
 
-  ROOMS = loadRooms(true);
+  ROOMS = loadRooms();
   const storage = window.MaydayFeatures.storage({ STORAGE_KEY: 'mayday_sim_ui_v6' });
   const cards = window.MaydayMemberProfile;
 
@@ -468,8 +645,9 @@
   let realWorldNoteTimer = null;
 
   window.addEventListener('storage', function (event) {
+    if (checking || readIssue || changingLine) return;
     if (event.key === STATUS_STORAGE_KEY) reloadMemberStatusStore();
-    if (!event.key || event.key === CHAT_STORAGE_KEY || event.key === 'mayday_sim_chat_saves_active_v1') {
+    if (!event.key || parts.includes(event.key) || event.key === CHAT_STORAGE_KEY || event.key === activeKey) {
       checkOtherChatPage();
     }
     if (event.key === PROACTIVE_GROUP_KEY) {
@@ -527,6 +705,7 @@
   let callMod = null;
 
   const profileMod = window.MaydayChatProfile.create({
+    savePart, chatPaused,
     profileStorageKey: PROFILE_STORAGE_KEY,
     members: MEMBERS,
     memberIds: MEMBER_IDS,
@@ -562,6 +741,7 @@
 
   /* 長期記憶（個人＋共用）與記憶整理（chat/chat-memory.js） */
   const memoryMod = window.MaydayChatMemory.create({
+    savePart, chatPaused,
     memoryStorageKey: MEMORY_STORAGE_KEY,
     maxHistoryMessages: MAX_HISTORY_MESSAGES,
     maxDailyContextMessages: MAX_DAILY_CONTEXT_MESSAGES,
@@ -786,7 +966,7 @@
     return earliest;
   }
 
-  function loadRooms(shouldPersist) {
+  function loadRooms() {
     const base = cloneData(DEFAULT_ROOMS);
     let result = base;
     let hadSaved = false;
@@ -806,6 +986,7 @@
               const match = byId[def.id];
               if (!match) return def;
               const merged = Object.assign({}, def, {
+                receivedIds: Array.isArray(match.receivedIds) ? match.receivedIds.slice(-80) : [],
                 time: typeof match.time === 'string' ? match.time : def.time,
                 lastActivityAt: typeof match.lastActivityAt === 'number' ? match.lastActivityAt : def.lastActivityAt,
                 unread: typeof match.unread === 'number' ? match.unread : def.unread,
@@ -834,18 +1015,12 @@
     result.forEach(function (r, idx) {
       if (stampStarterDate(r, DEFAULT_ROOMS[idx], anchorDayStart)) stampedAny = true;
     });
-    if (shouldPersist && (stampedAny || !hadSaved)) {
-      try {
-        const text = JSON.stringify(result);
-        localStorage.setItem(CHAT_STORAGE_KEY, text);
-        storedRoomsText = text;
-      } catch (e) { chatSaveFailed = true; }
-    }
+    needsStarterSave = stampedAny || !hadSaved;
     return result;
   }
 
   function chatPaused() {
-    return chatSaveFailed || chatOutdated || recoveringChat;
+    return checking || !!readIssue || changingLine || isPurgingChat || chatSaveFailed || chatOutdated || recoveringChat;
   }
 
   function updateChatControls() {
@@ -858,7 +1033,7 @@
     if (input) input.readOnly = editing;
     if (send) send.disabled = editing || chatPaused() || !input?.value.trim();
     const notice = main.querySelector('#chat-save-alert');
-    if (!chatPaused()) {
+    if (checking || changingLine || !chatPaused()) {
       notice?.remove();
       return;
     }
@@ -875,6 +1050,9 @@
       '<button class="line-api-refresh" type="button" data-act="recover-chat"' + (recoveringChat ? ' disabled' : '') + '>' +
         (recoveringChat ? '處理中…' : chatOutdated && chatSaveFailed ? '放棄未儲存紀錄並載入' :
           chatOutdated ? '載入最新對話' : '重新嘗試儲存') + '</button></div>';
+    if (readIssue) box.innerHTML = '<strong>聊天紀錄暫時無法讀取</strong><span>' + readIssue + '</span><div>' +
+      '<button class="line-api-refresh" type="button" data-act="reload-chat-storage">重新讀取</button>' +
+      '<button class="line-api-refresh" type="button" data-act="chat-backups">查看本機備份</button></div>';
     if (!notice) {
       const header = main.querySelector('header');
       if (header) header.after(box);
@@ -886,6 +1064,7 @@
     if (outdated) chatOutdated = true;
     else chatSaveFailed = true;
     clearTimeout(chatSaveSyncTimer);
+    invalidateMemoryWork();
     setRoomsChangedElsewhere(true);
     updateChatControls();
     // 等這一則訊息的畫面處理完再停掉計時器，避免清掉尚未顯示的內容。
@@ -902,7 +1081,8 @@
   }
 
   function changedInOtherPage() {
-    return localStorage.getItem(CHAT_STORAGE_KEY) !== storedRoomsText || !!chatSaves?.activeChanged();
+    return localStorage.getItem(CHAT_STORAGE_KEY) !== storedRoomsText || !!chatSaves?.activeChanged() ||
+      parts.some(key => localStorage.getItem(key) !== seen.get(key));
   }
 
   // 儲存事件可能還沒送到，動手前與實際寫入前都再比對一次。
@@ -916,6 +1096,7 @@
   }
 
   function checkOtherChatPage() {
+    if (checking || changingLine || readIssue || isPurgingChat) return;
     try {
       if (!changedInOtherPage()) return;
       const busy = Object.values(flows).some(f => f.debouncing || f.abortController || f.playingBubbles ||
@@ -932,11 +1113,13 @@
 
   function loadLatestRooms(manual) {
     const raw = localStorage.getItem(CHAT_STORAGE_KEY);
-    if (!raw || !Array.isArray(JSON.parse(raw))) throw new Error('無法讀取最新對話');
+    if (!raw || !checkLocal()) throw new Error('無法讀取最新對話');
     clearTimeout(chatSaveSyncTimer);
     stopAllActiveFlowsForSwitch();
     invalidateMemoryWork();
-    const latest = loadRooms(false);
+    rememberParts();
+    unsaved.clear();
+    const latest = loadRooms();
     ROOMS.splice(0, ROOMS.length, ...latest);
     playerProfile = loadPlayerProfile();
     chatMemory = loadChatMemory();
@@ -998,6 +1181,12 @@
         loadLatestRooms(true);
       } else {
         if (changedInOtherPage()) { pauseChat(true); return; }
+        for (const [key, data] of unsaved) {
+          const text = JSON.stringify(data);
+          localStorage.setItem(key, text);
+          if (parts.includes(key)) seen.set(key, text);
+        }
+        unsaved.clear();
         storeRoomMessages();
         if (chatSaves) await chatSaves.syncActive(() => captureCurrentSaveData(true));
         if (changedInOtherPage()) { pauseChat(true); return; }
@@ -1106,6 +1295,7 @@
     }
 
     // 同步主線的預設主角卡（char_player）：以最後編輯時間較新的一邊為準
+    if (chatPaused()) return;
     const mainPlayer = saved.find(function (c) { return c && c.id === 'char_player'; });
     const localTs = Number(playerProfile._updatedAt) || 0;
     const localHasData = !!(
@@ -1252,6 +1442,7 @@
 
   /* 共用行事曆（日期、生日、存檔讀寫與 AI 近期行程由 chat/chat-calendar.js 提供） */
   const calendar = window.MaydayChatCalendar.create({
+    savePart, chatPaused,
     storageKey: CALENDAR_STORAGE_KEY,
     memberIds: MEMBER_IDS,
     members: MEMBERS,
@@ -1706,6 +1897,7 @@
   /* 背景大腦：訊息收發、已讀與打字節奏、泡泡播放、群聊接話與主動排程（chat/chat-engine.js） */
   engineMod = window.MaydayChatEngine.create({
     saveDrafts: savePersistedDrafts,
+    savePart, chatPaused,
     findAutoCalendarFrom: function (roomId, fromIdx) {
       return calendar && typeof calendar.findAutoEventsFrom === 'function'
         ? calendar.findAutoEventsFrom(roomId, fromIdx)
@@ -1901,11 +2093,17 @@
     refreshRoomBackUnreadBadge: refreshRoomBackUnreadBadge,
     onCloudReplies: applyCloudReplies,
     isChatPaused: chatPaused,
+    canWriteChat,
+    confirmDelivery: async () => {
+      if (!canWriteChat()) return false;
+      clearTimeout(chatSaveSyncTimer);
+      try { await chatSaves.syncActive(captureCurrentSaveData); return canWriteChat(); }
+      catch (err) { reportChatWriteError(err); return false; }
+    },
     render: render
   }) : null;
 
-  const chatSaves = window.MaydayChatSaves || null;
-  let chatSaveSyncTimer = null;
+
   const SEAMLESS_RESUME_MS = 6 * 60 * 60 * 1000;
   const SWITCH_PROMPT_GAP_MS = 24 * 60 * 60 * 1000;
   let seamlessResumeState = null; // { saveId, expiresAt, consumedRooms: {} }
@@ -1938,7 +2136,7 @@
   async function syncBgBeforeLeaveSave() {
     if (!bgPush) return;
     const st = bgPush.getState();
-    if (!st || !st.enabled) return;
+    if (!st || (!st.enabled && !st.pausedBySave)) return;
     try {
       await bgPush.pullNow();
     } catch (e) { /* ignore offline pull error */ }
@@ -2045,11 +2243,10 @@
     render(false);
     try {
       await syncBgBeforeLeaveSave();
-      const res = await chatSaves.switchTo(targetId, captureCurrentSaveData);
+      const res = await changeWorld(prepare => chatSaves.switchTo(targetId, captureCurrentSaveData, prepare));
       ui.savesBusy = false;
       if (res && res.ok) {
         if (!res.unchanged && res.data) {
-          applyLoadedSaveData(res.data);
           if (mode === 'seamless') activateSeamlessResume(targetId);
           else clearSeamlessResume();
           syncBgAfterEnterSave();
@@ -2120,8 +2317,8 @@
     };
   }
 
-  function reportChatWriteError() {
-    if (!chatPaused()) pauseChat(!!chatSaves?.activeChanged());
+  function reportChatWriteError(err) {
+    if (!chatPaused()) pauseChat(!!err?.outdated || !!chatSaves?.activeChanged());
   }
 
   function scheduleChatSaveSync() {
@@ -2129,7 +2326,9 @@
     if (chatSaveSyncTimer) clearTimeout(chatSaveSyncTimer);
     chatSaveSyncTimer = setTimeout(function () {
       chatSaveSyncTimer = null;
-      if (!chatPaused()) chatSaves.syncActive(captureCurrentSaveData).catch(reportChatWriteError);
+      if (!chatPaused()) chatSaves.syncActive(captureCurrentSaveData).then(state => {
+        if (state.copyWarning && chatVisible) showCalendarToast('聊天已儲存，但本機備份未更新，建議先匯出。', 'dismiss-cal-toast');
+      }).catch(reportChatWriteError);
     }, 1200);
   }
 
@@ -2148,11 +2347,6 @@
       flow.batchChars = 0;
       flow.readDone = true;
     });
-  }
-
-  function applyLoadedSaveData(data) {
-    storeLoadedSaveData(data, false);
-    activateStoredChat();
   }
 
   function storeLoadedSaveData(data, strict) {
@@ -2198,9 +2392,11 @@
   }
 
   function activateStoredChat() {
+    rememberParts();
+    unsaved.clear();
     stopAllActiveFlowsForSwitch();
     invalidateMemoryWork();
-    const normalizedRooms = loadRooms(false);
+    const normalizedRooms = loadRooms();
     ROOMS.splice.apply(ROOMS, [0, ROOMS.length].concat(normalizedRooms));
     playerProfile = loadPlayerProfile();
     chatMemory = loadChatMemory();
@@ -2260,6 +2456,7 @@
         localStorage.removeItem(CALENDAR_STORAGE_KEY);
       }
     } catch (e) { /* ignore */ }
+    rememberParts();
     const freshRooms = cloneData(DEFAULT_ROOMS);
     const todayStart = startOfLocalDay(Date.now());
     freshRooms.forEach(function (r, idx) { stampStarterDate(r, DEFAULT_ROOMS[idx], todayStart); });
@@ -2285,7 +2482,7 @@
     await loadApiSettings();
     await loadSharedWorldbooks();
     if (chatSaves) {
-      await chatSaves.syncActive(captureCurrentSaveData).catch(reportChatWriteError);
+      await chatSaves.syncActive(captureCurrentSaveData, true).catch(reportChatWriteError);
     }
     ui.view = 'list';
     render(false);
@@ -2298,7 +2495,7 @@
 
   document.addEventListener('input', function (e) {
     if (!isChatEventTarget(e.target)) return;
-    if (!e.target) return;
+    if (!e.target || (chatPaused() && e.target.id !== 'chat-input')) return;
     const glass = e.target.dataset?.chatGlass;
     if (glass === 'white' || glass === 'blur') {
       applyChatGlass({ ...ui.glass, [glass]: e.target.valueAsNumber });
@@ -3176,7 +3373,7 @@
     const timer = setTimeout(() => controller.abort(), 45000);
     let result;
     try {
-      result = await connection.callLLM(messages, null, null, apiState.active, controller.signal);
+      result = await connection.callLLM(messages, null, null, apiState.active, controller.signal, {kind:'voice',title:memberDisplayName(msg.senderId || room.id)+' · 語音語氣調整',parent:window.MaydayDiagnostics.links.get(msg)});
     } catch (err) {
       throw new Error(controller.signal.aborted ? '調整語氣逾時，已保留你的文字。' :
         '調整語氣失敗' + (err?.httpStatus ? '（' + err.httpStatus + '）' : '') + '，已保留你的文字。');
@@ -3369,13 +3566,14 @@
         text: text,
         scope: dm.noteScope === 'persist' ? 'persist' : 'next'
       };
-      showCalendarToast(room.aiNote.scope === 'persist' ? '已儲存「告訴 AI」（持續生效）' : '已儲存「告訴 AI」（僅下一輪）', 'dismiss-cal-toast');
     } else {
       delete room.aiNote;
-      showCalendarToast('已清除「告訴 AI」', 'dismiss-cal-toast');
     }
     ui.directorModal = null;
-    saveRooms();
+    if (saveRooms()) {
+      showCalendarToast(!text ? '已清除「告訴 AI」' : room.aiNote.scope === 'persist' ?
+        '已儲存「告訴 AI」（持續生效）' : '已儲存「告訴 AI」（僅下一輪）', 'dismiss-cal-toast');
+    }
     updateRoomOverlays();
   }
 
@@ -3482,6 +3680,8 @@
     }
     const act = btn.dataset.act;
     if (callMod && callMod.isActive() && callMod.handleAction(act)) return;
+    if (act === 'reload-chat-storage') { location.reload(); return; }
+    if (act === 'chat-backups') { window.MaydayMainHost?.openChatBackups(); return; }
     if (act === 'recover-chat') { recoverChat(); return; }
     if (act === 'emergency-chat-backup') {
       try { downloadEmergencyChat(); }
@@ -4817,14 +5017,13 @@
       ui.savesNotice = '';
       render(false);
       syncBgBeforeLeaveSave().then(function () {
-        return chatSaves.createBlank(ui.savesDraftName, captureCurrentSaveData, buildBlankSaveData);
+        return changeWorld(prepare => chatSaves.createBlank(ui.savesDraftName, captureCurrentSaveData, buildBlankSaveData, prepare));
       }).then(function (res) {
         ui.savesBusy = false;
         ui.savesMode = '';
         ui.savesDraftName = '';
         ui.savesBlankCarry = false;
         if (res && res.ok && res.data) {
-          applyLoadedSaveData(res.data);
           clearSeamlessResume();
           syncBgAfterEnterSave();
           if (wantCarry) {
@@ -4964,13 +5163,13 @@
       if (!chatSaves || !targetId || ui.savesBusy) return;
       ui.savesBusy = true;
       render(false);
-      chatSaves.deleteSave(targetId, captureCurrentSaveData).then(function (res) {
+      syncBgBeforeLeaveSave().then(() => changeWorld(prepare =>
+        chatSaves.deleteSave(targetId, captureCurrentSaveData, prepare))).then(function (res) {
         ui.savesBusy = false;
         ui.savesDeleteId = '';
         if (res && res.ok) {
           if (res.deletedActive && res.data) {
-            applyLoadedSaveData(res.data);
-            clearSeamlessResume();
+              clearSeamlessResume();
             syncBgAfterEnterSave();
             ui.savesNotice = res.switchedSave ? ('已刪除原存檔，並切換至「' + res.switchedSave.name + '」') : '已刪除原存檔';
           } else {
@@ -5742,8 +5941,6 @@
     };
   }
 
-  let isPurgingChat = false;
-
   async function validateFullBackup(bundle, options) {
     if (!bundle || typeof bundle !== 'object' || !Array.isArray(bundle.saves) || !bundle.saves.length) {
       throw new Error('備份檔裡沒有有效的聊天室資料');
@@ -5757,6 +5954,8 @@
 
   async function purgeAllData() {
     isPurgingChat = true;
+    clearTimeout(chatSaveSyncTimer);
+    invalidateMemoryWork();
     try { cancelProactiveDm(); } catch (e) {}
     try { stopAutoGroup(); } catch (e) {}
     const keys = [
@@ -5794,6 +5993,12 @@
     const previous = new Map();
     ui.savesBusy = true;
     try {
+      if (!append) {
+        await syncBgBeforeLeaveSave();
+        await chatSaves.syncActive(captureCurrentSaveData);
+        clearTimeout(chatSaveSyncTimer);
+        changingLine = true;
+      }
       await chatSaves.replaceAllSaves(bundle.saves, bundle.activeId, append, function (activeData) {
         // 聊天中的資料也有一份存在瀏覽器，整批寫入失敗時必須一起復原。
         [CHAT_STORAGE_KEY, PROFILE_STORAGE_KEY, MEMORY_STORAGE_KEY, CALENDAR_STORAGE_KEY, STATUS_STORAGE_KEY,
@@ -5812,10 +6017,12 @@
       changed.forEach(([key, value]) => { if (value !== null) localStorage.setItem(key, value); });
       throw err;
     } finally {
+      changingLine = false;
       ui.savesBusy = false;
     }
     if (!append) {
       activateStoredChat();
+      syncBgAfterEnterSave();
       if (bundle.glass && typeof bundle.glass === 'object') applyChatGlass(bundle.glass);
     }
     loadApiSettings(false);
@@ -6019,6 +6226,9 @@
     },
     close: closeChat,
     isOpen: function () { return chatVisible; },
+    chatStorageReady: () => chatReady,
+    needsRescue: () => !!readIssue,
+    restoreWorld, rescueWorld,
     canGoBack: canGoBackInChat,
     handleSystemBack: handleChatSystemBack,
     dismissNotification: function () { dismissDmNotification(true); },
@@ -6039,6 +6249,7 @@
 
   // 每 30 秒靜默刷新一次狀態列與私訊標題狀態，讓「在線（3 分鐘）」到期後會自然切回日常活動
   setInterval(function () {
+    if (chatPaused()) return;
     syncAllBusyReleases(Date.now());
     if (!chatVisible) return;
     if (ui.view === 'room' && ui.activeRoomId && !ui.activeRoomId.startsWith('group_')) {
@@ -6053,7 +6264,6 @@
   }, 30000);
 
   loadApiSettings();
-  loadChatProfiles();
   loadSharedWorldbooks();
   if (window.MaydayChatRealWorld) {
     window.MaydayChatRealWorld.configure({
@@ -6062,12 +6272,7 @@
     });
     window.MaydayChatRealWorld.refresh(false);
   }
-  if (chatSaves) {
-    chatSaves.init(captureCurrentSaveData).then(function () {
-      if (chatVisible && (ui.view === 'profile-menu' || ui.view === 'chat-saves')) render(false);
-    }).catch(reportChatWriteError);
-  }
-  if (chatSaveFailed) pauseChat(false);
+  chatReady = startChatStorage();
   window.addEventListener('focus', function () {
     checkOtherChatPage();
     loadSharedWorldbooks();
@@ -6088,13 +6293,12 @@
       if (window.MaydayChatRealWorld) window.MaydayChatRealWorld.refresh(false);
     }
   });
-  syncAllBusyReleases(Date.now());
   syncAppBadge();
   setInterval(checkProactiveDm, 30000);
   setInterval(checkProactiveGroup, 30000);
-  setInterval(function () { if (!document.hidden) touchReconnectSeen(); }, 60000);
+  setInterval(function () { if (!document.hidden && !chatPaused()) touchReconnectSeen(); }, 60000);
   document.addEventListener('visibilitychange', function () {
-    if (isPurgingChat) return;
+    if (chatPaused()) return;
     if (document.hidden) {
       if (typeof handlePageHidden === 'function') handlePageHidden();
       touchReconnectSeen();
@@ -6110,13 +6314,6 @@
       }
     }
   });
-  if (bgPush) {
-    bgPush.pullNow().then(function () {
-      setTimeout(checkReconnectCatchup, 1500);
-    });
-  } else {
-    setTimeout(checkReconnectCatchup, 2500);
-  }
   if (typeof navigator !== 'undefined' && navigator.serviceWorker && typeof navigator.serviceWorker.addEventListener === 'function') {
     navigator.serviceWorker.addEventListener('controllerchange', function () {
       if (bgPush && ui.menuOpen && ui.activeRoomId === 'room_test') bgPush.requestTestLog('read');

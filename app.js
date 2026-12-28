@@ -165,7 +165,8 @@ const appContext = {
   get pickRandomLyric() { return pickRandomLyric; },
   get PLAYER_NOW_FIELDS() { return PLAYER_NOW_FIELDS; },
   get purgeAllStorage() { return purgeAllStorage; },
-  get writeMinimalMainRecord() { return writeMinimalMainRecord; },
+  get storage() { return actionHandlers.storage; },
+  get openRecovery() { return actionHandlers.backups.openRecovery; },
   get RELATIONSHIP_GUIDE() { return RELATIONSHIP_GUIDE; },
   get releaseScreenWakeLock() { return releaseScreenWakeLock; },
   get render() { return render; },
@@ -351,7 +352,6 @@ const {
   flushSaveNow,
   loadSaved,
   purgeAllStorage,
-  writeMinimalMainRecord,
   saveNow,
   saveNowAsync,
   saveSoon
@@ -538,7 +538,15 @@ function needsLegacyProfilePatch(c) {
   return c && c.profile && !c.userEdited && c.profile.typing === undefined;
 }
 
+let toastTimer = null;
+window.__MDS_READING = true;
 const saved = await loadSaved();
+window.__MDS_READING = false;
+if (actionHandlers.storage.paused) {
+  window.__MDS_BOOTED = true;
+  actionHandlers.backups.openRecovery(actionHandlers.storage.paused);
+  return;
+}
 
 const state = Object.assign({
   simulatorTitle: '五月天｜戀愛模擬器',
@@ -2246,7 +2254,6 @@ function compressImageFile(file) {
 }
 
 /* ---------- toast ---------- */
-let toastTimer = null;
 function showToast(msg) {
   const host = document.getElementById('toast-host');
   if (!host) return;
@@ -3424,6 +3431,10 @@ function renderConfirmModal() {
             '<input type="checkbox" id="clear-opt-api">' +
             '<span class="export-opt-text"><strong>AI 與語音金鑰</strong><small>主線 API 連線設定與金鑰、Fish Audio 語音金鑰與語音快取</small></span>' +
           '</label>' +
+          '<label class="export-opt-row">' +
+            '<input type="checkbox" id="clear-opt-diagnostics">' +
+            '<span class="export-opt-text"><strong>生成紀錄</strong><small>本機保留的輸入、回覆與標記，未包含在遊戲備份中</small></span>' +
+          '</label>' +
           '<div class="warn-banner">' + icon('alertTriangle') +
             '<div>刪除後無法復原，建議先使用「匯出全部資料」留一份備份。</div>' +
           '</div>' +
@@ -3751,18 +3762,21 @@ function handleAction(act, el, e) {
       render();
       break;
 
-    case 'exit-save-and-leave':
-      if (guardNotGenerating('退出劇本')) break;
+    case 'exit-save-and-leave': {
+      if (guardNotGenerating('退出劇本') || actionHandlers.storage.saving) break;
       upsertAutoSave();
+      const scriptId = state.activeScriptId;
       state.activeScriptId = '';
-      state.unreadTurnRound = 0;
-      saveNow();
-      state.exitModalOpen = false;
-      state.sidebarOpen = false;
-      state.view = 'scripts';
-      render(true);
-      showToast('已儲存進度並退出劇本');
+      actionHandlers.storage.confirmSave('已儲存進度並退出劇本').then(ok => {
+        if (!ok) { state.activeScriptId = scriptId; return; }
+        state.unreadTurnRound = 0;
+        state.exitModalOpen = false;
+        state.sidebarOpen = false;
+        state.view = 'scripts';
+        render(true);
+      });
       break;
+    }
 
     case 'exit-leave-directly':
       if (guardNotGenerating('退出劇本')) break;
@@ -4417,7 +4431,8 @@ document.addEventListener('compositionend', function (e) {
 
 /* ---------- boot ---------- */
 try {
-  if (syncBuiltinItems()) saveSoon();
+  // 開啟另一個分頁只更新畫面中的內建素材，等玩家有操作再一起儲存。
+  if (syncBuiltinItems() && !saved) saveSoon();
 } catch (e) {
   try { console.warn('[builtin sync] 內建項目同步失敗，沿用目前存檔：', e && e.message); } catch (err) {}
 }
@@ -4452,6 +4467,7 @@ if (typeof location !== 'undefined' && (location.hash === '#settings' || locatio
   }
 }
 window.MaydayMainHost = {
+  openChatBackups: () => actionHandlers.backups.openRecovery('', true),
   rememberPage,
   syncBackGuard,
   getView: function () { return state.view; },

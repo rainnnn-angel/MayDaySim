@@ -1457,8 +1457,23 @@ function renderMessageEditor(m, ti, bi, mi) {
 }
 
 /* ---------- footer ---------- */
+const GENERAL_CHOICES = [
+  { key: 'A', text: '順其自然，讓事情繼續發展' },
+  { key: 'B', text: '保持觀望，暫時不做決定' },
+  { key: 'C', text: '主動出擊，掌握當下的主導權' },
+  { key: 'D', text: '換個方向，打破目前的局面' }
+];
+
+// 顯示、送出和回頭編輯都使用同一份清單，不改寫原回合的 AI 回覆。
+function currentStoryChoices() {
+  const { choices, turns, isGenerating } = appContext.state;
+  if (Array.isArray(choices) && choices.length) return choices;
+  return !isGenerating && turns.length ? GENERAL_CHOICES : [];
+}
+
 function renderChoicesList(cls, busy) {
-  const list = Array.isArray(appContext.state.choices) ? appContext.state.choices : [];
+  const list = currentStoryChoices();
+  if (!list.length) return '';
   const sel = appContext.state.selectedChoiceKeys || [];
   const isAutumnGame = !!appContext.state.lightTheme;
   return '<div class="' + cls + '">' + list.map((c) => {
@@ -1479,7 +1494,6 @@ function renderChoicesList(cls, busy) {
 
 function renderFooter() {
   const busy = appContext.state.isGenerating ? ' disabled' : '';
-  const list = Array.isArray(appContext.state.choices) ? appContext.state.choices : [];
   const sel = appContext.state.selectedChoiceKeys || [];
   const showFooterChoices = !!appContext.state.choicesExpanded;
   const placeholder = appContext.state.isGenerating
@@ -1505,9 +1519,7 @@ function renderFooter() {
     '</div>' +
     '<div class="choices-drawer" id="footer-choices-drawer">' +
       '<div class="choices-drawer-inner">' +
-        (list.length
-          ? renderChoicesList('choices', busy)
-          : '<div class="hint" style="padding:8px 14px 2px">本回無選項，可直接輸入或重骰。</div>') +
+        renderChoicesList('choices', busy) +
       '</div>' +
     '</div>' +
     '<div class="free-row">' +
@@ -1947,7 +1959,7 @@ async function runStorySummary(isAuto) {
      const res = await appContext.callLLM([
        { role: 'system', content: systemPrompt },
        { role: 'user', content: userContent + retryNote }
-     ]);
+     ], null, null, null, null, { kind: 'memory', source: window.MaydayDiagnostics.storySource(appContext), title: '主線劇情摘要' });
      let raw = String(res.content || '').trim();
      const fence = raw.match(/^```(?:xml)?\s*\n([\s\S]*?)\n```\s*$/i);
      if (fence) raw = fence[1].trim();
@@ -2015,7 +2027,7 @@ async function compressOldTimeline(batch, sumRef, runScriptId) {
          '只輸出精簡後的純文字，不要加任何多餘說明。'
      },
      { role: 'user', content: batch.sections.timeline }
-   ]);
+   ], null, null, null, null, { kind: 'memory', source: window.MaydayDiagnostics.storySource(appContext), title: '精簡遠期時間線' });
    if (appContext.state.storySummary !== targetSum || appContext.state.activeScriptId !== targetScriptId) return;
    const clean = String(res.content || '').trim();
    if (clean) {
@@ -2072,6 +2084,7 @@ function applyParsedNewNpcs(script, newNpcs) {
 
 function applyGeneratedTurnResult(result, opts) {
   const parsed = appContext.parseAIResponse(result.content);
+  opts.trace?.parsed(parsed, appContext.state.showPov);
   if (!parsed.blocks || !parsed.blocks.length) {
     throw new Error('模型沒有回傳可用正文，請重試');
   }
@@ -2114,6 +2127,7 @@ function applyGeneratedTurnResult(result, opts) {
   appContext.activeRunSaveOverride = null;
   appContext.upsertAutoSave();
   appContext.saveSoon();
+  opts.trace?.finish('回合已加入');
   if (appContext.state.storySummary && appContext.currentRound() >= (appContext.state.storySummary.nextAutoRound || 21) && !appContext.state.isSummarizing) {
     runStorySummary(true);
   }
@@ -2121,8 +2135,11 @@ function applyGeneratedTurnResult(result, opts) {
 }
 
 function applyCompletedBgTurn(job, result) {
+  const trace = window.MaydayDiagnostics.story(appContext, '背景領回', job.expectedRound, job.playerChoice?.text, job.aiNotes, job.traceId);
   try {
+    trace.response(result);
     const applied = applyGeneratedTurnResult(result, {
+      trace,
       playerChoice: job.playerChoice || null,
       aiNotes: Array.isArray(job.aiNotes) ? job.aiNotes : [],
       beforeSnap: job.beforeSnap || null,
@@ -2142,6 +2159,7 @@ function applyCompletedBgTurn(job, result) {
     }
     return true;
   } catch (err) {
+    trace.fail(err);
     appContext.showToast('領回背景回合失敗：' + ((err && err.message) || err));
     return false;
   }
@@ -2167,15 +2185,19 @@ async function attachRunningBgTurn(job) {
   }
 
   let generatedTurn = false;
+  const trace = window.MaydayDiagnostics.story(appContext, '背景領回', job.expectedRound, job.playerChoice?.text, job.aiNotes, job.traceId);
+
   try {
     const result = await appContext.streamBgJob({
       helperUrl: job.helperUrl,
       jobId: job.jobId,
       token: job.token,
-      onDelta: appContext.onStreamDelta,
+      onDelta: delta => { trace.progress(delta); appContext.onStreamDelta(delta); },
       signal: genCtrl ? genCtrl.signal : null
     });
+    trace.response(result);
     const applied = applyGeneratedTurnResult(result, {
+      trace,
       playerChoice: job.playerChoice || null,
       aiNotes: Array.isArray(job.aiNotes) ? job.aiNotes : [],
       beforeSnap: job.beforeSnap || null,
@@ -2192,6 +2214,7 @@ async function attachRunningBgTurn(job) {
     generatedTurn = true;
     return true;
   } catch (err) {
+    trace.fail(err);
     if (err && err.aborted) {
       appContext.lastGenAborted = true;
       appContext.showToast('已取消生成');
@@ -2223,7 +2246,7 @@ async function attachRunningBgTurn(job) {
   }
 }
 
-async function sendPlayerAction(tag, text, turnAiNotes) {
+async function sendPlayerAction(tag, text, turnAiNotes, action = '接續') {
   if (appContext.state.isGenerating) return false;
   const cleanText = String(text || '').trim();
   if (!cleanText) return false;
@@ -2238,7 +2261,7 @@ async function sendPlayerAction(tag, text, turnAiNotes) {
     styleEnabledAt: appContext.clone((appContext.state.styleEnabledAt && typeof appContext.state.styleEnabledAt === 'object') ? appContext.state.styleEnabledAt : {}),
     npcs: activeCast ? appContext.clone(activeCast.npcs || []) : []
   };
-  const availableChoices = appContext.clone(appContext.state.choices || []);
+  const availableChoices = appContext.clone(currentStoryChoices());
   const wasChoicesExpanded = !!appContext.state.choicesExpanded;
 
   const hasTurnAiNotes = Array.isArray(turnAiNotes);
@@ -2262,18 +2285,21 @@ async function sendPlayerAction(tag, text, turnAiNotes) {
   scrollGameToGenerating();
 
   let generatedTurn = false;
+  const expectedRound = appContext.state.turns.length ? appContext.currentRound() + 1 : 1;
+  const trace = window.MaydayDiagnostics.story(appContext, action, expectedRound, cleanText, aiNoteEntries);
   try {
-    const requestMessages = appContext.buildMessages(cleanText, aiNoteEntries);
+    const requestMessages = appContext.buildMessages(cleanText, aiNoteEntries, trace);
     const onDispatched = function () {
       // API 請求真的送出後才消耗「僅限下一輪」的指示；每輪持續的保留。
       if (!hasTurnAiNotes) consumeAiNoteOnceEntries(aiNoteEntries);
     };
-    const expectedRound = appContext.state.turns.length ? appContext.currentRound() + 1 : 1;
-    const request = appContext.isBgHelperReady()
+    const background = appContext.isBgHelperReady();
+    if (background) trace.request(requestMessages, appContext.activeProfile());
+    const request = background
       ? appContext.startAndStreamBgTurn({
-          messages: requestMessages,
+          messages: requestMessages, trace,
           onDispatched: onDispatched,
-          onDelta: appContext.onStreamDelta,
+          onDelta: delta => { trace.progress(delta); appContext.onStreamDelta(delta); },
           profile: null,
           signal: genCtrl ? genCtrl.signal : null,
           meta: {
@@ -2286,10 +2312,12 @@ async function sendPlayerAction(tag, text, turnAiNotes) {
             availableChoices: availableChoices
           }
         })
-      : appContext.callLLM(requestMessages, onDispatched, appContext.onStreamDelta, null, genCtrl ? genCtrl.signal : null);
+      : appContext.callLLM(requestMessages, onDispatched, appContext.onStreamDelta, null, genCtrl ? genCtrl.signal : null, trace);
 
     const result = await request;
+    if (background) trace.response(result);
     const applied = applyGeneratedTurnResult(result, {
+      trace,
       playerChoice: playerChoice,
       aiNotes: aiNoteEntries.map((entry) => entry.text),
       beforeSnap: beforeSnap,
@@ -2300,12 +2328,9 @@ async function sendPlayerAction(tag, text, turnAiNotes) {
     if (appContext.state.view !== 'game') {
       appContext.state.unreadTurnRound = appContext.currentRound();
       appContext.showToast('第 ' + appContext.state.unreadTurnRound + ' 回已生成完成，可以回到主線閱讀');
-    } else if (!parsed.choices.length || (appContext.state.showPov && !parsed.povs.length)) {
-      const missing = [];
-      if (!parsed.choices.length) missing.push('選項');
-      if (appContext.state.showPov && !parsed.povs.length) missing.push('視角');
+    } else if (appContext.state.showPov && !parsed.povs.length) {
       setTimeout(function () {
-        appContext.showToast('這次 AI 少了' + missing.join('與') + '，可以按「重骰」重新生成。');
+        appContext.showToast('這次 AI 少了視角，可以按「重骰」重新生成。');
       }, 500);
     } else if (addedNpcNames.length) {
       setTimeout(function () {
@@ -2315,6 +2340,7 @@ async function sendPlayerAction(tag, text, turnAiNotes) {
     generatedTurn = true;
     return true;
   } catch (err) {
+    trace.fail(err);
     appContext.state.choicesExpanded = wasChoicesExpanded;
     if (err && err.aborted) {
       appContext.lastGenAborted = true;
@@ -2398,6 +2424,7 @@ async function rerollFirstTurn() {
   const aiNoteInstruction = appContext.buildAiNoteInstruction(aiNoteEntries);
 
   const wasChoicesExpanded = !!appContext.state.choicesExpanded;
+  appContext.state.logRunId ||= window.MaydayDiagnostics.runId(appContext.state);
   appContext.activeRunSaveOverride = appContext.captureActiveRunSaveOverride();
   cast.npcs = (cast.npcs || []).filter(function (n) { return !n || !n.autoAdded; });
   appContext.state.editingChoiceIdx = -1;
@@ -2425,6 +2452,7 @@ async function rerollFirstTurn() {
   scrollGameToGenerating();
 
   let ok = false;
+  const trace = window.MaydayDiagnostics.story(appContext, '開局重骰', 1, '', aiNoteEntries);
   try {
     const enabledNames = appContext.getScriptCharacters(script, false)
       .filter(function (c) { return !c.isPlayer; })
@@ -2445,8 +2473,9 @@ async function rerollFirstTurn() {
     ];
     const result = await appContext.callLLM(msgs, function () {
       consumeAiNoteOnceEntries(aiNoteEntries);
-    }, appContext.onStreamDelta, null, genCtrl ? genCtrl.signal : null);
+    }, appContext.onStreamDelta, null, genCtrl ? genCtrl.signal : null, trace);
     const parsed = appContext.parseAIResponse(result.content);
+    trace.parsed(parsed, appContext.state.showPov);
     if (!parsed.blocks || !parsed.blocks.length) {
       throw new Error('模型沒有回傳可用正文，請重試');
     }
@@ -2478,6 +2507,7 @@ async function rerollFirstTurn() {
     appContext.activeRunSaveOverride = null;
     appContext.upsertAutoSave();
     appContext.saveSoon();
+    trace.finish('開局已加入');
     ok = true;
     if (appContext.state.view !== 'game') {
       appContext.state.unreadTurnRound = appContext.currentRound();
@@ -2488,6 +2518,7 @@ async function rerollFirstTurn() {
       }, 300);
     }
   } catch (err) {
+    trace.fail(err);
     const msg = (err && err.message) ? err.message : String(err);
     appContext.state.turns = backup.turns;
     appContext.state.meta = backup.meta;
@@ -2607,7 +2638,7 @@ async function rerollFromTurn(turnIdx, overrideChoice, skipConfirm) {
     const keepMaxRound = appContext.state.turns.length ? appContext.currentRound() : 0;
     rollbackSummaryRangesAfter(keepMaxRound);
 
-    const ok = await sendPlayerAction(useChoice.tag || '', useChoice.text, overrideChoice && overrideChoice.aiNotes);
+    const ok = await sendPlayerAction(useChoice.tag || '', useChoice.text, overrideChoice && overrideChoice.aiNotes, overrideChoice ? '修改後重骰' : '重骰');
     if (!ok) {
       appContext.state.turns = fullBackup.turns;
       appContext.state.meta = fullBackup.meta;
@@ -2999,7 +3030,7 @@ function handleAction(act, d) {
     }
 
     case 'choice': {
-      const list = Array.isArray(appContext.state.choices) ? appContext.state.choices : [];
+      const list = currentStoryChoices();
       const picked = list.find((c) => c.key === d.key);
       if (!picked) return;
       appContext.state.selectedChoiceKeys = [];
@@ -3021,7 +3052,7 @@ function handleAction(act, d) {
     case 'free-send': {
       if (appContext.state.isGenerating) return;
       const val = String(appContext.state.freeText || '').trim();
-      const list = Array.isArray(appContext.state.choices) ? appContext.state.choices : [];
+      const list = currentStoryChoices();
       const selKeys = Array.isArray(appContext.state.selectedChoiceKeys) ? appContext.state.selectedChoiceKeys : [];
       const selected = list.filter((c) => selKeys.indexOf(c.key) >= 0);
 

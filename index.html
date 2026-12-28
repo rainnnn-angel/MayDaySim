@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="styles/styles.css">
 <link rel="stylesheet" href="styles/themes/light-theme.css">
 <link rel="stylesheet" href="chat/chat-page.css">
+<link rel="stylesheet" href="main/settings/diagnostics.css">
 </head>
 <body>
 <div id="app" class="app">
@@ -100,6 +101,8 @@ if (!window.AIRP_DATA || !window.AIRP_DATA.__ready) {
 </script>
 <script src="data/lyrics.js"></script>
 <script src="vendor/opencc-full.js"></script>
+<script src="shared/diagnostics.js"></script>
+<script src="main/settings/diagnostics.js"></script>
 <script src="shared/display-language.js"></script>
 <!-- 功能檔案會先備妥各自的畫面和操作，再由 app.js 啟動 -->
 <script src="shared/member-profile.js"></script>
@@ -162,7 +165,7 @@ if (!window.AIRP_DATA || !window.AIRP_DATA.__ready) {
 <script>
 /* app.js 載入檢查：3 秒後還沒開機就顯示可讀的訊息（不是白畫面） */
 setTimeout(function () {
-  if (window.__MDS_BOOTED) return;
+  if (window.__MDS_BOOTED || window.__MDS_READING) return;
   var d = document.createElement('div');
   d.setAttribute('style', 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(1,2,5,.95);font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#edf2f8');
   d.innerHTML = '<div style="max-width:540px;border:1px solid rgba(239,68,68,.45);background:#140c0c;border-radius:14px;padding:22px 24px;line-height:1.8">' +

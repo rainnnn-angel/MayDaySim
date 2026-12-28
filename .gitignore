@@ -1,2 +1,4 @@
 # 內測電話模組只隨本機與內測站發佈。
 /chat/phone/
+/assets/phone/
+/call-preview.html

@@ -17,7 +17,6 @@ window.MaydayChatSaves = (function () {
 
   let dbConn = null;
   let useFallback = false;
-  let fallbackMap = null;
   let cachedMetaList = [];
   let cachedActiveId = '';
   let initialized = false;
@@ -36,161 +35,228 @@ window.MaydayChatSaves = (function () {
   }
 
   function readActiveId() {
-    try {
-      return String(localStorage.getItem(ACTIVE_ID_KEY) || '').trim();
-    } catch (e) {
-      return cachedActiveId || '';
-    }
+    return String(localStorage.getItem(ACTIVE_ID_KEY) || '').trim();
   }
 
   function writeActiveId(id) {
-    cachedActiveId = String(id || '').trim();
-    try {
-      if (cachedActiveId) localStorage.setItem(ACTIVE_ID_KEY, cachedActiveId);
-      else localStorage.removeItem(ACTIVE_ID_KEY);
-    } catch (e) { /* ignore */ }
+    if (id) localStorage.setItem(ACTIVE_ID_KEY, id);
+    else localStorage.removeItem(ACTIVE_ID_KEY);
+    cachedActiveId = id;
   }
 
   function openDb() {
     if (dbConn) return Promise.resolve(dbConn);
-    if (useFallback) return Promise.resolve(null);
-    return new Promise(function (resolve) {
-      if (typeof indexedDB === 'undefined') {
-        useFallback = true;
-        resolve(null);
-        return;
-      }
-      let req;
-      try {
-        req = indexedDB.open(DB_NAME, DB_VERSION);
-      } catch (e) {
-        useFallback = true;
-        resolve(null);
-        return;
-      }
-      req.onupgradeneeded = function () {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+    if (typeof indexedDB === 'undefined') {
+      useFallback = true;
+      return Promise.resolve(null);
+    }
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      const fail = () => {
+        clearTimeout(timer);
+        req.onsuccess = () => req.result.close();
+        reject(new Error('無法開啟聊天存檔'));
+      };
+      const timer = setTimeout(fail, 5000);
+      req.onblocked = req.onerror = fail;
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(STORE_NAME)) {
+          req.result.createObjectStore(STORE_NAME, { keyPath: 'id' });
         }
       };
-      req.onsuccess = function () {
-        dbConn = req.result;
-        dbConn.onclose = function () { dbConn = null; };
-        resolve(dbConn);
-      };
-      req.onerror = function () {
-        useFallback = true;
-        resolve(null);
-      };
-      req.onblocked = function () {
-        useFallback = true;
-        resolve(null);
+      req.onsuccess = () => {
+        clearTimeout(timer);
+        const db = dbConn = req.result;
+        db.onversionchange = () => { db.close(); dbConn = null; };
+        db.onclose = () => { if (dbConn === db) dbConn = null; };
+        resolve(db);
       };
     });
   }
 
   function readFallbackMap() {
-    if (fallbackMap) return fallbackMap;
-    fallbackMap = {};
-    try {
-      const raw = localStorage.getItem(FALLBACK_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') fallbackMap = parsed;
-      }
-    } catch (e) { /* ignore */ }
-    return fallbackMap;
+    const parsed = JSON.parse(localStorage.getItem(FALLBACK_KEY) || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('無法讀取聊天備援');
+    return Object.assign(Object.create(null), parsed);
   }
 
-  function writeFallbackMap() {
-    try {
-      localStorage.setItem(FALLBACK_KEY, JSON.stringify(fallbackMap || {}));
-    } catch (e) {
-      fallbackMap = null;
-      throw e;
-    }
+  // 世界線沿用字串編號。自動備份用陣列作為索引，不混入存檔列表或全站匯出。
+  const copies = ['recent', 'daily'];
+  const backupKey = (id, kind) => ['backup', id, kind];
+  let pending = Promise.resolve();
+  let copyWarning = false;
+
+  function run(db, mode, work) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, mode);
+      const store = tx.objectStore(STORE_NAME);
+      let result, error;
+      const timer = setTimeout(() => { try { tx.abort(); } catch (e) {} }, 15000);
+      tx.oncomplete = () => { clearTimeout(timer); resolve(result); };
+      tx.onabort = () => { clearTimeout(timer); reject(error || tx.error || new Error('聊天存檔操作失敗')); };
+      function step(fn) {
+        try { result = fn(); }
+        catch (e) { error = e; tx.abort(); }
+      }
+      step(() => work(store, step));
+    });
   }
 
   async function idbGetAll() {
     const db = await openDb();
-    if (!db) {
-      const map = readFallbackMap();
-      return Object.keys(map).map(function (k) { return clone(map[k]); });
-    }
-    return new Promise(function (resolve) {
-      try {
-        const tx = db.transaction(STORE_NAME, 'readonly');
-        const rq = tx.objectStore(STORE_NAME).getAll();
-        rq.onsuccess = function () {
-          resolve(Array.isArray(rq.result) ? rq.result : []);
-        };
-        rq.onerror = function () { resolve([]); };
-      } catch (e) {
-        resolve([]);
-      }
+    if (!db) return Object.values(readFallbackMap());
+    return run(db, 'readonly', (store, step) => {
+      const req = store.getAll(IDBKeyRange.upperBound([], true));
+      req.onsuccess = () => step(() => req.result);
     });
   }
 
   async function idbGet(id) {
-    if (!id) return null;
     const db = await openDb();
+    if (!db) return readFallbackMap()[id] || null;
+    return run(db, 'readonly', (store, step) => {
+      const req = store.get(id);
+      req.onsuccess = () => step(() => req.result);
+    });
+  }
+
+  function conflict() {
+    const err = new Error('另一頁已更新聊天存檔');
+    err.outdated = true;
+    throw err;
+  }
+
+  function validData(data) {
+    return Array.isArray(data?.rooms) && data.rooms.length > 0 &&
+      data.rooms.every(r => r && r.id && Array.isArray(r.messages) && r.messages.every(m => m && typeof m === 'object')) &&
+      (data.calendar == null || Array.isArray(data.calendar)) &&
+      ['profile','memory','status'].every(k => data[k] == null || (typeof data[k] === 'object' && !Array.isArray(data[k])));
+  }
+
+  function checkRecord(current, expected) {
+    if (activeChanged() || (expected ? !current || current.updatedAt !== expected.updatedAt : current)) conflict();
+  }
+
+  // 檢查與更新同時進行，避免慢一步的分頁蓋掉剛存好的訊息。
+  async function changeRecord(id, expected, change) {
+    const db = await openDb();
+    function apply(current, store) {
+      checkRecord(current, expected);
+      const next = change(current, store);
+      if (next && !validData(next.data)) throw new Error('聊天資料不完整');
+      if (store && next !== current) {
+        if (next) store.put(next);
+        else {
+          store.delete(id);
+          for (const kind of copies) store.delete(backupKey(id, kind));
+        }
+      }
+      return { current, next };
+    }
     if (!db) {
       const map = readFallbackMap();
-      return map[id] ? clone(map[id]) : null;
+      const result = apply(map[id], null);
+      if (result.next) map[id] = result.next;
+      else delete map[id];
+      localStorage.setItem(FALLBACK_KEY, JSON.stringify(map));
+      return result;
     }
-    return new Promise(function (resolve) {
-      try {
-        const tx = db.transaction(STORE_NAME, 'readonly');
-        const rq = tx.objectStore(STORE_NAME).get(id);
-        rq.onsuccess = function () { resolve(rq.result || null); };
-        rq.onerror = function () { resolve(null); };
-      } catch (e) {
-        resolve(null);
-      }
+    return run(db, 'readwrite', (store, step) => {
+      const req = store.get(id);
+      req.onsuccess = () => step(() => apply(req.result, store));
     });
   }
 
   async function idbPut(record) {
-    const db = await openDb();
-    if (!db) {
-      const map = readFallbackMap();
-      map[record.id] = clone(record);
-      writeFallbackMap();
-      return true;
-    }
-    return new Promise(function (resolve, reject) {
-      try {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).put(record);
-        tx.oncomplete = function () { resolve(true); };
-        tx.onabort = function () { reject(tx.error || new Error('儲存失敗')); };
-        tx.onerror = function () { reject(tx.error || new Error('儲存失敗')); };
-      } catch (e) {
-        reject(e);
-      }
-    });
+    await changeRecord(record.id, null, () => record);
   }
 
-  async function idbDelete(id) {
+  function snapshot(record, kind) {
+    const { rooms, profile, memory, calendar, status, proactiveDmNext, reconnect, proactiveGroup } = record.data;
+    const data = clone({ rooms: rooms.filter(r => !r.isTest && r.id !== 'room_test'),
+      profile, memory, calendar, status, proactiveDmNext, reconnect,
+      proactiveGroup: proactiveGroup && { enabled: proactiveGroup.enabled, next: proactiveGroup.next, last: proactiveGroup.last } });
+    data.rooms.forEach(room => { delete room.receivedIds; });
+    if (data.memory?.rooms) delete data.memory.rooms.room_test;
+    if (data.status) delete data.status.room_test;
+    if (data.reconnect?.callbacks) delete data.reconnect.callbacks.room_test;
+    if (data.profile?.proactivePrefs) delete data.profile.proactivePrefs.dailyLimit;
+    return { id: backupKey(record.id, kind), name: record.name, createdAt: record.createdAt,
+      updatedAt: record.updatedAt, data };
+  }
+
+  function progress(data) {
+    return JSON.stringify([data.rooms.filter(r => !r.isTest && r.id !== 'room_test').map(r => [r.id, r.messages, r.aiNote]),
+      data.memory, data.calendar, data.profile, data.proactiveGroup?.enabled, !!data.proactiveDmNext,
+      data.reconnect?.enabled, data.reconnect?.groupEnabled, data.reconnect?.callbacks]);
+  }
+
+  async function rotate(current, next) {
+    if (useFallback || current === next || next.progressAt !== next.updatedAt) return;
+    const now = next.progressAt;
+    const daily = new Date(current.progressAt || current.updatedAt).toDateString() !== new Date(now).toDateString();
     const db = await openDb();
-    if (!db) {
-      const map = readFallbackMap();
-      delete map[id];
-      writeFallbackMap();
-      return true;
-    }
-    return new Promise(function (resolve, reject) {
-      try {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).delete(id);
-        tx.oncomplete = function () { resolve(true); };
-        tx.onabort = function () { reject(tx.error || new Error('刪除失敗')); };
-        tx.onerror = function () { reject(tx.error || new Error('刪除失敗')); };
-      } catch (e) {
-        reject(e);
+    // 另存失敗時主存檔已經寫好。再次檢查編號，避免補回剛被刪除的世界線。
+    await run(db, 'readwrite', (store, step) => {
+      const check = store.get(next.id);
+      const recent = store.get(backupKey(next.id, 'recent'));
+      recent.onsuccess = () => step(() => {
+        if (check.result?.updatedAt !== next.updatedAt) return;
+        if (daily) store.put(snapshot(current, 'daily'));
+        if (!recent.result || now - recent.result.updatedAt >= 900000) store.put(snapshot(next, 'recent'));
+      });
+    });
+    copyWarning = false;
+  }
+
+  async function readCopies(id) {
+    const db = await openDb();
+    if (!db) throw new Error('瀏覽器目前無法使用本機備份');
+    const results = [];
+    await run(db, 'readonly', (store, step) => {
+      for (const kind of copies) {
+        const req = store.get(backupKey(id, kind));
+        req.onsuccess = () => step(() => {
+          const rec = req.result;
+          if (!validData(rec?.data)) { results.push({ kind, damaged: !!rec }); return; }
+          const memory = rec.data.memory;
+          const count = list => Array.isArray(list) ? list.length : 0;
+          const memories = ['aboutYou', 'recentLife', 'promises'].reduce((n, key) => n + count(memory?.shared?.[key]), 0)
+            + Object.values(memory?.rooms || {}).reduce((n, room) => n + count(room?.sharedMemories), 0);
+          results.push({ kind, ...toMeta(rec), memories, data: rec.data });
+        });
       }
     });
+    return results;
+  }
+
+  async function restoreCopy(id, item, asNew, prepare) {
+    await pending;
+    const source = (await readCopies(id)).find(s => s.kind === item.kind && s.updatedAt === item.updatedAt);
+    if (!source?.data) throw new Error('備份已更新，請重新選擇');
+    const expected = cachedMetaList.find(s => s.id === id);
+    if (!expected) conflict();
+    if (asNew) {
+      return importSavePayload({ format: 'mayday_sim_chat_save_v1', name: expected.name.slice(0, 24) + '（還原）',
+        updatedAt: Date.now(), data: source.data });
+    }
+    const { next } = await changeRecord(id, expected, (old, store) => {
+      if (!store || !validData(old.data)) throw new Error('無法保護原存檔，請改為新增世界線');
+      const now = Math.max(Date.now(), old.updatedAt + 1);
+      const rollback = snapshot(old, 'recent');
+      rollback.updatedAt = now;
+      store.put(rollback);
+      // 已領取的通知仍屬於此世界線，不隨進度倒退。
+      for (const room of source.data.rooms) {
+        const receipts = old.data.rooms.find(r => r.id === room.id)?.receivedIds;
+        if (receipts) room.receivedIds = receipts;
+      }
+      const changed = { ...old, updatedAt: now, progressAt: now, savedParts: [], data: source.data };
+      if (prepare) prepare(changed.data);
+      return changed;
+    });
+    cachedMetaList = sortMetaList(cachedMetaList.map(s => s.id === id ? toMeta(next) : s));
+    return { ok: true, save: toMeta(next) };
   }
 
   function buildSummary(data) {
@@ -252,7 +318,7 @@ window.MaydayChatSaves = (function () {
     return cachedMetaList;
   }
 
-  async function init(captureCurrentData) {
+  async function init(captureCurrentData, allowCreate = true) {
     if (initialized) {
       return { activeId: cachedActiveId, saves: cachedMetaList.slice() };
     }
@@ -260,6 +326,8 @@ window.MaydayChatSaves = (function () {
     initPromise = (async function () {
       let all = await idbGetAll();
       let activeId = readActiveId();
+      const created = !all.length;
+      if (!all.length && !allowCreate) throw new Error('找不到原本的世界線');
       if (!all.length) {
         const now = Date.now();
         const first = {
@@ -274,18 +342,12 @@ window.MaydayChatSaves = (function () {
         activeId = first.id;
         writeActiveId(activeId);
       } else {
-        const exists = all.some(function (r) { return r && r.id === activeId; });
-        if (!exists) {
-          const sorted = sortMetaList(all.map(toMeta));
-          activeId = sorted[0].id;
-          writeActiveId(activeId);
-        } else {
-          cachedActiveId = activeId;
-        }
+        if (!all.some(r => r && r.id === activeId)) activeId = sortMetaList(all.map(toMeta))[0].id;
+        cachedActiveId = activeId;
       }
       cachedMetaList = sortMetaList(all.map(toMeta));
       initialized = true;
-      return { activeId: cachedActiveId, saves: cachedMetaList.slice() };
+      return { created, activeId: cachedActiveId, saves: cachedMetaList.slice() };
     })();
     try {
       return await initPromise;
@@ -297,7 +359,7 @@ window.MaydayChatSaves = (function () {
   function getCachedState() {
     const active = cachedMetaList.find(function (s) { return s.id === cachedActiveId; }) || cachedMetaList[0] || null;
     return {
-      ready: initialized,
+      ready: initialized, copyWarning,
       activeId: cachedActiveId,
       activeName: active ? active.name : '主世界線',
       count: cachedMetaList.length,
@@ -306,45 +368,51 @@ window.MaydayChatSaves = (function () {
   }
 
   function activeChanged() {
-    return initialized && readActiveId() !== cachedActiveId;
+    try { return initialized && readActiveId() !== cachedActiveId; }
+    catch (err) { return true; }
   }
 
   async function reloadActive() {
-    if (useFallback) fallbackMap = null;
     await refreshMetaCache();
     const id = readActiveId();
     if (!cachedMetaList.some(rec => rec.id === id)) throw new Error('找不到使用中的聊天存檔');
     cachedActiveId = id;
   }
 
-  async function syncActive(captureCurrentData) {
-    if (!initialized) {
-      await init(captureCurrentData);
+  function syncActive(captureCurrentData, reset = false) {
+    const id = cachedActiveId;
+    const job = pending.then(async () => {
+      if (!initialized) await init(captureCurrentData);
+      if ((id && cachedActiveId !== id) || activeChanged()) conflict();
+      const expected = cachedMetaList.find(s => s.id === cachedActiveId);
+      if (!expected) conflict();
+      const { current, next } = await changeRecord(expected.id, expected, (old, store) => {
+        if (!old || !validData(old.data)) throw new Error('使用中的聊天存檔損壞');
+        const data = captureCurrentData();
+        if (reset && store) for (const kind of copies) store.delete(backupKey(old.id, kind));
+        if (!reset && JSON.stringify(data) === JSON.stringify(old.data)) return old;
+        const updatedAt = Math.max(Date.now(), old.updatedAt + 1);
+        const changed = reset || progress(data) !== progress(old.data);
+        const savedParts = ['mayday_sim_chat_profile_v1', 'mayday_sim_chat_memory_v1', 'mayday_sim_chat_calendar_v1']
+          .filter(key => localStorage.getItem(key) !== null);
+        return { ...old, savedParts, updatedAt, progressAt: changed ? updatedAt : old.progressAt || old.updatedAt, data };
+      });
+      cachedMetaList = sortMetaList(cachedMetaList.map(s => s.id === next.id ? toMeta(next) : s));
+      if (!reset) {
+        try { await rotate(current, next); }
+        catch (e) { copyWarning = true; }
+      }
       return getCachedState();
-    }
-    const expectedId = cachedActiveId;
-    const current = await idbGet(expectedId);
-    if (cachedActiveId !== expectedId || activeChanged()) throw new Error('另一頁已切換聊天存檔');
-    const now = Date.now();
-    const record = current
-      ? {
-          id: current.id,
-          name: current.name,
-          createdAt: current.createdAt || now,
-          updatedAt: now,
-          data: clone(captureCurrentData())
-        }
-      : {
-          id: cachedActiveId || makeSaveId(),
-          name: '主世界線',
-          createdAt: now,
-          updatedAt: now,
-          data: clone(captureCurrentData())
-        };
-    if (!cachedActiveId) writeActiveId(record.id);
-    await idbPut(record);
-    await refreshMetaCache();
-    return getCachedState();
+    });
+    pending = job.catch(() => {});
+    return job;
+  }
+
+  function enter(id, data, prepare) {
+    if (activeChanged()) conflict();
+    if (!validData(data)) throw new Error('這份聊天存檔不完整');
+    if (prepare) prepare(data);
+    writeActiveId(id);
   }
 
   function nextDefaultName(prefix) {
@@ -383,7 +451,7 @@ window.MaydayChatSaves = (function () {
     return { ok: true, save: toMeta(copy), state: getCachedState() };
   }
 
-  async function createBlank(nameInput, captureCurrentData, buildBlankData) {
+  async function createBlank(nameInput, captureCurrentData, buildBlankData, prepare) {
     await syncActive(captureCurrentData);
     const now = Date.now();
     const cleanName = String(nameInput || '').trim() || nextDefaultName('平行世界線');
@@ -396,12 +464,12 @@ window.MaydayChatSaves = (function () {
       data: blankData
     };
     await idbPut(record);
-    writeActiveId(record.id);
     await refreshMetaCache();
+    enter(record.id, blankData, prepare);
     return { ok: true, save: toMeta(record), data: clone(blankData), state: getCachedState() };
   }
 
-  async function switchTo(targetId, captureCurrentData) {
+  async function switchTo(targetId, captureCurrentData, prepare) {
     if (!targetId) return { ok: false, error: '找不到指定的存檔' };
     await init(captureCurrentData);
     if (targetId === cachedActiveId) {
@@ -412,8 +480,10 @@ window.MaydayChatSaves = (function () {
       return { ok: false, error: '找不到這份存檔，可能已被刪除' };
     }
     await syncActive(captureCurrentData);
-    writeActiveId(target.id);
-    await refreshMetaCache();
+    const latest = await idbGet(target.id);
+    if (!latest || latest.updatedAt !== target.updatedAt) conflict();
+    cachedMetaList = sortMetaList(cachedMetaList.map(s => s.id === latest.id ? toMeta(latest) : s));
+    enter(target.id, latest.data, prepare);
     return { ok: true, save: toMeta(target), data: clone(target.data), state: getCachedState() };
   }
 
@@ -422,13 +492,14 @@ window.MaydayChatSaves = (function () {
     if (!clean) return { ok: false, error: '存檔名稱不能為空' };
     const target = await idbGet(targetId);
     if (!target) return { ok: false, error: '找不到這份存檔' };
+    const expected = cachedMetaList.find(s => s.id === targetId);
+    await changeRecord(targetId, expected, (old) => ({ ...old, name: clean, updatedAt: Math.max(Date.now(), old.updatedAt + 1) }));
     target.name = clean;
-    await idbPut(target);
     await refreshMetaCache();
     return { ok: true, save: toMeta(target), state: getCachedState() };
   }
 
-  async function deleteSave(targetId, captureCurrentData) {
+  async function deleteSave(targetId, captureCurrentData, prepare) {
     await init(captureCurrentData);
     if (cachedMetaList.length <= 1) {
       return { ok: false, error: '至少要保留一份聊天存檔' };
@@ -436,18 +507,19 @@ window.MaydayChatSaves = (function () {
     const target = await idbGet(targetId);
     if (!target) return { ok: false, error: '找不到這份存檔' };
     const deletingActive = targetId === cachedActiveId;
-    await idbDelete(targetId);
-    await refreshMetaCache();
-    let switchedData = null;
-    let switchedSave = null;
-    if (deletingActive && cachedMetaList.length) {
-      const next = await idbGet(cachedMetaList[0].id);
-      if (next) {
-        writeActiveId(next.id);
-        switchedData = clone(next.data);
-        switchedSave = toMeta(next);
-      }
-    }
+    await pending;
+    const expected = cachedMetaList.find(s => s.id === targetId);
+    const remaining = cachedMetaList.filter(s => s.id !== targetId);
+    const switched = deletingActive && await idbGet(remaining[0].id);
+    if (deletingActive && switched?.updatedAt !== remaining[0].updatedAt) conflict();
+    if (deletingActive && !validData(switched?.data)) throw new Error('無法切換到下一份存檔');
+    await changeRecord(targetId, expected, () => {
+      if (deletingActive) enter(switched.id, switched.data, prepare);
+      return null;
+    });
+    cachedMetaList = remaining;
+    const switchedData = switched ? clone(switched.data) : null;
+    const switchedSave = switched ? toMeta(switched) : null;
     return {
       ok: true,
       deletedActive: deletingActive,
@@ -495,7 +567,7 @@ window.MaydayChatSaves = (function () {
     }
     const cleanData = clone(rawObj.data);
     cleanData.rooms = cleanData.rooms.filter(function (r) { return r && !r.isTest && r.id !== 'room_test'; });
-    if (!cleanData.rooms.length) {
+    if (!validData(cleanData)) {
       return { ok: false, error: '這個備份檔裡沒有有效的聊天室資料' };
     }
     const usedNames = new Set(cachedMetaList.map(function (s) { return s.name; }));
@@ -533,7 +605,6 @@ window.MaydayChatSaves = (function () {
       }
       if (prepareActive) prepareActive();
       localStorage.setItem(FALLBACK_KEY, JSON.stringify(next));
-      fallbackMap = next;
       return;
     }
     await new Promise(function (resolve, reject) {
@@ -565,6 +636,8 @@ window.MaydayChatSaves = (function () {
       .filter(function (rec) { return rec && rec.id && rec.data && typeof rec.data === 'object'; })
       .map(function (rec) {
         const copy = clone(rec);
+        delete copy.savedParts;
+        delete copy.progressAt;
         if (Array.isArray(copy.data.rooms)) {
           copy.data.rooms = copy.data.rooms.filter(function (r) { return r && !r.isTest && r.id !== 'room_test'; });
         }
@@ -583,7 +656,7 @@ window.MaydayChatSaves = (function () {
     const now = Date.now();
     const written = savesList.map(function (src, i) {
       const rooms = src?.data?.rooms;
-      if (!Array.isArray(rooms) || rooms.some(r => !r || !r.id || !Array.isArray(r.messages) ||
+      if (!validData(src?.data) || rooms.some(r => !r || !r.id || !Array.isArray(r.messages) ||
           r.messages.some(m => !m || typeof m !== 'object'))) throw new Error('第 ' + (i + 1) + ' 份聊天紀錄損壞');
       const cleanRooms = rooms.filter(r => !r.isTest && r.id !== 'room_test');
       const roomIds = new Set(cleanRooms.map(r => r.id));
@@ -614,6 +687,8 @@ window.MaydayChatSaves = (function () {
   }
 
   async function replaceAllSaves(savesList, activeId, append, prepareActive) {
+    await pending;
+    if (activeChanged()) conflict();
     const { written, target } = prepareSavesList(savesList, activeId, append);
     const meta = written.map(toMeta);
     const oldId = readActiveId();
@@ -633,6 +708,8 @@ window.MaydayChatSaves = (function () {
   }
 
   async function purgeAllSaves() {
+    await pending;
+    if (dbConn) await run(dbConn, 'readwrite', store => { store.clear(); });
     try {
       if (dbConn) {
         dbConn.close();
@@ -641,7 +718,6 @@ window.MaydayChatSaves = (function () {
     } catch (e) { /* ignore */ }
     try { localStorage.removeItem(ACTIVE_ID_KEY); } catch (e) { /* ignore */ }
     try { localStorage.removeItem(FALLBACK_KEY); } catch (e) { /* ignore */ }
-    fallbackMap = null;
     cachedMetaList = [];
     cachedActiveId = '';
     initialized = false;
@@ -662,6 +738,8 @@ window.MaydayChatSaves = (function () {
 
   return {
     init: init,
+    readCopies, restoreCopy, validData,
+    resetActiveCache(id) { cachedActiveId = id || ''; },
     getCachedState: getCachedState,
     nextDefaultName: nextDefaultName,
     syncActive: syncActive,

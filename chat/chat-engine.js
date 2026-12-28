@@ -98,9 +98,7 @@ window.MaydayChatEngine = (function () {
     }
 
     function saveReconnectState(st) {
-      try {
-        if (window.localStorage) localStorage.setItem(RECONNECT_KEY, JSON.stringify(st));
-      } catch (e) { /* ignore */ }
+      return deps.savePart(RECONNECT_KEY, st);
     }
 
     function isReconnectEnabled() {
@@ -186,9 +184,10 @@ window.MaydayChatEngine = (function () {
     }
 
     function touchReconnectSeen(nowTs) {
+      if (deps.chatPaused()) return;
       const st = readReconnectState();
       st.lastSeenAt = nowTs || Date.now();
-      saveReconnectState(st);
+      deps.savePart(RECONNECT_KEY, st, false);
     }
 
     const ROMANCE_GREETING_CHANCE = {
@@ -1003,15 +1002,25 @@ window.MaydayChatEngine = (function () {
       proactiveRequest = request;
       let feedback = '這次測試已取消。';
       if (manual) showDmTestStatus(memberDisplayName(room.id) + '正在準備私訊…');
+      const trace = window.MaydayDiagnostics.begin('chat', memberDisplayName(room.id) + ' · 主動私訊', { info: { 模式: manual ? '手動測試主動私訊' : '主動私訊' } });
+      trace.hide(apiState.active?.apiKey);
+      trace.content('告訴 AI', room.aiNote?.text);
       try {
-        const result = await getConnection().callLLM(buildChatMessages(room, true, proactiveMeta), null, null, apiState.active, request.controller.signal);
+        const promptMsgs = buildChatMessages(room, true, proactiveMeta, trace);
+        const result = await getConnection().callLLM(promptMsgs, null, null, apiState.active, request.controller.signal, trace);
         if (proactiveRequest !== request || nextProactiveTime() !== next || !canReceiveProactiveDm(manual) ||
-            !getRooms().includes(room) || ((manual || Boolean(callbackHint)) ? dmBlockReason(room) : evaluateDm(room, Date.now()).blocked)) return;
+            !getRooms().includes(room) || ((manual || Boolean(callbackHint)) ? dmBlockReason(room) : evaluateDm(room, Date.now()).blocked)) {
+          trace.finish('已取消或條件已變更', 'cancel');
+          return;
+        }
         const opening = parseChatResponse(result.content, room.id, true);
+        trace.step('辨識訊息', { 氣泡數: opening.bubbles.length, 不回覆: !!opening.noReply });
         if (opening.noReply || !opening.bubbles.length) {
+          trace.finish('未發送訊息');
           if (manual) feedback = '這次沒有想傳的話。';
           return;
         }
+        trace.finish('已收到主動私訊');
         // 第一則顯示通知，其餘沿用一般私訊的打字節奏，玩家插話就停。
         recordSpokenMemoryHits(room.id, opening.bubbles.map(function (b) { return b && b.text || ''; }).join('\n'));
         clearBusyRelease(room.id);
@@ -1024,6 +1033,7 @@ window.MaydayChatEngine = (function () {
         }
         if (manual) feedback = memberDisplayName(room.id) + '已傳來私訊，可到聊天室查看。';
       } catch (e) {
+        trace.fail(e);
         const reason = e && e.message ? String(e.message).trim() : '';
         if (manual) feedback = reason ? ('測試失敗：' + reason) : '測試失敗，請檢查 AI 連線或回覆格式。';
         else if (!request.controller.signal.aborted) proactiveError = '產生訊息失敗，已暫停。檢查 AI 設定後可關閉再開啟。';
@@ -1349,6 +1359,8 @@ window.MaydayChatEngine = (function () {
           const pushedMsg = room.isGroup
             ? { from: 'them', senderId: itemSpeakerId, text: item.text, time: replyTime, ts: replyTs }
             : { from: 'them', text: item.text, time: replyTime, ts: replyTs };
+          const sourceTrace = window.MaydayDiagnostics.links.get(item);
+          if (sourceTrace) window.MaydayDiagnostics.links.set(pushedMsg, sourceTrace);
           if (item.mediaType === 'voice' || item.mediaType === 'photo') {
             pushedMsg.mediaType = item.mediaType;
             if (item.mediaType === 'voice' && item.duration) pushedMsg.duration = item.duration;
@@ -1793,25 +1805,46 @@ window.MaydayChatEngine = (function () {
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
         flow.abortController = controller;
         const allowPrivate = automatic && !!nextProactiveTime() && !proactiveError;
-        const messages = buildGroupMessages(room, speakers, allowPrivate);
+        const trace = window.MaydayDiagnostics.begin('chat', '群聊 · 主動開話題', { info: { 模式: automatic ? '自動群聊開話題' : '手動群聊開話題' } });
+        trace.hide(apiState.active?.apiKey);
+        trace.content('告訴 AI', room.aiNote?.text);
+        const messages = buildGroupMessages(room, speakers, allowPrivate, trace);
         if (automatic) {
           const now = Date.now();
           const cfg = groupConfig(now);
           const effectiveLimit = getEffectiveGroupLimit(room, cfg, now);
           if (!onGroupSurface() || !cfg.enabled || effectiveLimit <= 0 || cfg.used >= effectiveLimit || groupError ||
-              String(ui.drafts[id] || '').trim() || now - cfg.last < initiative.groupGap) return;
+              String(ui.drafts[id] || '').trim() || now - cfg.last < initiative.groupGap) {
+            trace.finish('條件已變更，取消發送', 'cancel');
+            return;
+          }
           // 送出前記一次，失敗、取消或重開頁面都不會立刻重試。
           cfg.used++;
           cfg.last = now;
           cfg.next = now + initiative.groupGap;
-          if (!saveGroupConfig(cfg)) return;
+          if (!saveGroupConfig(cfg)) {
+            trace.finish('無法保存群聊設定，取消發送', 'cancel');
+            return;
+          }
         }
-        const result = await getConnection().callLLM(messages, null, null,
-          apiState.active, controller ? controller.signal : undefined);
-        if (flow.turnSeq !== seq || roomsChangedElsewhere) return;
+        let result;
+        try {
+          result = await getConnection().callLLM(messages, null, null,
+            apiState.active, controller ? controller.signal : undefined, trace);
+        } catch (callErr) {
+          trace.fail(callErr);
+          throw callErr;
+        }
+        if (flow.turnSeq !== seq || roomsChangedElsewhere) { trace.finish('已被新訊息取代', 'cancel'); return; }
         const parsed = parseGroupChatResponse(result.content, room, MAX_GROUP_START_BUBBLES);
         const bubbles = parsed.bubbles.filter(item => speakers.includes(item.senderId));
-        if (!bubbles.length) throw new Error('這次沒有人開口。');
+        trace.step('辨識訊息', { 氣泡數: bubbles.length });
+        if (!bubbles.length) {
+          const noSpeakErr = new Error('這次沒有人開口。');
+          trace.fail(noSpeakErr);
+          throw noSpeakErr;
+        }
+        trace.finish('已收到主動群聊');
         recordSpokenMemoryHits(room.id, bubbles.map(function (b) { return b && b.text || ''; }).join('\n'));
         // 只播放實際送出的群聊，插話時沿用一般群聊的中斷流程。
         if (automatic && (!groupConfig().enabled || document.hidden)) return;
@@ -1874,6 +1907,7 @@ window.MaydayChatEngine = (function () {
         if (flow.turnSeq !== mySeq) return;
       }
       if (!isProfileReady(apiState.active)) {
+        window.MaydayDiagnostics.begin('chat', room.isGroup ? '群聊' : memberDisplayName(room.id) + ' · 私訊').finish('尚未設定 AI 連線','error');
         flow.isTyping = false;
         flow.typingCharId = '';
         if (flow.reroll) return failReroll(room, flow, true);
@@ -1905,20 +1939,29 @@ window.MaydayChatEngine = (function () {
       const bp = getBgPush();
       // 雲端離線回覆只會追加訊息，無法確認舊對話仍相同。重骰留在這一頁完成。
       const useBgReply = !flow.reroll && !room.isTest && bp && typeof bp.isReplyBgReady === 'function' && bp.isReplyBgReady(apiState.active);
-      let bgReplyId = '';
+      const bgReplyId = useBgReply ? window.MaydayDiagnostics.uid() : '';
+      const trace = window.MaydayDiagnostics.begin('chat', (room.isGroup ? '群聊' : memberDisplayName(room.id) + ' · 私訊') + (flow.reroll ? ' · 重骰' : ''), { localId: bgReplyId && 'reply-' + bgReplyId });
+      trace.hide(apiState.active?.apiKey);
 
       try {
         const contextRoom = flow.reroll ? Object.assign({}, room, { messages: room.messages.slice(0, flow.reroll.start) }) : room;
         if (flow.reroll?.edit) contextRoom.messages[flow.reroll.start - 1] = flow.reroll.edit;
-        const promptMessages = room.isGroup ? buildGroupMessages(contextRoom) : buildChatMessages(contextRoom);
+        const inputs = [];
+        for (let i = contextRoom.messages.length - 1; i >= 0 && contextRoom.messages[i].from === 'me'; i--) {
+          inputs.unshift(contextRoom.messages[i].text || '');
+        }
+        trace.content('玩家輸入', inputs.join('\n'));
+        trace.content('告訴 AI', room.aiNote?.text);
+        trace.step('組裝聊天內容', { 玩家訊息數: inputs.length, 背景生成: !!useBgReply });
+        const promptMessages = room.isGroup ? buildGroupMessages(contextRoom, undefined, false, trace) : buildChatMessages(contextRoom, false, null, trace);
         let result;
         if (useBgReply) {
-          bgReplyId = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
-            ? crypto.randomUUID()
-            : ('rep-' + Date.now() + '-' + Math.random().toString(16).slice(2, 10));
           flow.bgReplyId = bgReplyId;
           flow.bgDetached = clientHidden;
+          trace.request(promptMessages, apiState.active);
+          trace.step('等待背景回覆');
           result = await bp.requestBgReply({
+            trace,
             replyId: bgReplyId,
             roomId: room.id,
             isGroup: Boolean(room.isGroup),
@@ -1934,10 +1977,11 @@ window.MaydayChatEngine = (function () {
             null,
             null,
             apiState.active,
-            controller ? controller.signal : undefined
+            controller ? controller.signal : undefined, trace
           );
         }
-        if (flow.turnSeq !== mySeq) return;
+        if (flow.turnSeq !== mySeq) { trace.finish('已被新訊息取代','cancel'); return; }
+        if (useBgReply) trace.response(result);
         flow.abortController = null;
         flow.bgReplyId = '';
         flow.bgDetached = false;
@@ -1948,6 +1992,8 @@ window.MaydayChatEngine = (function () {
         if ((!parsed.noReply && !parsed.bubbles.length) || (flow.reroll && (parsed.noReply || !parsed.bubbles.length))) {
           throw new Error('AI 沒有回傳可用文字');
         }
+        trace.step('辨識訊息', { 氣泡數: parsed.bubbles.length, 語音數: parsed.bubbles.filter(b=>b.mediaType==='voice').length });
+        parsed.bubbles.forEach(b=>window.MaydayDiagnostics.links.set(b, trace.id));
         const replyBubbles = parsed.bubbles.slice();
         function applyEffects() {
           if (room.aiNote && room.aiNote.scope === 'next') {
@@ -1997,15 +2043,20 @@ window.MaydayChatEngine = (function () {
           flow.reroll.applyEffects = applyEffects;
           flow.playingBubbles = true;
           playBubbleStep(roomId, mySeq, true);
+          trace.finish('已排入重骰回覆');
           return;
         }
         applyEffects();
         if (typeof document !== 'undefined' && document.hidden && useBgReply && !parsed.noReply && parsed.bubbles.length) {
           flushPendingBubblesAndNotify(room, flow, bp);
+          trace.finish('已交給背景聊天室');
           return;
         }
         advanceTurn(roomId, mySeq);
+        trace.finish(parsed.noReply ? '本次不回覆' : '回覆已交給聊天室');
       } catch (err) {
+        if (err?.bgDetached || (flow.bgDetached && !err?.aborted && !err?.httpStatus)) trace.step('已轉交背景，等待領回');
+        else trace.fail(err);
         if (flow.turnSeq !== mySeq) return;
         if (flow.reroll) return failReroll(room, flow, true);
         const wasDetached = Boolean(flow.bgDetached || (err && err.bgDetached));
@@ -2064,6 +2115,8 @@ window.MaydayChatEngine = (function () {
           if (item.mediaType === 'voice' && item.duration) pushedMsg.duration = item.duration;
           if (item.voiceCues) pushedMsg.voiceCues = item.voiceCues;
         }
+        const origin = window.MaydayDiagnostics.links.get(item);
+        if (origin) window.MaydayDiagnostics.links.set(pushedMsg, origin);
         room.messages.push(pushedMsg);
         const previewText = pushedMsg.mediaType === 'voice'
           ? ('［語音 ' + (pushedMsg.duration || Math.max(2, Math.min(59, Math.round(String(item.text || '').length / 3.8) + 1))) + '"］')
@@ -2120,7 +2173,7 @@ window.MaydayChatEngine = (function () {
       });
     }
 
-    function applyCloudReplies(replies) {
+    function applyCloudReplies(replies, accepted) {
       if (!Array.isArray(replies) || !replies.length) return 0;
       const rooms = getRooms();
       let totalAdded = 0;
@@ -2131,6 +2184,9 @@ window.MaydayChatEngine = (function () {
         const room = rooms.find(function (r) { return r && r.id === rep.roomId; });
         if (!room || room.isTest) return;
 
+        const trace = window.MaydayDiagnostics.begin('chat', (room.isGroup ? '群聊' : memberDisplayName(room.id)) + ' · 背景領回', { resume: rep.replyId || rep.id ? 'reply-' + (rep.replyId || rep.id) : '', info: { 聊天室: room.isGroup ? groupDisplayTitle(room) : memberDisplayName(room.id), 模式: '背景領回' } });
+        trace.hide(apiState.active?.apiKey);
+        trace.response({ content: rep.rawContent, usage: rep.usage, model: rep.model, finish: rep.finish_reason || rep.finish });
         let parsed = null;
         try {
           parsed = room.isGroup
@@ -2139,7 +2195,9 @@ window.MaydayChatEngine = (function () {
         } catch (e) {
           parsed = null;
         }
-        if (!parsed) return;
+        if (!parsed) { trace.finish('無法辨識背景訊息','error'); return; }
+        trace.step('已辨識背景回覆',{ 氣泡數: parsed.bubbles?.length || 0 });
+        parsed.bubbles?.forEach(b=>window.MaydayDiagnostics.links.set(b, trace.id));
 
         const flow = flows[room.id];
         if (flow) {
@@ -2176,7 +2234,11 @@ window.MaydayChatEngine = (function () {
         }
 
         const bubbles = (!parsed.noReply && Array.isArray(parsed.bubbles)) ? parsed.bubbles : [];
-        if (!bubbles.length) return;
+        if (!bubbles.length) {
+          accepted?.(room, 'pendingReplies', rep);
+          trace.finish(parsed.noReply ? '本次不回覆' : '沒有可用回覆', parsed.noReply ? 'ok' : 'warn');
+          return;
+        }
 
         recordSpokenMemoryHits(room.id, bubbles.map(function (b) { return b && b.text || ''; }).join('\n'));
         const viewingThis = isChatOpen() && ui.view === 'room' && ui.activeRoomId === room.id;
@@ -2189,6 +2251,8 @@ window.MaydayChatEngine = (function () {
           const pushedMsg = room.isGroup
             ? { from: 'them', senderId: itemSpeakerId, text: item.text, time: replyTime, ts: replyTs }
             : { from: 'them', text: item.text, time: replyTime, ts: replyTs };
+          const sourceTrace = window.MaydayDiagnostics.links.get(item);
+          if (sourceTrace) window.MaydayDiagnostics.links.set(pushedMsg, sourceTrace);
           if (item.mediaType === 'voice' || item.mediaType === 'photo') {
             pushedMsg.mediaType = item.mediaType;
             if (item.mediaType === 'voice' && item.duration) pushedMsg.duration = item.duration;
@@ -2212,11 +2276,12 @@ window.MaydayChatEngine = (function () {
           totalAdded += 1;
         });
 
+        accepted?.(room, 'pendingReplies', rep);
+        trace.finish('背景回覆已加入聊天室');
         maybeTriggerAutoMemory(room.id);
       });
 
       if (totalAdded > 0) {
-        saveRooms();
         if (activeRoomTouched) {
           updateRoomSurface(true);
         } else if (isChatOpen()) {
@@ -2626,15 +2691,26 @@ window.MaydayChatEngine = (function () {
             silentDays: evaluateDm(targetRoom, now).silentDays
           };
           if (!recordProactiveAttempt(targetRoom.id, now)) return;
-          const result = await getConnection().callLLM(buildChatMessages(targetRoom, true, proactiveMeta), null, null, apiState.active);
-          if (roomsChangedElsewhere || !getRooms().includes(targetRoom)) return;
-          const opening = parseChatResponse(result.content, targetRoom.id, true);
-          if (!opening.noReply && opening.bubbles.length) {
-            const bubbles = opening.bubbles.slice(0, 2);
-            recordSpokenMemoryHits(targetRoom.id, bubbles.map(function (b) { return b && b.text || ''; }).join('\n'));
-            bubbles.forEach(function (b, idx) {
-              pushIncomingDmBubble(targetRoom.id, b.text, idx === 0, true, retroTs + idx * 45000);
-            });
+          const trace = window.MaydayDiagnostics.begin('chat', memberDisplayName(targetRoom.id) + ' · 回線私訊', { info: { 模式: '回線私訊' } });
+          trace.hide(apiState.active?.apiKey);
+          trace.content('告訴 AI', targetRoom.aiNote?.text);
+          try {
+            const promptMsgs = buildChatMessages(targetRoom, true, proactiveMeta, trace);
+            const result = await getConnection().callLLM(promptMsgs, null, null, apiState.active, null, trace);
+            if (roomsChangedElsewhere || !getRooms().includes(targetRoom)) { trace.finish('已取消或房間變更', 'cancel'); return; }
+            const opening = parseChatResponse(result.content, targetRoom.id, true);
+            trace.step('辨識訊息', { 氣泡數: opening.bubbles.length, 不回覆: !!opening.noReply });
+            trace.finish(opening.noReply || !opening.bubbles.length ? '未發送回線私訊' : '已收到回線私訊');
+            if (!opening.noReply && opening.bubbles.length) {
+              const bubbles = opening.bubbles.slice(0, 2);
+              recordSpokenMemoryHits(targetRoom.id, bubbles.map(function (b) { return b && b.text || ''; }).join('\n'));
+              bubbles.forEach(function (b, idx) {
+                pushIncomingDmBubble(targetRoom.id, b.text, idx === 0, true, retroTs + idx * 45000);
+              });
+            }
+          } catch (traceErr) {
+            trace.fail(traceErr);
+            throw traceErr;
           }
         } catch (e) {
           // 離線補訊失敗安靜略過，不彈錯打擾玩家
@@ -2659,36 +2735,46 @@ window.MaydayChatEngine = (function () {
           const speakers = MEMBER_IDS.slice();
           reconnectRunning = true;
           try {
-            const promptMsgs = buildGroupMessages(groupRoom, speakers, false);
-            if (promptMsgs.length) {
-              promptMsgs[promptMsgs.length - 1].content += '\n\n【離線期間群聊】這是你們在 ' + formatRetroTimeLabel(gRetroTs) + '（玩家不在線期間）聊的一小段輕鬆日常（3～6 則即可），玩家重新上線時才會看到。';
-            }
-            if (!recordProactiveGroupAttempt(now)) return;
-            const result = await getConnection().callLLM(promptMsgs, null, null, apiState.active);
-            if (roomsChangedElsewhere || !getRooms().includes(groupRoom)) return;
-            const parsed = parseGroupChatResponse(result.content, groupRoom, 6);
-            const bubbles = (parsed.bubbles || []).filter(function (item) { return speakers.includes(item.senderId); }).slice(0, 6);
-            if (bubbles.length) {
-              recordSpokenMemoryHits(GROUP_ROOM_ID, bubbles.map(function (b) { return b && b.text || ''; }).join('\n'));
-              const viewingGroup = isChatOpen() && ui.view === 'room' && ui.activeRoomId === GROUP_ROOM_ID;
-              bubbles.forEach(function (b, idx) {
-                const bTs = gRetroTs + idx * 35000;
-                const bTime = formatTimeOf(new Date(bTs));
-                groupRoom.messages.push({ from: 'them', senderId: b.senderId, text: b.text, time: bTime, ts: bTs });
-                groupRoom.preview = memberDisplayName(b.senderId) + '：' + b.text;
-                groupRoom.time = bTime;
-                groupRoom.lastActivityAt = Math.max(Number(groupRoom.lastActivityAt) || 0, bTs);
-                if (!viewingGroup) groupRoom.unread = (groupRoom.unread || 0) + 1;
-              });
-              saveRooms();
-              if (viewingGroup) {
-                updateRoomSurface(true);
-              } else if (ui.view === 'list') {
-                const resultsEl = document.getElementById('chat-list-results');
-                if (resultsEl) resultsEl.innerHTML = renderListResultsHTML();
-              } else if (ui.view === 'room') {
-                refreshRoomBackUnreadBadge();
+            const trace = window.MaydayDiagnostics.begin('chat', '群聊 · 回線', { info: { 模式: '群聊回線' } });
+            trace.hide(apiState.active?.apiKey);
+            trace.content('告訴 AI', groupRoom.aiNote?.text);
+            try {
+              const promptMsgs = buildGroupMessages(groupRoom, speakers, false, trace);
+              if (promptMsgs.length) {
+                promptMsgs[promptMsgs.length - 1].content += '\n\n【離線期間群聊】這是你們在 ' + formatRetroTimeLabel(gRetroTs) + '（玩家不在線期間）聊的一小段輕鬆日常（3～6 則即可），玩家重新上線時才會看到。';
               }
+              if (!recordProactiveGroupAttempt(now)) { trace.finish('已達上限，取消發送', 'cancel'); return; }
+              const result = await getConnection().callLLM(promptMsgs, null, null, apiState.active, null, trace);
+              if (roomsChangedElsewhere || !getRooms().includes(groupRoom)) { trace.finish('已取消或房間變更', 'cancel'); return; }
+              const parsed = parseGroupChatResponse(result.content, groupRoom, 6);
+              const bubbles = (parsed.bubbles || []).filter(function (item) { return speakers.includes(item.senderId); }).slice(0, 6);
+              trace.step('辨識訊息', { 氣泡數: bubbles.length });
+              trace.finish(bubbles.length ? '已收到群聊回線' : '未發送群聊回線');
+              if (bubbles.length) {
+                recordSpokenMemoryHits(GROUP_ROOM_ID, bubbles.map(function (b) { return b && b.text || ''; }).join('\n'));
+                const viewingGroup = isChatOpen() && ui.view === 'room' && ui.activeRoomId === GROUP_ROOM_ID;
+                bubbles.forEach(function (b, idx) {
+                  const bTs = gRetroTs + idx * 35000;
+                  const bTime = formatTimeOf(new Date(bTs));
+                  groupRoom.messages.push({ from: 'them', senderId: b.senderId, text: b.text, time: bTime, ts: bTs });
+                  groupRoom.preview = memberDisplayName(b.senderId) + '：' + b.text;
+                  groupRoom.time = bTime;
+                  groupRoom.lastActivityAt = Math.max(Number(groupRoom.lastActivityAt) || 0, bTs);
+                  if (!viewingGroup) groupRoom.unread = (groupRoom.unread || 0) + 1;
+                });
+                saveRooms();
+                if (viewingGroup) {
+                  updateRoomSurface(true);
+                } else if (ui.view === 'list') {
+                  const resultsEl = document.getElementById('chat-list-results');
+                  if (resultsEl) resultsEl.innerHTML = renderListResultsHTML();
+                } else if (ui.view === 'room') {
+                  refreshRoomBackUnreadBadge();
+                }
+              }
+            } catch (traceErr) {
+              trace.fail(traceErr);
+              throw traceErr;
             }
           } catch (e) {
             // 群聊補訊失敗安靜略過

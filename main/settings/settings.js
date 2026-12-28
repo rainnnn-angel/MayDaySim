@@ -88,6 +88,7 @@ function renderSettings() {
   lastRenderedSettingsPage = page;
   let inner;
   if (page === 'api') inner = renderApiPage();
+  else if (page === 'diagnostics') inner = window.renderDiagnostics(appContext);
   else if (page === 'voice') inner = renderVoicePage();
   else if (page === 'lorebook') inner = renderLorebookPage();
   else if (page === 'style') inner = renderStylePage();
@@ -253,6 +254,11 @@ function renderSettingsMenu() {
         '<span class="nav-text"><span class="nav-title">語音合成</span><span class="nav-desc">Fish Audio · ' + (voiceOn ? '已開啟，點播放才生成' : '已關閉，使用模擬播放') + '</span></span>' +
         '<span class="nav-arrow">' + appContext.icon('chevronRight') + '</span>' +
       '</button>' +
+      '<button class="nav-card settings-menu-card" data-act="settings-page" data-page="diagnostics">' +
+        '<span class="nav-icon">' + appContext.icon('clock') + '</span>' +
+        '<span class="nav-text"><span class="nav-title">生成紀錄</span><span class="nav-desc">查看生成步驟、標記問題與匯出紀錄</span></span>' +
+        '<span class="nav-arrow">' + appContext.icon('chevronRight') + '</span>' +
+      '</button>' +
       '<button class="nav-card settings-menu-card" data-act="open-chat-settings">' +
         '<span class="nav-icon">' + appContext.icon('chatBubbles') + '</span>' +
         '<span class="nav-text"><span class="nav-title">聊天室設定</span><span class="nav-desc">個人檔案、總記憶庫、行事曆、主動訊息、聊天存檔</span></span>' +
@@ -318,6 +324,7 @@ function renderSettingsMenu() {
         '<label class="backup-row" tabindex="0" role="button">匯入全部資料' +
           '<input type="file" accept=".json,application/json" data-backup-import style="display:none">' +
         '</label>' +
+        '<button class="backup-row" data-act="local-backups">本機自動備份</button>' +
         '<button class="backup-row settings-delete" data-act="data-clear-all">刪除所有資料</button>' +
       '</div>' +
       '<div class="backup-hint">匯出時可自選主線故事、聊天室、世界書與偏好設定，以及 API 金鑰（預設全選、不含金鑰）；匯入時只會覆蓋備份檔內包含的項目。</div>' +
@@ -1160,7 +1167,7 @@ async function resolveAutoEntries(summaryText, signal) {
     '\n\n【玩家開局設定】\n' + String(summaryText || '（未提供，請只依劇本與既有設定判斷，不確定就不要挑）').slice(0, 4000) +
     '\n\n【可選條目】\n' + lines;
   try {
-    const res = await appContext.callLLM([{ role: 'system', content: sys }, { role: 'user', content: user }], null, null, null, signal || null);
+    const res = await appContext.callLLM([{ role: 'system', content: sys }, { role: 'user', content: user }], null, null, null, signal || null, {title:'開局世界書判定'});
     let raw = String(res.content || '').trim();
     const a = raw.indexOf('{');
     const b = raw.lastIndexOf('}');
@@ -2174,9 +2181,8 @@ function handleAction(act, el, e, d) {
 
     case 'entry-done':
       appContext.state.wbPage = 2;
-      appContext.saveSoon();
+      appContext.storage.confirmSave('已儲存條目設定');
       appContext.render(true);
-      appContext.showToast('已儲存條目設定');
       break;
 
     case 'wb-auto-redetect':

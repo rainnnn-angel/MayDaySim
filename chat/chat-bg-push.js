@@ -316,6 +316,7 @@ window.MaydayChatBgPush = (function () {
       const bodyObj = {
         deviceId: st.deviceId,
         token: st.token,
+        saveId: getActiveChatSaveId(),
         replyId: opts.replyId,
         roomId: opts.roomId,
         isGroup: Boolean(opts.isGroup),
@@ -371,10 +372,14 @@ window.MaydayChatBgPush = (function () {
         signal: opts.signal || undefined,
         keepalive: useKeepalive
       });
+      opts.trace?.step('收到背景幫手回應',{HTTP:res.status, 請求字數:bodyStr.length});
       let data = null;
       try { data = await res.json(); } catch (e) { /* ignore */ }
       if (!res.ok) {
-        throw new Error((data && data.error) || ('背景幫手回應錯誤（HTTP ' + res.status + '）'));
+        const err = new Error((data && data.error) || ('背景幫手回應錯誤（HTTP ' + res.status + '）'));
+        err.httpStatus = res.status;
+        err.serviceMessage = data?.error?.message ?? data?.error;
+        throw err;
       }
       if (data && data.deliveredBg) {
         const err = new Error('已切到背景繼續回覆');
@@ -386,7 +391,7 @@ window.MaydayChatBgPush = (function () {
         err.aborted = true;
         throw err;
       }
-      return { content: String((data && data.content) || '') };
+      return { content: String((data && data.content) || ''), usage:data?.usage, model:data?.model, finish:data?.finish_reason };
     }
 
     function detachBgReply(replyId) {
@@ -697,6 +702,7 @@ window.MaydayChatBgPush = (function () {
         if (!subRes.ok) throw new Error(subRes.error);
 
         const payload = buildSyncPayload(readState(), subRes.subscription, profile);
+        payload.saveId = getActiveChatSaveId();
         if (!payload.members.length && !(payload.group && payload.group.enabled)) {
           throw new Error('目前主動私訊與主動群聊皆無可同步對象，請至少開啟一位成員或主動群聊');
         }
@@ -715,7 +721,7 @@ window.MaydayChatBgPush = (function () {
           current.pausedBySave = false;
         }
         current.pendingDisable = false;
-        current.syncedSaveId = getActiveChatSaveId();
+        current.syncedSaveId = payload.saveId;
         current.lastSyncedAt = Date.now();
         writeState(current);
         if (payload.hidePreview === current.hidePreview) {
@@ -761,7 +767,7 @@ window.MaydayChatBgPush = (function () {
     // 切到沒有全天主動訊息的存檔時，停止上一份存檔的雲端排程。
     // 只有本機先前啟用過、因切檔暫停的通知，才會在切回時恢復。
     async function syncAfterSaveSwitch() {
-      flushStashedForActiveSave();
+      await pullNow();
       const st = readState();
       if (!isAnyProactiveFull()) {
         if (st.enabled || enabling) await disable(true, st.enabled || st.pausedBySave);
@@ -779,7 +785,7 @@ window.MaydayChatBgPush = (function () {
         const cur = readState();
         if (!cur.pendingDisable || cur.enabled) return;
         try {
-          await postJson('/api/chat/disable', { deviceId: cur.deviceId, token: cur.token }, true);
+          await postJson('/api/chat/disable', { deviceId: cur.deviceId, token: cur.token, pause: cur.pausedBySave }, true);
           const latest = readState();
           if (!latest.enabled) {
             latest.pendingDisable = false;
@@ -817,7 +823,7 @@ window.MaydayChatBgPush = (function () {
       if (shouldNotifyCloud) {
         await enqueueSettings(async function () {
           try {
-            await postJson('/api/chat/disable', { deviceId: st.deviceId, token: st.token }, true);
+            await postJson('/api/chat/disable', { deviceId: st.deviceId, token: st.token, pause: st.pausedBySave }, true);
             const latest = readState();
             if (!latest.enabled) {
               latest.pendingDisable = false;
@@ -1172,7 +1178,9 @@ window.MaydayChatBgPush = (function () {
       }
     }
 
-    function deliverCloudItems(replies, batches) {
+    function deliverCloudItems(replies, batches, accept) {
+      let received = false;
+      const accepted = (room, kind, item) => { received = true; accept?.(room, kind, item); };
       const safeReplies = Array.isArray(replies) ? replies : [];
       const safeBatches = Array.isArray(batches) ? batches : [];
       if (!safeReplies.length && !safeBatches.length) return 0;
@@ -1184,7 +1192,7 @@ window.MaydayChatBgPush = (function () {
 
       if (safeReplies.length && typeof onCloudReplies === 'function') {
         try {
-          addedTotal += Number(onCloudReplies(safeReplies)) || 0;
+          addedTotal += Number(onCloudReplies(safeReplies, accepted)) || 0;
         } catch (e) { /* ignore */ }
       }
 
@@ -1233,6 +1241,10 @@ window.MaydayChatBgPush = (function () {
           batchAdded += 1;
         });
 
+        if (batchAdded > 0) {
+          accepted(room, 'pending', batch);
+          if (room.isTest) requestTestLog('pull', room.id);
+        }
         if (batchAdded > 0 && batch.proactive && !room.isTest) {
           if (isGroupBatch && typeof recordProactiveGroupAttempt === 'function') {
             recordProactiveGroupAttempt(batch.ts);
@@ -1242,7 +1254,7 @@ window.MaydayChatBgPush = (function () {
         }
       });
 
-      if (addedTotal > 0) {
+      if (received || addedTotal > 0) {
         lastCloudPullAt = Date.now();
         saveRooms();
         if (activeRoomTouched) {
@@ -1262,90 +1274,82 @@ window.MaydayChatBgPush = (function () {
       return addedTotal;
     }
 
-    function flushStashedForActiveSave() {
-      if (deps.isChatPaused?.()) return 0;
-      const st = readState();
+    function receipt(kind, item) {
+      return kind + ':' + item.id + ':' + item.ts;
+    }
+
+    // 手機先將收件編號和訊息一起儲存。回報途中斷線時，再領到同一批也不會重複新增。
+    function remember(room, key) {
+      room.receivedIds = (room.receivedIds || []).concat(key).slice(-80);
+    }
+
+    async function flushStashedForActiveSave() {
+      if (!deps.canWriteChat()) return 0;
       const activeId = getActiveChatSaveId();
-      const entry = st.stashedBySave && st.stashedBySave[activeId];
+      const entry = readState().stashedBySave[activeId];
       if (!entry) return 0;
-      delete st.stashedBySave[activeId];
-      writeState(st);
-      return deliverCloudItems(entry.replies, entry.batches);
+      const count = deliverCloudItems(entry.replies, entry.batches);
+      if (await deps.confirmDelivery()) {
+        const current = readState();
+        delete current.stashedBySave[activeId];
+        writeState(current);
+      }
+      return count;
     }
 
     async function pullNow() {
-      if (deps.isChatPaused?.()) return 0;
-      // 恢復網路或回到頁面時，優先把上次離線沒送出的關閉通知補送給雲端
-      const pre = readState();
-      if (pre.pendingDisable && !pre.enabled) {
-        retryPendingDisable(true);
-      }
-      const flushed = flushStashedForActiveSave();
-      // 切檔前等上一次領取完成，讓回覆與用量落在正確的存檔。
+      if (!deps.canWriteChat()) return 0;
       if (pullInFlight) return pullInFlight;
-      const st = readState();
-      const burstMayHavePending = Number(st.testBurstUntil || 0) > 0;
-      if ((!st.enabled && !burstMayHavePending) || !st.deviceId || !st.token) return flushed;
-      pullInFlight = receivePending(st);
-      try { return flushed + (await pullInFlight); }
+      pullInFlight = receivePending();
+      try { return await pullInFlight; }
       finally { pullInFlight = null; }
     }
 
-    async function receivePending(st) {
+    async function receivePending() {
+      let count = 0;
       try {
-        const res = await postJson('/api/chat/pull', { deviceId: st.deviceId, token: st.token }, false);
-        if (res && typeof res.testBurstRemaining === 'number' && res.testBurstRemaining <= 0 && st.testBurstUntil) {
+        count = await flushStashedForActiveSave();
+        const st = readState();
+        if (st.pendingDisable && !st.enabled) retryPendingDisable(true);
+        if ((!st.enabled && !st.pausedBySave && !st.testBurstUntil) || !st.deviceId || !st.token || !deps.canWriteChat()) return count;
+        const activeId = getActiveChatSaveId();
+        const auth = { deviceId: st.deviceId, token: st.token };
+        const res = await postJson('/api/chat/inbox', auth, false);
+        if (!deps.canWriteChat() || getActiveChatSaveId() !== activeId) return count;
+        if (res.testBurstRemaining === 0 && st.testBurstUntil) {
           const current = readState();
           if (current.testBurstUntil === st.testBurstUntil) writeState({ ...current, testBurstUntil: 0 });
         }
-        const batches = (res && Array.isArray(res.batches)) ? res.batches : [];
-        const replies = (res && Array.isArray(res.replies)) ? res.replies : [];
-        if (!batches.length && !replies.length) return 0;
-        batches.forEach(function (batch) {
-          if (batch && batch.roomId) requestTestLog('pull', batch.roomId);
-        });
-
-        const curSt = readState();
-        const activeSaveId = getActiveChatSaveId();
-        const matchedReplies = [];
-        const matchedBatches = [];
-        let stChanged = false;
-
-        function pushStash(saveId, kind, item) {
-          if (!curSt.stashedBySave[saveId]) curSt.stashedBySave[saveId] = { replies: [], batches: [] };
-          curSt.stashedBySave[saveId][kind].push(item);
-          stChanged = true;
+        const receipts = [];
+        const fresh = { pending: [], pendingReplies: [] };
+        for (const [kind, list] of [['pendingReplies', res.replies], ['pending', res.batches]]) {
+          for (const item of list || []) {
+            const rid = item.replyId || item.id;
+            const target = item.saveId || (kind === 'pendingReplies' && st.replySaveMap[rid]) || st.syncedSaveId || activeId;
+            if (target !== activeId && item.roomId !== 'room_test') continue;
+            const room = getRooms().find(r => r.id === item.roomId);
+            if (!room || !item.id || !item.ts) continue;
+            const key = receipt(kind, item);
+            if (room.receivedIds?.includes(key)) receipts.push(key);
+            else fresh[kind].push(item);
+          }
         }
-
-        replies.forEach(function (r) {
-          const rid = r && r.replyId ? String(r.replyId) : '';
-          const mappedSaveId = (rid && curSt.replySaveMap[rid]) ? curSt.replySaveMap[rid] : '';
-          if (rid && curSt.replySaveMap[rid]) {
-            delete curSt.replySaveMap[rid];
-            stChanged = true;
-          }
-          const targetSaveId = mappedSaveId || curSt.syncedSaveId || activeSaveId;
-          if (targetSaveId && targetSaveId !== activeSaveId) {
-            pushStash(targetSaveId, 'replies', r);
-          } else {
-            matchedReplies.push(r);
-          }
-        });
-
-        const batchSaveId = curSt.syncedSaveId || activeSaveId;
-        batches.forEach(function (b) {
-          if (batchSaveId && batchSaveId !== activeSaveId) {
-            pushStash(batchSaveId, 'batches', b);
-          } else {
-            matchedBatches.push(b);
-          }
-        });
-
-        if (stChanged) writeState(curSt);
-        return deliverCloudItems(matchedReplies, matchedBatches);
-      } catch (e) {
-        return 0;
-      }
+        const accepted = (room, kind, item) => {
+          const key = receipt(kind, item);
+          remember(room, key);
+          receipts.push(key);
+        };
+        count += deliverCloudItems(fresh.pendingReplies, fresh.pending, accepted);
+        if (!receipts.length || !deps.canWriteChat()) return count;
+        if (!await deps.confirmDelivery()) return count;
+        await postJson('/api/chat/ack', { ...auth, receipts }, false);
+        const current = readState();
+        for (const item of res.replies || []) {
+          if (receipts.includes(receipt('pendingReplies', item))) delete current.replySaveMap[item.id];
+        }
+        if (res.replies?.length) writeState(current);
+      } catch (err) { /* 未確認的訊息留在雲端，下次再領。 */ }
+      return count;
     }
 
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {

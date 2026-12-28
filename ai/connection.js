@@ -112,10 +112,15 @@ function consumeSSELine(line, acc, onDelta) {
   let json = null;
   try { json = JSON.parse(payload); } catch (e) { return; }
   if (json && json.error && json.error.message) {
-    throw new Error('API 回報錯誤：' + json.error.message);
+    const err = new Error('API 回報錯誤：' + json.error.message);
+    err.serviceMessage = json.error.message;
+    throw err;
   }
   if (json && json.model) acc.model = json.model;
   const ch = json && json.choices && json.choices[0];
+  if (ch?.finish_reason) acc.finish = ch.finish_reason;
+  const u = json?.usage || ch?.usage || json?.x_groq?.usage;
+  if (u) acc.usage = u;
   const d = (ch && (ch.delta || ch.message)) || {};
   const rChunk = extractDeltaReasoning(d);
   const cChunk = extractDeltaText(d.content);
@@ -294,7 +299,9 @@ async function apiRequest(path, opts) {
     if (typeof o.onDispatched === 'function') {
       try { o.onDispatched(); } catch (e) { /* ignore */ }
     }
+    o.trace?.step('已發送，等待服務回應');
     res = await request;
+    o.trace?.step('收到 HTTP 回應', { HTTP: res.status });
   } catch (netErr) {
     clearWatchdog();
     cleanupSignal();
@@ -305,15 +312,17 @@ async function apiRequest(path, opts) {
 
   try {
     if (!res.ok) {
-      let errMsg = 'HTTP ' + res.status;
+      let errMsg = 'HTTP ' + res.status, serviceMessage;
       try {
         const errData = await res.json();
+        serviceMessage = errData?.error?.message ?? errData?.message ?? errData?.detail ?? errData?.error;
         if (errData && errData.error && errData.error.message) {
           errMsg += '：' + errData.error.message;
         }
       } catch (e) { /* ignore parse error */ }
       const httpErr = new Error(errMsg);
       httpErr.httpStatus = res.status;
+      httpErr.serviceMessage = serviceMessage;
       throw httpErr;
     }
 
@@ -340,8 +349,25 @@ async function apiRequest(path, opts) {
   }
 }
 
-async function callLLM(messages, onDispatched, onDelta, profile, signal) {
-  const t = resolveApiTarget(profile);
+async function callLLM(messages, onDispatched, onDelta, profile, signal, options) {
+  const own = !options?.step;
+  const trace = own ? window.MaydayDiagnostics.begin(options?.kind || 'other', options?.title || 'AI 請求', options) : options;
+  try {
+    const target = resolveApiTarget(profile);
+    trace.hide(target.apiKey);
+    trace.content('玩家輸入', options?.input);
+    trace.request(messages, target.profile);
+    const result = await requestLLM(messages, onDispatched, delta => {
+      trace.progress(delta);
+      if (onDelta) onDelta(delta);
+    }, target, signal, trace);
+    trace.response(result);
+    if (own) trace.finish('已收到 AI 回覆');
+    return result;
+  } catch (err) { trace.fail(err); throw err; }
+}
+
+async function requestLLM(messages, onDispatched, onDelta, t, signal, trace) {
   if (!t.baseUrl) throw new Error('請填寫 Base URL');
   if (!t.apiKey) throw new Error('請填寫 API Key');
   const model = String(t.profile.model || '').trim();
@@ -364,21 +390,42 @@ async function callLLM(messages, onDispatched, onDelta, profile, signal) {
       onDelta: onDelta,
       profile: t.profile,
       signal: signal,
-      body: payload
+      trace, body: Object.assign({}, payload, { stream_options: { include_usage: true } })
     });
   } catch (err) {
     if (err && err.aborted) throw err;
-    // 有些服務不認得 stream 參數（回 400／422）：退回一般請求再試一次
+    // 有些服務不認得 stream_options 或 stream 參數（回 400／422）：先退回不帶用量選項的串流，不行再退回一般請求
     const status = err && err.httpStatus;
     if (status === 400 || status === 422) {
-      data = await apiRequest('/chat/completions', {
-        method: 'POST',
-        timeoutMs: API_TIMEOUT_MS,
-        onDispatched: onDispatched,
-        profile: t.profile,
-        signal: signal,
-        body: payload
-      });
+      try {
+        trace?.step('串流不支援用量參數（HTTP ' + status + '），改用一般串流');
+        data = await apiRequest('/chat/completions', {
+          method: 'POST',
+          timeoutMs: API_TIMEOUT_MS,
+          stream: true,
+          onDispatched: onDispatched,
+          onDelta: onDelta,
+          profile: t.profile,
+          signal: signal,
+          trace, body: payload
+        });
+      } catch (err2) {
+        if (err2 && err2.aborted) throw err2;
+        const status2 = err2 && err2.httpStatus;
+        if (status2 === 400 || status2 === 422) {
+          trace?.step('串流請求收到 HTTP ' + status2 + '，改用一般請求');
+          data = await apiRequest('/chat/completions', {
+            method: 'POST',
+            timeoutMs: API_TIMEOUT_MS,
+            onDispatched: onDispatched,
+            profile: t.profile,
+            signal: signal,
+            trace, body: payload
+          });
+        } else {
+          throw err2;
+        }
+      }
     } else {
       throw err;
     }
@@ -395,12 +442,20 @@ async function callLLM(messages, onDispatched, onDelta, profile, signal) {
     content = extractMessageContent(msg);
     reasoning = extractReasoning(msg);
   }
+  const finish = data?.finish || data?.choices?.[0]?.finish_reason;
+  trace?.fields({ 串流: !!data?.streamed, 結束原因: finish });
   const trimmedContent = String(content == null ? '' : content).trim();
   if (!trimmedContent) {
+    if (data?.error?.message) {
+      const err = new Error('API 回報錯誤：'+data.error.message);
+      err.serviceMessage = data.error.message;
+      throw err;
+    }
+    trace?.response({ content: '', reasoning, finish, usage: data?.usage });
     throw new Error(reasoning ? 'API 只回傳思考內容，沒有正式回覆' : 'API 回傳內容為空');
   }
   return {
-    content: trimmedContent,
+    content: trimmedContent, finish, usage: data?.usage, reasoning_time_ms: data?.reasoning_time_ms,
     reasoning: String(reasoning || '').trim(),
     model: (data && data.model) || model
   };
@@ -498,7 +553,7 @@ async function testApiConnection(profile) {
   appContext.state.apiTest = { profileId: pid, status: 'testing', text: '正在測試 API 連線…' };
   appContext.render();
   try {
-    const result = await callLLM([{ role: 'user', content: 'Hi, reply with OK only.' }], null, null, profile);
+    const result = await requestLLM([{ role: 'user', content: 'Hi, reply with OK only.' }], null, null, resolveApiTarget(profile));
     if (appContext.state.apiTest && appContext.state.apiTest.profileId === pid) {
       appContext.state.apiTest = {
         profileId: pid,

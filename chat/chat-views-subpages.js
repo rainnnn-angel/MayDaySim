@@ -1591,7 +1591,7 @@ window.MaydayChatViewsSubpages = (function () {
             : '') +
           (isDeleting
             ? '<div class="line-saves-delete-confirm">' +
-                '<div class="line-settings-reset-text">確定要刪除「' + esc(item.name) + '」嗎？刪除後這條世界線的對話與記憶無法復原。</div>' +
+                '<div class="line-settings-reset-text">確定要刪除「' + esc(item.name) + '」嗎？這條世界線的對話、記憶及本機自動備份都會一起刪除，無法復原。</div>' +
                 '<div class="line-settings-reset-actions">' +
                   '<button class="line-saves-chip" type="button" data-act="cancel-delete-chat-save"' + busyAttr + '>取消</button>' +
                   '<button class="line-saves-btn line-saves-btn--danger" type="button" data-act="confirm-delete-chat-save" data-id="' + esc(item.id) + '"' + busyAttr + '>確定刪除</button>' +
@@ -1654,6 +1654,11 @@ window.MaydayChatViewsSubpages = (function () {
                     chevronSvg +
                   '</button>'
                 : '') +
+              '<button class="line-settings-profile-row" type="button" data-act="chat-backups"' + busyAttr + '>' +
+                '<span class="line-settings-icon" aria-hidden="true">' + copySvg + '</span>' +
+                '<span class="line-settings-profile-body"><span class="line-settings-profile-title">本機自動備份</span>' +
+                  '<span class="line-settings-profile-sub">查看、匯出或還原各世界線的備份</span></span>' + chevronSvg +
+              '</button>' +
               '<button class="line-settings-profile-row" type="button" data-act="import-chat-save"' + busyAttr + '>' +
                 '<span class="line-settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span>' +
                 '<span class="line-settings-profile-body">' +

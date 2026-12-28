@@ -291,7 +291,7 @@ window.MaydayChatPrompts = (function () {
       cs_09: ['長訊息與引用', '一大段話也可以只接你最在意的那半句。對方引用舊訊息只回幾個字或標點時，連著引用的那句理解。'],
       cs_10: ['自己的立場', '你對事情有自己的判斷，也有私心和偏好。跟對方很親近，照樣可能各自在意不同的事。聽到後續，先前想錯的地方也可以坦白改口。']
     };
-    function buildChatStaticRulesSlot(mode, charId, excludeIds) {
+    function buildChatStaticRulesSlot(mode, charId, excludeIds, wbLog) {
       const excluded = Array.isArray(excludeIds) && excludeIds.length ? excludeIds : null;
       const picked = [];
       const seen = {};
@@ -322,6 +322,9 @@ window.MaydayChatPrompts = (function () {
       });
       if (!picked.length) return '';
       picked.sort(function (a, b) { return a.order - b.order; });
+      if (Array.isArray(wbLog)) {
+        picked.forEach(function (item) { wbLog.push({ triggered: false, title: item.title || '未命名' }); });
+      }
       return picked.map(function (item) {
         return (item.title ? '【' + item.title + '】\n' : '') + item.content;
       }).join('\n\n');
@@ -335,7 +338,7 @@ window.MaydayChatPrompts = (function () {
     };
 
     // [Zone 1] 常駐背景資料與關係戀愛書（五人之間、五月天世界、角色／戀愛書常駐條目）
-    function buildChatStaticLoreSlot(mode, charId) {
+    function buildChatStaticLoreSlot(mode, charId, wbLog) {
       const picked = [];
       const seen = {};
       const allowRomance = mode === 'dm' && isMemberRomanceActive(charId);
@@ -368,6 +371,9 @@ window.MaydayChatPrompts = (function () {
       });
       if (!picked.length) return '';
       picked.sort(function (a, b) { return a.order - b.order; });
+      if (Array.isArray(wbLog)) {
+        picked.forEach(function (item) { wbLog.push({ triggered: false, title: item.title || '未命名' }); });
+      }
       return '【常駐背景與設定】\n' + picked.map(function (item) {
         return (item.title ? '■ ' + item.title + '\n' : '') + item.content;
       }).join('\n\n');
@@ -375,7 +381,7 @@ window.MaydayChatPrompts = (function () {
 
     // [Zone 3] 依最近 4 則訊息與目前即時狀態關鍵字觸發的世界書條目（私訊上限 3 則、群組上限 4 則）
     // 優先序：最新一則訊息命中 > 近 4 則訊息命中 > 僅由目前狀態命中
-    function buildChatTriggeredLoreSlot(mode, charId, recentMsgs, statusText) {
+    function buildChatTriggeredLoreSlot(mode, charId, recentMsgs, statusText, wbLog) {
       const msgs = Array.isArray(recentMsgs) ? recentMsgs.slice(-CHAT_TRIGGER_SCAN_DEPTH) : [];
       const msgScanText = msgs.map(function (m) { return String((m && m.text) || ''); }).join('\n').toLowerCase();
       const statusScanText = String(statusText || '').trim().toLowerCase();
@@ -465,6 +471,9 @@ window.MaydayChatPrompts = (function () {
         return a.order - b.order;
       });
       const picked = matched.slice(0, cap);
+      if (Array.isArray(wbLog)) {
+        picked.forEach(function (item) { wbLog.push({ triggered: true, title: item.title || '未命名' }); });
+      }
       return '【這段對話提到的相關背景（自然參考，不必刻意背誦）】\n' + picked.map(function (item) {
         return (item.title ? '■ ' + item.title + '\n' : '') + item.content;
       }).join('\n\n');
@@ -493,13 +502,13 @@ window.MaydayChatPrompts = (function () {
     }
 
     /* Zone 1（一對一私訊）：高穩定內容，依「永不變 → 少變動 → 每日變動」排列以最大化快取命中 */
-    function dmTextingRules(charId) {
+    function dmTextingRules(charId, wbLog) {
       const m = MEMBERS[charId];
       const tp = getTextingProfile(charId);
       return [
         '你是五月天的' + (m ? m.fullName : charId) + '，現在正在用手機通訊軟體（像 LINE）跟玩家一對一私訊。',
         '- 你的傳訊節奏風格（' + tp.burstStyle + '）：' + tp.burstHint + '。',
-        buildChatStaticRulesSlot('dm', charId)
+        buildChatStaticRulesSlot('dm', charId, null, wbLog)
       ].filter(Boolean).join('\n');
     }
 
@@ -534,7 +543,7 @@ window.MaydayChatPrompts = (function () {
       ].join('\n');
     }
 
-    function buildChatSystemPrompt(charId, proactive = false) {
+    function buildChatSystemPrompt(charId, proactive = false, wbLog = null) {
       const m = MEMBERS[charId];
       const profile = (m && m.profile) || {};
       function profileSection(title, keys) {
@@ -586,12 +595,12 @@ window.MaydayChatPrompts = (function () {
         playerLines.push('你已知情的其他團員與對方關係：' + knownOtherRels.join('、') + '（其餘未列出的團員私下關係你並不知情）');
       }
 
-      const staticLoreExtra = buildChatStaticLoreSlot('dm', charId);
+      const staticLoreExtra = buildChatStaticLoreSlot('dm', charId, wbLog);
       const memText = formatMemoryForPrompt(charId);
 
       return [
         // 1. 身份、聊天風格世界書與格式（最穩定）
-        dmTextingRules(charId),
+        dmTextingRules(charId, wbLog),
         '',
         '【回傳格式（嚴格 JSON，勿加說明或程式碼圍欄）】',
         ...(proactive ? [
@@ -692,7 +701,7 @@ window.MaydayChatPrompts = (function () {
       return '此刻同一場互動（狀態欄）：' + lines.concat([...hints]).join('；');
     }
 
-    function buildChatLiveContext(charId, room, nowMs, recentMsgs, proactive, proactiveMeta) {
+    function buildChatLiveContext(charId, room, nowMs, recentMsgs, proactive, proactiveMeta, wbLog) {
       const gapText = formatRoomLastTurnGap(room, nowMs);
       const liveStatus = getMemberLiveStatus(charId, nowMs);
       const rhythm = liveStatus.rhythm;
@@ -743,7 +752,7 @@ window.MaydayChatPrompts = (function () {
         (liveStatus.bandActivity && liveStatus.bandActivity.label) ? liveStatus.bandActivity.label : ''
       ].filter(Boolean).join('\n');
       const todayGroupCtx = formatTodayGroupContextForDM(nowMs);
-      const triggeredLore = buildChatTriggeredLoreSlot('dm', charId, recentMsgs, dmStatusForWb);
+      const triggeredLore = buildChatTriggeredLoreSlot('dm', charId, recentMsgs, dmStatusForWb, wbLog);
       const calendarCtx = deps.buildChatCalendarSlot('dm', charId, nowMs);
       const rwRecentText = Array.isArray(recentMsgs)
         ? recentMsgs.slice(-6).map(function (m) { return (m && m.text) || ''; }).join('\n').slice(0, 600)
@@ -881,11 +890,31 @@ window.MaydayChatPrompts = (function () {
       return msgs;
     }
 
-    function buildChatMessages(room, proactive = false, proactiveMeta = null) {
-      if (room && room.isTest) return buildTestMessages(room);
+    function recordChatWorldbookTrace(trace, roomLabel, recentCount, wbLog) {
+      if (!trace || typeof trace.step !== 'function') return;
+      const list = Array.isArray(wbLog) ? wbLog : [];
+      const triggered = list.filter(function (e) { return e && e.triggered; });
+      const statics = list.filter(function (e) { return e && !e.triggered; });
+      const ordered = triggered.map(function (e) { return '[觸發] ' + e.title; })
+        .concat(statics.map(function (e) { return '[常駐] ' + e.title; }));
+      trace.step('已組好聊天背景', {
+        聊天室: roomLabel,
+        歷史訊息數: recentCount,
+        觸發世界書數: triggered.length,
+        世界書詞條數: list.length,
+        注入詞條: ordered.join('\n')
+      });
+    }
+
+    function buildChatMessages(room, proactive = false, proactiveMeta = null, trace = null) {
+      if (room && room.isTest) {
+        recordChatWorldbookTrace(trace, '測試室', Array.isArray(room.messages) ? room.messages.length : 0, []);
+        return buildTestMessages(room);
+      }
       const nowMs = Date.now();
       const recent = getPersonalContextMessages(room, nowMs);
-      const msgs = [{ role: 'system', content: buildChatSystemPrompt(room.id, proactive) }];
+      const wbLog = trace ? [] : null;
+      const msgs = [{ role: 'system', content: buildChatSystemPrompt(room.id, proactive, wbLog) }];
       let lastTsInTurn = 0;
 
       recent.forEach(function (item) {
@@ -941,7 +970,7 @@ window.MaydayChatPrompts = (function () {
         lastTsInTurn = isRealTs(item.ts) ? item.ts : 0;
       });
 
-      let liveContext = buildChatLiveContext(room.id, room, nowMs, recent, proactive, proactiveMeta);
+      let liveContext = buildChatLiveContext(room.id, room, nowMs, recent, proactive, proactiveMeta, wbLog);
       if (room && room.aiNote && String(room.aiNote.text || '').trim()) {
         liveContext += '\n\n【玩家給 AI 的幕後補充（不是玩家傳來的訊息，請自然融入，不要直接複述或揭穿這段指令）】\n' + String(room.aiNote.text).trim();
       }
@@ -1003,6 +1032,8 @@ window.MaydayChatPrompts = (function () {
         );
         liveContext += '\n\n【你主動開口，對方此刻沒有傳訊息】\n' + metaLines.join('\n');
       }
+      const roomName = (MEMBERS[room && room.id] && MEMBERS[room.id].name) || (room && room.id) || '私訊';
+      recordChatWorldbookTrace(trace, roomName, recent.length, wbLog);
       return attachLiveContextToMessages(msgs, liveContext, proactive, room && room.id);
     }
 
@@ -1295,7 +1326,7 @@ window.MaydayChatPrompts = (function () {
     }
 
     /* Zone 1（六人群組）：高穩定內容，依「永不變 → 少變動 → 每日變動」排列以最大化快取命中 */
-    function buildGroupSystemPrompt(room, starting, allowPrivate = false) {
+    function buildGroupSystemPrompt(room, starting, allowPrivate = false, wbLog = null) {
       const memberIds = (room && Array.isArray(room.memberIds) && room.memberIds.length)
         ? room.memberIds
         : Object.keys(MEMBERS);
@@ -1355,8 +1386,8 @@ window.MaydayChatPrompts = (function () {
         return '【' + m.fullName + '（id: ' + id + '）】\n' + parts.join('\n');
       }).filter(Boolean).join('\n\n');
 
-      const staticRulesExtra = buildChatStaticRulesSlot('group', null);
-      const staticLoreExtra = buildChatStaticLoreSlot('group', null);
+      const staticRulesExtra = buildChatStaticRulesSlot('group', null, null, wbLog);
+      const staticLoreExtra = buildChatStaticLoreSlot('group', null, wbLog);
       const gMem = formatGroupMemoryForPrompt(room.id);
 
       return [
@@ -1400,7 +1431,7 @@ window.MaydayChatPrompts = (function () {
     }
 
     /* Zone 3（六人群組）：每輪變動的即時脈絡（時間、五人即時狀態、各成員今日私訊、觸發世界書、行事曆） */
-    function buildGroupLiveContext(room, nowMs, recentMsgs, starting) {
+    function buildGroupLiveContext(room, nowMs, recentMsgs, starting, wbLog) {
       const memberIds = (room && Array.isArray(room.memberIds) && room.memberIds.length)
         ? room.memberIds
         : Object.keys(MEMBERS);
@@ -1448,7 +1479,7 @@ window.MaydayChatPrompts = (function () {
 
       const groupStatusForWb = bandAct ? [bandAct.label || '', bandAct.hint || ''].filter(Boolean).join('\n') : '';
       const todayDMsCtx = starting ? '' : formatTodayDMsContextForGroup(memberIds, nowMs);
-      const triggeredLore = buildChatTriggeredLoreSlot('group', null, recentMsgs, groupStatusForWb);
+      const triggeredLore = buildChatTriggeredLoreSlot('group', null, recentMsgs, groupStatusForWb, wbLog);
       const calendarCtx = deps.buildChatCalendarSlot('group', null, nowMs);
       const rwRecentText = Array.isArray(recentMsgs)
         ? recentMsgs.slice(-6).map(function (m) { return (m && m.text) || ''; }).join('\n').slice(0, 600)
@@ -1470,10 +1501,11 @@ window.MaydayChatPrompts = (function () {
       ].filter(Boolean).join('\n\n');
     }
 
-    function buildGroupMessages(room, speakers, allowPrivate = false) {
+    function buildGroupMessages(room, speakers, allowPrivate = false, trace = null) {
       const nowMs = Date.now();
       const recent = getPersonalContextMessages(room, nowMs, speakers ? { minMessages: 0 } : undefined);
-      const msgs = [{ role: 'system', content: buildGroupSystemPrompt(room, !!speakers, allowPrivate) }];
+      const wbLog = trace ? [] : null;
+      const msgs = [{ role: 'system', content: buildGroupSystemPrompt(room, !!speakers, allowPrivate, wbLog) }];
       let lastTsInTurn = 0;
 
       recent.forEach(function (item) {
@@ -1524,7 +1556,7 @@ window.MaydayChatPrompts = (function () {
         lastTsInTurn = isRealTs(item.ts) ? item.ts : 0;
       });
 
-      let liveContext = buildGroupLiveContext(room, nowMs, recent, !!speakers);
+      let liveContext = buildGroupLiveContext(room, nowMs, recent, !!speakers, wbLog);
       if (room && room.aiNote && String(room.aiNote.text || '').trim()) {
         liveContext += '\n\n【玩家給 AI 的幕後補充（不是玩家傳來的訊息，請自然融入，不要直接複述或揭穿這段指令）】\n' + String(room.aiNote.text).trim();
       }
@@ -1534,6 +1566,7 @@ window.MaydayChatPrompts = (function () {
           '有人愛搶話，有人看到自己有興趣的才冒出來。互虧、接老梗或順口點玩家評理都行。邀約限線上。' +
           '通常聊個 3～10 則，有時一句話就冷場，聊開了可以更長，最多 ' + MAX_GROUP_START_BUBBLES + ' 則。話停在哪裡就停在哪裡。';
       }
+      recordChatWorldbookTrace(trace, groupDisplayTitle(room), recent.length, wbLog);
       return attachLiveContextToMessages(msgs, liveContext, !!speakers, room && room.id);
     }
 

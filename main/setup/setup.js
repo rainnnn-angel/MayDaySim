@@ -896,7 +896,7 @@ async function generateStage2() {
   ];
 
   try {
-    const res = await appContext.callLLM(prompt, null, regen ? null : appContext.onStreamDelta, null, genCtrl ? genCtrl.signal : null);
+    const res = await appContext.callLLM(prompt, null, regen ? null : appContext.onStreamDelta, null, genCtrl ? genCtrl.signal : null, {title:'開局問答'});
     if (seq !== (ini.stage2Seq || 0)) return;
     const raw = res.content;
     const cMatch = raw.match(/<contradiction>([\s\S]*?)<\/contradiction>/i);
@@ -985,7 +985,7 @@ async function generateStage3(adjustNote) {
   ];
 
   try {
-    const res = await appContext.callLLM(prompt, null, regen ? null : appContext.onStreamDelta, null, genCtrl ? genCtrl.signal : null);
+    const res = await appContext.callLLM(prompt, null, regen ? null : appContext.onStreamDelta, null, genCtrl ? genCtrl.signal : null, {title:'開局設定'});
     if (seq !== (ini.stage3Seq || 0)) return;
     const raw = res.content;
     const eMatch = raw.match(/<engine>([\s\S]*?)<\/engine>/i);
@@ -1164,7 +1164,7 @@ async function runCastAdapt(script, playerSetupText, opts) {
     const res = await appContext.callLLM([
       { role: 'system', content: sysPrompt },
       { role: 'user', content: userPrompt }
-    ], null, (opts && opts.onDelta) || null, null, (opts && opts.signal) || null);
+    ], null, (opts && opts.onDelta) || null, null, (opts && opts.signal) || null, {title:'角色適配'});
     const parsed = appContext.parseCastAdaptXml(res.content);
     if (!parsed) throw new Error('無法解析 <cast_adapt> 區塊');
     const wbParsed = appContext.parseWorldbookCheck(res.content, candidateWbIds);
@@ -1499,6 +1499,7 @@ async function launchFirstTurn(opts) {
   // 先完整快照，任何一步失敗都回到原本的局，不讓玩家平白失去進度
   const backup = {
     activeScriptId: appContext.state.activeScriptId,
+    logRunId: appContext.state.logRunId,
     scripts: appContext.clone(appContext.state.scripts),
     nowValues: appContext.clone(appContext.state.nowValues || {}),
     charNow: appContext.clone(appContext.state.charNow || {}),
@@ -1553,6 +1554,7 @@ async function launchFirstTurn(opts) {
 
   // 暫存套用新局設定（buildSystemPrompt / buildDynamicContext 會讀 state）
   appContext.state.activeScriptId = script.id;
+  appContext.state.logRunId = window.MaydayDiagnostics.uid();
   appContext.syncProtagIdsFromCast(script);
   appContext.state.nowValues = appContext.initNowValuesForScript(script);
   appContext.state.charNow = {};
@@ -1612,6 +1614,7 @@ async function launchFirstTurn(opts) {
   appContext.state.turns = [];
   appContext.state.styleEnabledAt = {};
 
+  const trace = window.MaydayDiagnostics.story(appContext, '開局', 1);
   try {
     const enabledNames = appContext.getScriptCharacters(script, false)
       .filter(function (c) { return !c.isPlayer; })
@@ -1636,8 +1639,9 @@ async function launchFirstTurn(opts) {
       cancelErr.aborted = true;
       throw cancelErr;
     }
-    const result = await appContext.callLLM(msgs, null, appContext.onStreamDelta, null, genCtrl ? genCtrl.signal : null);
+    const result = await appContext.callLLM(msgs, null, appContext.onStreamDelta, null, genCtrl ? genCtrl.signal : null, trace);
     const parsed = appContext.parseAIResponse(result.content);
+    trace.parsed(parsed, appContext.state.showPov);
     if (!parsed.blocks || !parsed.blocks.length) {
       throw new Error('模型沒有回傳可用正文，請重試');
     }
@@ -1674,6 +1678,7 @@ async function launchFirstTurn(opts) {
     clearInitDraft();
     appContext.upsertAutoSave();
     appContext.saveSoon();
+    trace.finish('開局已加入');
     if (addedNpcNames.length) {
       setTimeout(function () {
         appContext.showToast('新角色已加入「其他角色」：' + addedNpcNames.join('、'));
@@ -1681,6 +1686,7 @@ async function launchFirstTurn(opts) {
     }
     return true;
   } catch (err) {
+    trace.fail(err);
     const msg = (err && err.message) ? err.message : String(err);
     cast.npcs = backupCastNpcs;
     Object.assign(appContext.state, backup);

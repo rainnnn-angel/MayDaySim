@@ -184,7 +184,7 @@ async function analyzeRulebook(ti, systemGuide) {
   const res = await appContext.callLLM([
     { role: 'system', content: systemGuide },
     { role: 'user', content: '檔名：' + ti.fileName + appContext.IMPORT_NL2 + ti.rawText }
-  ]);
+  ], null, null, null, null, {title:'劇本分析'});
   if (appContext.state.txtImport !== ti) return null;
   if (String(res.content || '').trim().toUpperCase().indexOf('NEED_CHUNK') === 0) {
     throw new Error('內容太長，模型無法一次輸出完整結果。請把規則書切成 2–3 份，分批匯入或縮短後再試。');
@@ -1205,8 +1205,7 @@ function handleAction(act, e, d) {
       break;
 
     case 'script-edit-save':
-      appContext.saveNow();
-      appContext.showToast('已保存劇本設定');
+      appContext.storage.confirmSave('已保存劇本設定');
       break;
 
     case 'script-reset-default': {

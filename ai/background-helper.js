@@ -72,6 +72,7 @@ async function postHelperJson(helperUrl, path, body, signal) {
     const msg = (data && data.error) ? data.error : ('背景幫手回應錯誤（HTTP ' + res.status + '）');
     const err = new Error(msg);
     err.httpStatus = res.status;
+    err.serviceMessage = data?.error?.message ?? data?.error;
     throw err;
   }
   return data;
@@ -171,7 +172,10 @@ async function streamBgJob(opts) {
       if (errData && errData.error) msg = errData.error;
     } catch (e) { /* ignore */ }
     if (res.status === 404 || res.status === 403) clearPendingBgJob();
-    throw new Error(msg);
+    const err = new Error(msg);
+    err.httpStatus = res.status;
+    err.serviceMessage = msg;
+    throw err;
   }
 
   if (!res.body || typeof res.body.getReader !== 'function') {
@@ -213,12 +217,13 @@ async function streamBgJob(opts) {
       finishedResult = {
         content: String(payload.content || acc.content || '').trim(),
         reasoning: String(payload.reasoning || acc.reasoning || '').trim(),
-        model: String(payload.model || acc.model || '')
+        model: String(payload.model || acc.model || ''), usage:payload.usage, finish:payload.finish_reason
       };
       return;
     }
     if (evName === 'error') {
       serverError = new Error((payload && payload.message) || '背景生成失敗');
+      serverError.serviceMessage = payload?.message;
       return;
     }
     if (evName === 'cancelled') {
@@ -403,6 +408,7 @@ async function startAndStreamBgTurn(opts) {
     messages: opts.messages
   };
   if (pushEndpoint) startBody.pushEndpoint = pushEndpoint;
+  opts.trace?.step('等待雲端接收主線任務');
   const startData = await postHelperJson(helperUrl, '/api/story/start', startBody, opts.signal);
 
   const meta = opts.meta || {};
@@ -418,7 +424,9 @@ async function startAndStreamBgTurn(opts) {
     initSummary: String(appContext.state.initSummary || '').slice(0, 200),
     simulatorTitle: String(appContext.state.simulatorTitle || '')
   };
+  opts.trace?.step('背景任務已建立，等待回覆');
   savePendingBgJob({
+    traceId: opts.trace?.id,
     jobId: startData.jobId,
     token: startData.token,
     helperUrl: helperUrl,
@@ -544,7 +552,7 @@ async function resumePendingBgJob() {
       const ok = appContext.applyCompletedBgTurn(job, {
         content: status.content || '',
         reasoning: status.reasoning || '',
-        model: status.model || ''
+        model: status.model || '', usage:status.usage, finish:status.finish_reason
       });
       clearPendingBgJob();
       fireAndForgetHelper(job.helperUrl, '/api/story/ack', { jobId: job.jobId, token: job.token });
@@ -554,6 +562,13 @@ async function resumePendingBgJob() {
       return;
     }
     if (status.status === 'error') {
+      if (job.traceId) {
+        const trace = window.MaydayDiagnostics.begin('story','背景任務',{resume:job.traceId});
+        trace.hide(job.token);
+        trace.hide(appContext.activeProfile?.()?.apiKey);
+        if (typeof status.error === 'string') trace.content('伺服器錯誤原文',status.error);
+        trace.finish('背景生成失敗','error');
+      }
       clearPendingBgJob();
       fireAndForgetHelper(job.helperUrl, '/api/story/ack', { jobId: job.jobId, token: job.token });
       appContext.showToast('背景生成失敗：' + (status.error || '請重試'));

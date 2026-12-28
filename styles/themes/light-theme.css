@@ -3,7 +3,7 @@
 @import url("autumn-story.css");
 
 /* 內頁、側邊欄與彈窗沿用秋季主線的配色 */
-:root[data-appearance="light"] :is(.app:has(.main.settings), #sidebar-host, #modal-host, #toast-host) {
+:root[data-appearance="light"] :is(.app:has(.main.settings), #sidebar-host, #modal-host, .recovery-shell, #toast-host) {
   --obsidian: var(--ag-smoke-deep);
   --obsidian-rgb: 16, 22, 19;
   --midnight: var(--ag-smoke);
@@ -87,6 +87,7 @@
   background: rgba(var(--obsidian-rgb), .08);
 }
 
+:root[data-appearance="light"] .recovery-shell::backdrop,
 :root[data-appearance="light"] .modal-backdrop {
   background: rgba(24, 22, 18, 0.38);
   -webkit-backdrop-filter: none;
@@ -100,7 +101,7 @@
 }
 
 /* 淺色模式彈窗：暖白羊皮紙質感（此刻局勢／人物動態／搜尋／退出提醒） */
-:root[data-appearance="light"] :is(#modal-host, #app .modal-backdrop) {
+:root[data-appearance="light"] :is(#modal-host, .recovery-shell, #app .modal-backdrop) {
   --obsidian: #efe4d1;
   --obsidian-rgb: 239, 228, 209;
   --midnight: #f6efe2;
@@ -123,7 +124,7 @@
   color: var(--text);
 }
 
-:root[data-appearance="light"] :is(#modal-host, #app) .modal-box {
+:root[data-appearance="light"] :is(#modal-host, .recovery-shell, #app) .modal-box {
   background:
     linear-gradient(160deg, rgba(252, 246, 236, 0.94), rgba(238, 226, 206, 0.96)),
     url("../../assets/bg/chat/parchment.jpg") center / cover;
@@ -135,17 +136,17 @@
   text-shadow: none;
 }
 
-:root[data-appearance="light"] :is(#modal-host, #app) .modal-head,
-:root[data-appearance="light"] :is(#modal-host, #app) .modal-foot {
+:root[data-appearance="light"] :is(#modal-host, .recovery-shell, #app) .modal-head,
+:root[data-appearance="light"] :is(#modal-host, .recovery-shell, #app) .modal-foot {
   border-color: rgba(130, 102, 68, 0.22);
 }
 
-:root[data-appearance="light"] :is(#modal-host, #app) .modal-box .drawer-title {
+:root[data-appearance="light"] :is(#modal-host, .recovery-shell, #app) .modal-box .drawer-title {
   color: #34261b;
   font-weight: 500;
 }
 
-:root[data-appearance="light"] :is(#modal-host, #app) .modal-box .drawer-title .ic {
+:root[data-appearance="light"] :is(#modal-host, .recovery-shell, #app) .modal-box .drawer-title .ic {
   color: #9b703c;
 }
 
@@ -186,7 +187,7 @@
   background: linear-gradient(90deg, #c69658, #dfb77d);
 }
 
-:root[data-appearance="light"] :is(#modal-host, #app) .modal-box
+:root[data-appearance="light"] :is(#modal-host, .recovery-shell, #app) .modal-box
   :is(.btn, .mini-btn, .icon-btn, .opt-pill, .seg-btn, .input, .textarea, .search-input-wrap) {
   background: rgba(255, 250, 242, 0.74);
   border: 1px solid rgba(130, 102, 68, 0.28);
@@ -194,14 +195,14 @@
   box-shadow: none;
 }
 
-:root[data-appearance="light"] :is(#modal-host, #app) .modal-box
+:root[data-appearance="light"] :is(#modal-host, .recovery-shell, #app) .modal-box
   :is(.btn, .mini-btn, .icon-btn, .opt-pill, .seg-btn):hover {
   background: rgba(255, 252, 247, 0.94);
   border-color: rgba(154, 114, 62, 0.52);
   color: #34261b;
 }
 
-:root[data-appearance="light"] :is(#modal-host, #app) .modal-box
+:root[data-appearance="light"] :is(#modal-host, .recovery-shell, #app) .modal-box
   :is(.btn-primary, .opt-pill.on, .seg-btn.on) {
   background: rgba(196, 152, 92, 0.26);
   border-color: rgba(164, 118, 60, 0.52);
@@ -214,7 +215,7 @@
   color: #8c332d;
 }
 
-:root[data-appearance="light"] :is(#modal-host, #app) .modal-box .warn-banner {
+:root[data-appearance="light"] :is(#modal-host, .recovery-shell, #app) .modal-box .warn-banner {
   background: rgba(196, 146, 74, 0.15);
   border: 1px solid rgba(164, 118, 60, 0.34);
   color: #4a3522;
@@ -768,8 +769,14 @@
   background: transparent;
 }
 
-:root[data-appearance="light"] .main.settings.settings-booklet .acc-head:hover {
+:root[data-appearance="light"] .main.settings.settings-booklet .acc-head:hover,
+:root[data-appearance="light"] .main.settings.settings-booklet
+  :is(.api-assign-row, .api-pick-item, .model-row, .wb-tab, .save-filter-option, .adapt-char-head):hover:not(.on, .active) {
   background: var(--settings-row-hover);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .member-rich-card:hover:not(.selected, .locked) {
+  background: color-mix(in srgb, var(--settings-champagne) 10%, var(--surface));
 }
 
 :root[data-appearance="light"] .main.settings.settings-booklet

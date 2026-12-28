@@ -9,6 +9,8 @@ function extractStreamView(raw) {
   text = stripTagBlocks(text, 'cast_adapt');
   const stillInPlan = /<plan(?:\s[^>]*)?>/i.test(text) && !/<\/plan>/i.test(text) && !/<\s*(?:meta|narrative)\b/i.test(text);
   text = extractPlanBlock(text).text;
+  const choiceSection = extractStoryChoices(text);
+  text = choiceSection.rest;
 
   let narrativeText = '';
   let narrativeClosed = false;
@@ -63,7 +65,7 @@ function extractStreamView(raw) {
     }
   }
 
-  const inTailTags = narrativeClosed && /<\s*(?:choices|now|char_now)\b/i.test(text);
+  const inTailTags = narrativeClosed && (choiceSection.rows.length > 0 || /<\s*(?:choices|now|char_now)\b/i.test(text));
   return { narrativeText: narrativeText, narrativeClosed: narrativeClosed, povs: povs, inTailTags: inTailTags };
 }
 
@@ -144,7 +146,8 @@ function parseNarrativeBlocks(narrativeText) {
         const tsMatch = trimmed.match(/^\[?(\d{1,2}:\d{2})(?::\d{2})?\]?\s+(.+)$/);
         const leadingTs = tsMatch ? tsMatch[1] : '';
         const noTs = tsMatch ? tsMatch[2] : trimmed;
-        const sep = noTs.match(/^([^:：\(（]{1,24})(?:[\(（]([^\)）]{1,24})[\)）])?\s*[:：]\s*(.+)$/);
+        // 姓名可自帶一組暱稱，例如「溫尚翊（怪獸）（22:08）：晚安」。
+        const sep = noTs.match(/^([^:：\(（]{1,24}(?:[\(（][^\)）]{1,24}[\)）](?=\s*[\(（]))?)\s*(?:[\(（]([^\)）]{1,24})[\)）])?\s*[:：]\s*(.+)$/);
         if (sep) {
           let senderRaw = sep[1].trim();
           let metaRaw = leadingTs;
@@ -237,6 +240,55 @@ function extractPlanBlock(text) {
   return { plan: plan.trim(), text: rest };
 }
 
+// 按行辨識，只有整組 A–D 或 1–4 齊全時才拆開擠在同一行的項目。
+function readChoiceList(body, tagged) {
+  const cleaned = body.replace(/\*\*/g, '').trim();
+  const marker = /(?:^|\s)(?:[-•・*][ \t]*)?[【[(（]?[ \t]*([A-DＡ-Ｄ1-4１-４])[ \t]*(?:[】\])）][.．、:：]?|[.．、:：])/gi;
+  const marks = Array.from(cleaned.matchAll(marker));
+  if (marks.length === 4 && marks[0].index === 0) {
+    const labels = marks.map(function (m) { return m[1].normalize('NFKC').toUpperCase(); }).join('');
+    if (labels === 'ABCD' || (tagged && labels === '1234')) {
+      const rows = marks.map(function (m, i) {
+        const next = marks[i + 1];
+        const text = cleaned.slice(m.index + m[0].length, next ? next.index : cleaned.length).trim();
+        return { key: 'ABCD'[i], text: text };
+      });
+      if (rows.every(function (c) { return c.text && !/[\r\n]/.test(c.text); })) return rows;
+    }
+  }
+  if (!tagged) return [];
+  const rows = [];
+  cleaned.split(/\r?\n/).forEach(function (line) {
+    const m = line.trim().match(/^[-•・*]?\s*[【[(（]?([A-DＡ-Ｄ])[】\])）]?\s*[.．、:：]?\s*(.+)$/i);
+    if (!m || /^[.．、:：】\])）\s]+$/.test(m[2])) return;
+    const key = m[1].normalize('NFKC').toUpperCase();
+    if (!rows.some(function (c) { return c.key === key; })) rows.push({ key: key, text: m[2].trim() });
+  });
+  return rows;
+}
+
+// 只在正式回覆找選項。漏掉結尾時停在下一個標籤，保留狀態更新。
+function extractStoryChoices(text) {
+  const sections = /<(chat|post|pov|now|char_now)\b[^>]*>[\s\S]*?<\/\1>|<choices(?:\s[^>]*)?>([^<]*)(<\/choices\s*>)?/gi;
+  let section;
+  while ((section = sections.exec(text))) {
+    if (section[1]) continue;
+    const rows = readChoiceList(section[2], true);
+    if (section[3] || rows.length === 4) {
+      return { rows: rows, rest: text.slice(0, section.index) + text.slice(sections.lastIndex) };
+    }
+  }
+  // 沒有標籤時只接受正文或視角結束後的完整清單，避免將對話、貼文或狀態內的列舉當作按鈕。
+  const tail = /(<\/(?:narrative|pov)>)([^<]+)(?=<(?:now|char_now)\b|$)/i.exec(text);
+  if (tail) {
+    const rows = readChoiceList(tail[2], false);
+    if (rows.length === 4) {
+      return { rows: rows, rest: text.slice(0, tail.index) + tail[1] + text.slice(tail.index + tail[0].length) };
+    }
+  }
+  return { rows: [], rest: text };
+}
+
 function parseAIResponse(rawText) {
   let text = String(rawText || '').trim();
   // 有些模型會用全形角括號；先轉成半形，後面才抓得到標籤
@@ -247,7 +299,8 @@ function parseAIResponse(rawText) {
 
   // <plan>：先抓出來再整段剝掉（含漏寫 </plan> 的容錯），確保它不會混進正文
   const planRes = extractPlanBlock(text);
-  text = planRes.text.trim();
+  const choiceSection = extractStoryChoices(planRes.text.trim());
+  text = choiceSection.rest.trim();
   try { window.__AIRP_LAST_PLAN = planRes.plan; } catch (e) { /* 除錯用，失敗不影響 */ }
 
   const out = {
@@ -257,7 +310,7 @@ function parseAIResponse(rawText) {
     povTitle: '',
     pov: [],
     povs: [],
-    choices: [],
+    choices: choiceSection.rows,
     nowUpdates: {},
     charNowUpdates: {},
     newNpcs: []
@@ -297,20 +350,6 @@ function parseAIResponse(rawText) {
   if (out.povs.length) {
     out.povTitle = out.povs[0].title;
     out.pov = out.povs[0].paragraphs;
-  }
-
-  // 3. <choices>
-  const choicesMatch = text.match(/<choices(?:\s+[^>]*)?>([\s\S]*?)<\/choices>/i);
-  if (choicesMatch) {
-    choicesMatch[1].split(/\r?\n/).forEach(function (line) {
-      const m = line.trim().match(/^[\-•・*]?\s*([A-DＡ-Ｄ])\s*[\.．、:：\)）]?\s*(.+)$/i);
-      if (!m) return;
-      const rawKey = m[1].toUpperCase();
-      const key = rawKey.replace(/[Ａ-Ｄ]/g, function (c) {
-        return String.fromCharCode(c.charCodeAt(0) - 0xFEE0);
-      });
-      out.choices.push({ key: key, text: m[2].trim() });
-    });
   }
 
   // 4. <now>

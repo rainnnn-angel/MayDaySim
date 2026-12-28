@@ -254,9 +254,7 @@ window.MaydayChatCalendar = (function () {
         const tb = b.time || '99:99';
         return ta < tb ? -1 : (ta > tb ? 1 : 0);
       });
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(events));
-      } catch (e) { /* ignore */ }
+      return deps.savePart(storageKey, events);
     }
 
     function isCalendarEventVisibleTo(ev, mode, charId) {

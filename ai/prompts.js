@@ -2,6 +2,14 @@
 (window.MaydayFeatures ||= {}).prompts = function (appContext) {
 
 const HISTORY_TURNS = 20;
+const CHOICE_FORMAT = [
+  '<choices>',
+  'A. 行動或說話意圖的短描述',
+  'B. 行動或說話意圖的短描述',
+  'C. 行動或說話意圖的短描述',
+  'D. 行動或說話意圖的短描述',
+  '</choices>'
+].join('\n');
 
 /* ---------- 世界書引擎：直接比對近期劇情 ＋ 機率 ＋ 四位置 ---------- */
 function extractTurnScanText(turn) {
@@ -446,12 +454,7 @@ D. 把歌單翻回上一首`
     '僅在下方狀態要求「開啟視角」時輸出此標籤；以空行分段寫出他的主觀鏡頭（寫他用「他」、提到玩家一律寫「你」），規則見【男主視角】。若要求關閉，請完全省略此標籤。\n' +
     '</pov>\n\n' +
     (multiPov ? '（多位角色時，重複 <pov> 區塊；只寫本回在場、有互動或接收到與玩家相關新資訊的角色。）\n\n' : '') +
-    '<choices>\n' +
-    'A. 行動或說話意圖的短描述\n' +
-    'B. 行動或說話意圖的短描述\n' +
-    'C. 行動或說話意圖的短描述\n' +
-    'D. 行動或說話意圖的短描述\n' +
-    '</choices>\n\n' +
+    CHOICE_FORMAT + '\n\n' +
     '<now>\n' +
     '僅列出本回有變動的「本局全域狀態」欄位，每行一項，格式為「欄位名: 新值」（已過去的小插曲請換掉或填「無」，不要一直留著）。全域數值欄位請直接填更新後的數字；個別角色底下的數值請寫在該角色的 <char_now> 裡。\n' +
     '</now>\n\n' +
@@ -606,7 +609,7 @@ function buildAiNoteInstruction(entries) {
     });
     if (!rows.length) return '';
     return title + '\n' + rows.map(function (e) {
-      return '- ' + String(e.text).trim().replace(/\r?\n/g, ' ');
+      return '- ' + String(e.text).trim().replace(/\r\n?/g, '\n');
     }).join('\n');
   }
   const parts = [
@@ -657,13 +660,23 @@ function logSystemCacheCheck(systemText) {
 }
 
 /* 組合完整 messages：靜態 System（含四位置世界書）＋ 最近 20 回歷史 ＋ 深度注入 ＋ 動態狀態與玩家最新行動 */
-function buildMessages(newUserText, aiNoteEntries) {
+function buildMessages(newUserText, aiNoteEntries, trace) {
   const wb = evaluateWorldbooks(newUserText);
   const split = splitWorldbookGroups(wb);
   const systemText = buildSystemPrompt(split.staticGroups);
   logSystemCacheCheck(systemText);
   const msgs = [{ role: 'system', content: systemText }];
   const recent = (appContext.state.turns || []).slice(-HISTORY_TURNS);
+
+  if (trace) {
+    const entries = Object.values(wb).flat();
+    trace.step('已組好劇情背景', {
+      歷史範圍: recent.length ? '第 ' + recent[0].round + '–' + recent[recent.length-1].round + ' 回' : '無',
+      摘要整理至: appContext.state.storySummary?.lastUpdatedRound || 0,
+      世界書詞條數: entries.length,
+      注入詞條: entries.map(e => e.title || '未命名').join('\n')
+    });
+  }
 
   function postAttr(value) {
     return String(value == null ? '' : value)
@@ -672,26 +685,27 @@ function buildMessages(newUserText, aiNoteEntries) {
       .replace(/[\r\n]+/g, ' ');
   }
 
+  // 歷史只帶玩家送出的行動。備選清單留在存檔供編輯或重骰，避免 AI 誤認為已發生。
   recent.forEach(function (t) {
     if (t.playerChoice && t.playerChoice.text) {
       msgs.push({ role: 'user', content: t.playerChoice.text });
     }
-    const turnParts = [];
+    const narrative = [];
     (t.blocks || []).forEach(function (b) {
       if (!b) return;
       if (b.type === 'text' && b.content) {
-        turnParts.push(b.content);
+        narrative.push(b.content);
       } else if (b.type === 'chat' && Array.isArray(b.messages) && b.messages.length) {
         const chatLines = b.messages.map(function (m) {
           return appContext.msgName(m) + (m.meta ? '（' + m.meta + '）' : '') + '：' + (m.text || '');
         }).join('\n');
-        turnParts.push('<chat channel="' + (b.channel || '訊息紀錄') + '"' + (b.timeLabel ? ' time="' + b.timeLabel + '"' : '') + '>\n' + chatLines + '\n</chat>');
+        narrative.push('<chat channel="' + (b.channel || '訊息紀錄') + '"' + (b.timeLabel ? ' time="' + b.timeLabel + '"' : '') + '>\n' + chatLines + '\n</chat>');
       } else if (b.type === 'post') {
         const cmLines = (b.comments || []).map(function (c) {
           return (c.user || '路人') + (c.time ? '（' + c.time + '）' : '') + '：' + (c.text || '');
         }).join('\n');
         const statsLine = Array.isArray(b.stats) ? b.stats.join(',') : '';
-        turnParts.push(
+        narrative.push(
           '<post app="' + postAttr(b.app || 'X') + '" author="' + postAttr(b.author || '匿名') + '"' +
           (b.handle ? ' handle="' + postAttr(b.handle) + '"' : '') +
           (b.time ? ' time="' + postAttr(b.time) + '"' : '') +
@@ -702,6 +716,7 @@ function buildMessages(newUserText, aiNoteEntries) {
         );
       }
     });
+    const turnParts = narrative.length ? ['<narrative>\n' + narrative.join('\n\n') + '\n</narrative>'] : [];
     if (appContext.state.showPov) {
       appContext.getTurnPovs(t).forEach(function (p) {
         if (!p || !Array.isArray(p.paragraphs) || !p.paragraphs.length) return;
@@ -730,7 +745,10 @@ function buildMessages(newUserText, aiNoteEntries) {
     : '（有變動才寫）';
   const formatGuard = [
     '【本回輸出順序與防走鐘快檢】',
-    '1. 輸出順序（缺一算錯）：<plan> 四點規劃 → <meta> → <narrative> → <pov>（' + (appContext.state.showPov ? '視角開啟，務必輸出' : '本局視角關閉，不要輸出') + '）→ <choices>（正好四行 A–D，每行是一個行動或說話意圖的短描述）→ <now>／<char_now>' + charNowGuard + '。',
+    '1. 歷史紀錄省略了選項。本回正式回覆依序寫 <plan> → <meta> → <narrative>' +
+      (appContext.state.showPov ? ' → <pov>' : '') + '，接著依本回情境填入四個不同的選項。',
+    CHOICE_FORMAT,
+    '選項後再寫 <now>／<char_now>' + charNowGuard + '。',
     '2. 格式底線：標籤外不寫說明或程式碼框；正文不放日期、地點標題或選項；<meta> 的 time 固定用「M月D日 星期X HH:MM」（24小時制，不寫年份，同局不換格式）。',
     '3. 文風與紅線（長對話防走鐘）：全程台灣繁體口語（禁簡體字、錯引號與信息／視頻／質量／立馬等中國用語）；旁白禁書面套語與油膩詞；禁叫「信宏／尚翊」兩字；正文與 <pov> 裡寫他用「他」、提到玩家一律寫「你」；不代操大決定、嚴守認知邊界；正文讓旁白也能講故事，結尾自然留白，不問「你會怎麼做」。'
   ].join('\n');

@@ -252,14 +252,12 @@ window.MaydayChatProfile = (function () {
 
     function savePlayerProfile(syncToMain) {
       if (syncToMain) getPlayerProfile()._updatedAt = Date.now();
-      try {
-        if (window.localStorage) {
-          localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(getPlayerProfile()));
-        }
-      } catch (e) { /* ignore */ }
+      if (!deps.savePart(PROFILE_STORAGE_KEY, getPlayerProfile())) return false;
       if (syncToMain && typeof storage.writeDefaultPlayerCard === 'function') {
         clearTimeout(profileSyncTimer);
+        const original = getPlayerProfile();
         profileSyncTimer = setTimeout(function () {
+          if (deps.chatPaused() || original !== getPlayerProfile()) return;
           storage.writeDefaultPlayerCard({
             name: getPlayerProfile().name,
             age: getPlayerProfile().age,
