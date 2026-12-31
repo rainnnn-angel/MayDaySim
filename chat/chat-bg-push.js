@@ -486,7 +486,7 @@ window.MaydayChatBgPush = (function () {
           if (lastPlayerAt === null && ts) lastPlayerAt = ts;
           break;
         }
-        if (m.from === 'them' && m.proactive) {
+        if (m.from === 'them' && m.proactive && !m.ny2027) {
           unansweredCount += 1;
           if (unansweredAt === null && ts) unansweredAt = ts;
         }
@@ -1213,7 +1213,9 @@ window.MaydayChatBgPush = (function () {
           if (!text) return;
           const msgTs = (typeof b.ts === 'number' && Number.isFinite(b.ts) && b.ts > 0) ? b.ts : Date.now();
           const timeLabel = formatTimeOf(new Date(msgTs));
-          const bubble = { from: 'them', text: text, time: timeLabel, ts: msgTs, proactive: true };
+          const bubble = { from: 'them', text: text, time: timeLabel, ts: msgTs };
+          if (batch.id === 'ny2027-' + room.id) bubble.ny2027 = true;
+          else if (batch.proactive) bubble.proactive = true;
           if (isGroupBatch && b.senderId && members && members[b.senderId]) {
             bubble.senderId = b.senderId;
           }

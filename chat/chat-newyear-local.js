@@ -7,25 +7,33 @@ window.MaydayNYChat = (() => {
   function movie(room, group, events, id, visible, now) {
     const schedule = events.filter(e => e.date === '2026-12-31' && visible(e,'dm',id) && movieTitle.test(e.title) && !cancelled.test(e.title));
     let countdown = schedule.some(e => /跨年|倒[數数]/.test(e.title));
-    let context = 0, status = '';
+    let context = 0, status = '', switched = false;
     const messages = [group,room].flatMap(r => (r?.messages || []).filter(m =>
       m.from === 'me' && !m.recalled && !m.demo && m.ts >= start-86400000 && m.ts <= Math.min(start,now)
     )).sort((a,b) => a.ts-b.ts);
     for (const m of messages) {
-      const t = String(m.text || '').replace(/\s+/g,'');
-      const named = movieTitle.test(t);
-      if (!named && !context && !schedule.length) continue;
-      if (cancelled.test(t)) { status=''; context=0; countdown=false; continue; }
-      if (/其他[電电]影|[別别]的[電电]影|預告|预告|直播|[電电][視视]|球[賽赛]|[電电]影票.*[圖图]|朋友在看|同事在看/.test(t)) {
-        context=0; continue;
+      // 分句讀，避免「剛看完，你還沒睡嗎？」後半句推翻前半句。
+      const parts = String(m.text || '').match(/[^，,。！!；;？?\n]+[？?]?/g) || [];
+      for (const part of parts) {
+        const t = part.replace(/\s+/g,'');
+        const named = movieTitle.test(t);
+        const recent = context && m.ts-context <= 2*3600000;
+        if (!named && !recent && !schedule.length && !status) continue;
+        if (/[嗎吗?？]|明晚|昨天|[後后]天|如果|假如|要是|可能|希望|好想(?:去|看)|朋友在看|同事在看/.test(t)) continue;
+        const other = /(?:其他|[別别]的)(?:[電电]影|片)|(?:[別别]部|另一部|[別别]一部)(?:[電电]影|片)|(?:改|[換换])(?:去)?看/.test(t);
+        if ((other && !named) || (cancelled.test(t) &&
+            (named || /電影|电影|影票|退票|[場场]次|跨年/.test(t) ||
+             /^(?:我|今晚|今天|結果|结果|後來|后来)*(?:取消了?|不去了?|去不了|去不成|不能去|[臨临][時时]加班(?:取消了?)?)[啦啊了]*$/.test(t)))) {
+          status=''; context=0; countdown=false; switched=true; continue;
+        }
+        if (/明天|預告|预告|直播|[電电][視视]|球[賽赛]|[電电]影票.*[圖图]/.test(t)) { context=0; continue; }
+        if (named) { context=m.ts; switched=false; }
+        if (switched || (!named && !recent && !(schedule.length && /[電电]影|影[廳厅]|散[場场]/.test(t)))) continue;
+        if (/跨年|倒[數数]/.test(t)) countdown=true;
+        if (/(?:還沒|还没|[沒没]有|尚未|等我?|等到|要|快要?|準備|准备|打算|想去|再去).{0,8}(?:看完|散[場场]|[進进][場场]|[進进]影[廳厅]|到[電电]影院)|看完.{0,4}(?:再|的[話话])/.test(t)) continue;
+        if (/看完了|[剛刚]看完|看完(?:了)?(?:五月天|5525|大?[電电]影).{0,5}了|散[場场]了|[剛刚]散[場场]/.test(t)) status='done';
+        else if (m.ts >= start-4*3600000 && /正在看|我在看|已[經经]在看|[進进][場场](?:看.{1,18})?了|[進进]影[廳厅]了|[電电]影[開开]始了|我在[電电]影院|到[電电]影院了/.test(t) && !/想去|準備|准备|等一下|要去|[買买]票/.test(t)) status='watching';
       }
-      if (/明天|明晚|昨天|昨天晚上|後天|后天|如果|好想|可能|希望|要是|[嗎吗?？]|[還还][沒没]|[別别]的[電电]影/.test(t)) continue;
-      if (named) context=m.ts;
-      const recent = context && m.ts-context <= 2*3600000;
-      if (!recent && !(schedule.length && /[電电]影|影[廳厅]|散[場场]/.test(t))) continue;
-      if (/跨年|倒[數数]/.test(t)) countdown=true;
-      if (/看完了|剛看完|刚看完|看完(?:了)?(?:五月天|5525|大?[電电]影).{0,5}了|散[場场]了|[剛刚]散[場场]/.test(t) && !/等|要|再|才|的[話话]/.test(t)) status='done';
-      else if (m.ts >= start-4*3600000 && /正在看|我在看|已[經经]在看|[進进][場场]了|[進进]影[廳厅]了|[電电]影[開开]始了|我在[電电]影院|到[電电]影院了/.test(t) && !/想去|準備|准备|等一下|要去|[買买]票/.test(t)) status='watching';
     }
     return {movie:status, countdown:!!status && countdown};
   }
@@ -69,9 +77,9 @@ window.MaydayNYChat = (() => {
           wake(Math.min(start-now, 86400000));
           return;
         }
+        if (meta.createdAt>=start) return;
         const lock=JSON.parse(localStorage.getItem(key)||'null') || {id:activeId};
-        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(lock));
-        if (lock.id!==activeId || meta.createdAt>=start || lock.complete) return;
+        if (lock.id!==activeId || lock.complete) return;
         if (!lock.profiles) {
           lock.profiles=profiles(now);
           localStorage.setItem(key,JSON.stringify(lock));
@@ -91,7 +99,7 @@ window.MaydayNYChat = (() => {
           for (const b of batch.bubbles.slice(cursor)) {
             if (b.ts>now) {next=Math.min(next,b.ts); break;}
             const time=d.time(new Date(b.ts));
-            const m={from:'them',text:b.text,ts:b.ts,time,ny2027:true,proactive:true};
+            const m={from:'them',text:b.text,ts:b.ts,time,ny2027:true};
             const idx=room.messages.findIndex(old=>old.ts>b.ts);
             if (idx<0) {
               room.messages.push(m);

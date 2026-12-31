@@ -809,7 +809,7 @@ window.MaydayChatEngine = (function () {
       for (let i = room.messages.length - 1; i >= 0; i--) {
         const msg = room.messages[i];
         if (msg.from === 'me') break;
-        if (msg.proactive) {
+        if (msg.proactive && !msg.ny2027) {
           if (!unansweredAt) unansweredAt = msg.ts;
           firstUnansweredAt = msg.ts;
           unansweredCount++;
