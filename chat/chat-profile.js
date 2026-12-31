@@ -36,7 +36,7 @@ window.MaydayChatProfile = (function () {
     ];
 
     function defaultMemberRelation() {
-      return { remark: '', nickname: '', relation: DEFAULT_RELATION_STATUS, note: '', visibility: 'public', knownBy: [] };
+      return { remark: '', nickname: '', relation: DEFAULT_RELATION_STATUS, note: '', visibility: 'public', knownBy: [], avatar: '' };
     }
 
     function defaultProfilePrivacy() {
@@ -220,7 +220,8 @@ window.MaydayChatProfile = (function () {
                 relation: typeof r.relation === 'string' && r.relation.trim() ? r.relation : DEFAULT_RELATION_STATUS,
                 note: typeof r.note === 'string' ? r.note : '',
                 visibility: normalizeRelVisibility(r.visibility),
-                knownBy: normalizeRelKnownBy(r.knownBy, id)
+                knownBy: normalizeRelKnownBy(r.knownBy, id),
+                avatar: typeof r.avatar === 'string' ? r.avatar : ''
               };
             }
           });

@@ -67,7 +67,7 @@
 }
 
 /* 主線男主專屬配色（單主角時啟用） */
-:root[data-theme="char_masa"] {
+:is(:root, .line-call-screen)[data-theme="char_masa"] {
   /* 瑪莎（香檳霧金） */
   --obsidian: #010101;
   --obsidian-rgb: 1, 1, 1;
@@ -95,7 +95,7 @@
   --accent-rgb: 195, 181, 161;
 }
 
-:root[data-theme="char_monster"] {
+:is(:root, .line-call-screen)[data-theme="char_monster"] {
   /* 怪獸（暗緋酒紅） */
   --obsidian: #010000;
   --obsidian-rgb: 1, 0, 0;
@@ -123,7 +123,7 @@
   --accent-rgb: 179, 128, 136;
 }
 
-:root[data-theme="char_ashin"] {
+:is(:root, .line-call-screen)[data-theme="char_ashin"] {
   /* 阿信（煙燻霧粉） */
   --obsidian: #010001;
   --obsidian-rgb: 1, 0, 1;
@@ -151,7 +151,7 @@
   --accent-rgb: 177, 131, 156;
 }
 
-:root[data-theme="char_ming"] {
+:is(:root, .line-call-screen)[data-theme="char_ming"] {
   /* 冠佑（冰霧灰藍） */
   --obsidian: #000101;
   --obsidian-rgb: 0, 1, 1;
@@ -179,7 +179,7 @@
   --accent-rgb: 138, 167, 177;
 }
 
-:root[data-theme="char_stone"] {
+:is(:root, .line-call-screen)[data-theme="char_stone"] {
   /* 石頭（松霧灰綠） */
   --obsidian: #000101;
   --obsidian-rgb: 0, 1, 1;
@@ -283,7 +283,7 @@ body,
   border-bottom: 1px solid var(--border);
 }
 
-.topbar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; }
+.topbar { display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 9px 14px; }
 
 .icon-btn {
   width: 32px; height: 32px; flex: 0 0 auto;
@@ -299,10 +299,10 @@ body,
   .top-actions .icon-btn:hover { color: var(--bright); }
   .topbar > .icon-btn:hover { color: var(--text); }
 }
-.topbar > .icon-btn .ic { width: 20px; height: 20px; stroke-width: 1.2; }
-.top-actions .icon-btn { width: 34px; height: 34px; color: var(--text); }
-.top-actions .icon-btn .ic { width: 16px; height: 16px; }
-.top-actions .icon-btn:is([data-act="open-main-story"], [data-act="view-chat"]) .ic { width: 20px; height: 20px; }
+.topbar .icon-btn { width: 36px; height: 36px; }
+.topbar .icon-btn .ic { width: 20px; height: 20px; }
+.topbar > .icon-btn .ic { stroke-width: 1.4; }
+.top-actions .icon-btn { color: var(--text); }
 
 /* 主線與聊天列表的頂欄只顯示圖示，保留原本點按範圍。 */
 :is(.header, .line-topbar--list) .topbar .icon-btn {
@@ -316,7 +316,7 @@ body,
 .title-btn { display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; padding: 0; }
 .title-btn span {
   flex: 1; min-width: 0;
-  font-size: 14px; font-weight: 600; letter-spacing: .02em;
+  font-size: 17px; font-weight: 500; line-height: 1.4; letter-spacing: .02em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .title-btn .ic { opacity: 0; color: var(--muted); transition: opacity var(--dur-ui) ease; }
@@ -333,7 +333,7 @@ body,
   outline: none;
 }
 
-.top-actions { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; }
+.top-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;

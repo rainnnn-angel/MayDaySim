@@ -48,7 +48,7 @@
 }
 
 :root[data-appearance="light"] .app:has(:is(.main.autumn-game, .main.settings))::before {
-  background: url("../../assets/bg/home/autumn-background.png") center top / cover no-repeat;
+  background: url("../../assets/bg/home/autumn-background.webp") center top / cover no-repeat;
   opacity: 1;
 }
 
@@ -406,6 +406,7 @@
 
 /* 回合頂部資訊列 */
 :root[data-appearance="light"] .main.autumn-game .turn-head {
+  position: relative;
   padding: 4px 0 16px;
   margin-bottom: 18px;
   background: linear-gradient(90deg, transparent, rgba(226, 208, 182, 0.42) 20%, rgba(226, 208, 182, 0.42) 80%, transparent) left bottom / 100% 1px no-repeat;
@@ -413,9 +414,20 @@
 }
 
 :root[data-appearance="light"] .main.autumn-game .turn-head::after {
+  content: "✦";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translate(-50%, 50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 12px;
+  line-height: 1;
   color: var(--ag-gold);
   font-size: 9px;
   text-shadow: 0 0 6px rgba(230, 195, 148, 0.6);
+  pointer-events: none;
 }
 
 :root[data-appearance="light"] .main.autumn-game .turn-head-main {

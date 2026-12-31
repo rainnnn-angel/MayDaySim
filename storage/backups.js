@@ -620,7 +620,7 @@ function importAllData(file) {
               appContext.normalizeWorldbookEntry(entry);
               return entry;
             });
-            window.MaydayMemberProfile.migrateAshinLoreIds(copy);
+            window.MaydayMemberProfile.migrateLoreIds(copy);
             return copy;
           });
           appContext.state.activeWbId = (typeof data.activeWbId === 'string' && appContext.state.worldbooks.some(function (b) { return b.id === data.activeWbId; }))

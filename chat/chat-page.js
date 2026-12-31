@@ -10,6 +10,41 @@
   const STATUS_STORAGE_KEY = 'mayday_sim_chat_status_v1';
   const CALENDAR_STORAGE_KEY = 'mayday_sim_chat_calendar_v1';
   const DRAFTS_STORAGE_KEY = 'mayday_sim_chat_drafts_v1';
+  const CHAT_THEME_KEY = 'mayday_sim_chat_theme_v1';
+  const CHAT_THEMES = [
+    { id: 'mayday', label: '五月天藍' },
+    { id: 'char_ashin', label: '阿信粉' },
+    { id: 'char_monster', label: '怪獸紅' },
+    { id: 'char_stone', label: '石頭綠' },
+    { id: 'char_masa', label: '瑪莎金' },
+    { id: 'char_ming', label: '冠佑藍' }
+  ];
+
+  function normalizeChatTheme(themeId) {
+    const id = String(themeId || '').trim();
+    return CHAT_THEMES.some(function (item) { return item.id === id; }) ? id : 'mayday';
+  }
+
+  function loadChatTheme() {
+    try {
+      return normalizeChatTheme(localStorage.getItem(CHAT_THEME_KEY));
+    } catch (e) {
+      return 'mayday';
+    }
+  }
+
+  function saveChatTheme(themeId) {
+    const next = normalizeChatTheme(themeId);
+    try {
+      if (next === 'mayday') localStorage.removeItem(CHAT_THEME_KEY);
+      else localStorage.setItem(CHAT_THEME_KEY, next);
+    } catch (e) { /* 儲存空間不足時不影響畫面切換 */ }
+  }
+
+  function applyChatTheme() {
+    if (isEmbedded && !chatVisible) return;
+    document.documentElement.setAttribute('data-theme', normalizeChatTheme(ui.darkTheme));
+  }
 
   function currentDraftSaveKey() {
     try {
@@ -91,7 +126,7 @@
         thinkingDelayMultiplier: 1.15,
         interBubblePauseMs: [450, 950],
         burstStyle: 'short_fragmented',
-        burstHint: '短句自然回（平常 1～2 則短訊，有時只丟一句就停，聊開了才連發 2～3 則；私訊語尾常自然帶「喔／哦／餒／欸／啦」，大多用純文字）'
+        burstHint: '短句自然回，想到下一句再補，聊開才連發'
       },
       rhythm: [
         { start: 5, end: 12, state: 'sleeping', labels: ['休息中'], hint: '平常這段時間多半還在睡，如果現在回訊會偏迷糊、話短，帶一點剛醒或沒睡飽的倦意。' },
@@ -113,7 +148,7 @@
         thinkingDelayMultiplier: 0.85,
         interBubblePauseMs: [320, 720],
         burstStyle: 'short_rapid',
-        burstHint: '忙時簡短俐落，講到興頭上就順著說下去，純文字'
+        burstHint: '忙時簡短俐落，有興致或亢奮時順著連發'
       },
       rhythm: [
         { start: 3, end: 10, state: 'sleeping', labels: ['休息中'], hint: '平常這段時間多半在睡覺補眠，如果現在回訊會帶點剛醒、簡短的語氣。' },
@@ -135,7 +170,7 @@
         thinkingDelayMultiplier: 1.2,
         interBubblePauseMs: [550, 1100],
         burstStyle: 'composed',
-        burstHint: '沉穩完整、不疾不徐（通常 1～2 則較完整的句子）'
+        burstHint: '平常從容完整，興頭上或火大時也會連補短句'
       },
       rhythm: [
         { start: 1, end: 8, state: 'sleeping', labels: ['休息中'], hint: '平常這段時間多半在休息睡覺，如果現在回訊會安靜簡短、帶點睡意。' },
@@ -157,7 +192,7 @@
         thinkingDelayMultiplier: 0.9,
         interBubblePauseMs: [350, 780],
         burstStyle: 'short_rapid',
-        burstHint: '短句碎拍、一條一則、反應快愛接梗，吐槽一句就收也行，聊開再連發'
+        burstHint: '反應快愛接梗，吐槽一句就收，講經過可連發'
       },
       rhythm: [
         { start: 2, end: 10, state: 'sleeping', labels: ['休息中'], hint: '平常這段時間多半還在睡，如果現在回訊會比較簡短、帶點沒睡飽的懶散。' },
@@ -179,7 +214,7 @@
         thinkingDelayMultiplier: 1.1,
         interBubblePauseMs: [500, 1000],
         burstStyle: 'steady',
-        burstHint: '溫和家常、節奏平穩（通常 1～2 則，偶爾帶省略號）'
+        burstHint: '溫和家常、節奏平穩，意思講清楚就能俐落收尾'
       },
       rhythm: [
         { start: 0.5, end: 7.5, state: 'sleeping', labels: ['休息中'], hint: '平常這段時間已經睡了，如果現在回訊會帶點被吵醒或迷糊的語氣。' },
@@ -397,7 +432,7 @@
         checking = false;
         setRoomsChangedElsewhere(false);
         if (chatVisible) render(false);
-        loadChatProfiles();
+        if (!isEmbedded || window.MaydayMainHost) loadChatProfiles();
         syncAllBusyReleases(Date.now());
         const cloud = bgPush?.getState().pausedBySave ? bgPush.syncAfterSaveSwitch() : bgPush?.pullNow();
         Promise.resolve(cloud).catch(() => {}).then(() => setTimeout(checkReconnectCatchup, 1500));
@@ -533,10 +568,17 @@
     const hadRooms = Array.isArray(ROOMS) && ROOMS.length > 0;
     if (!hadRooms) ROOMS = loadRooms();
     reloadMemberStatusStore();
+    let savedRels = null;
+    try {
+      const rawProf = window.localStorage && localStorage.getItem('mayday_sim_chat_profile_v1');
+      const parsedProf = rawProf ? JSON.parse(rawProf) : null;
+      if (parsedProf && parsedProf.relations) savedRels = parsedProf.relations;
+    } catch (e) {}
     const members = MEMBER_IDS.map(id => {
       const { name, avatar } = MEMBERS[id];
+      const customAvatar = savedRels && savedRels[id] && typeof savedRels[id].avatar === 'string' && savedRels[id].avatar ? savedRels[id].avatar : avatar;
       const { state, label } = getMemberLiveStatus(id, now);
-      return { id, name, avatar, state, label };
+      return { id, name, avatar: customAvatar, state, label };
     });
     if (!hadRooms) ROOMS = [];
     return { time: getTaipeiParts(now), members };
@@ -570,6 +612,7 @@
 
   const ui = {
     lightTheme: false,
+    darkTheme: loadChatTheme(),
     view: 'list', // 'list' | 'room' | 'room-memory' | 'all-memory' | 'profile-menu' | 'profile-detail' | 'proactive-dm' | 'calendar' | 'chat-saves'
     activeRoomId: '',
     drafts: loadPersistedDrafts(),
@@ -594,6 +637,7 @@
     groupSettingsOpen: false,
     proactiveSettingsOpen: false,
     wallpaperSettingsOpen: false,
+    themeSettingsOpen: false,
     proactiveToolsOpen: false, // 主動私訊頁「測試與模擬」折疊區是否展開
     relCustomOpen: {}, // 各成員是否展開「自定義」關係輸入框
     calBackView: 'list', // 'list' | 'room' | 'profile-menu'
@@ -658,6 +702,11 @@
       cancelProactiveDm();
       if (ui.view === 'profile-menu' || ui.view === 'proactive-dm') render(false);
     }
+    if (event.key === CHAT_THEME_KEY) {
+      ui.darkTheme = loadChatTheme();
+      applyChatTheme();
+      if (ui.view === 'profile-menu') render(false);
+    }
   });
 
   function clearCalendarToast(immediate) {
@@ -690,7 +739,15 @@
     ui.calToastAct = action || 'open-calendar';
     ui.calToastClosing = false;
     const host = document.getElementById('chat-cal-toast-host');
-    if (host) host.innerHTML = renderRoomCalToastHTML();
+    if (host) {
+      host.innerHTML = renderRoomCalToastHTML();
+      const toastEl = host.querySelector('.line-cal-toast');
+      if (toastEl) {
+        toastEl.classList.add('is-arriving');
+        toastEl.getBoundingClientRect();
+        toastEl.classList.remove('is-arriving');
+      }
+    }
     calToastTimer = setTimeout(function () {
       calToastTimer = null;
       clearCalendarToast(false);
@@ -1520,6 +1577,7 @@
     loadSharedWorldbooks,
     resolveMemberId,
     buildChatMessages,
+    buildTestVoiceMessages,
     buildVoiceEditMessages,
     buildVoiceCallMessages,
     parseChatResponse,
@@ -1670,7 +1728,8 @@
     getBgPushState: function () { return bgPush ? bgPush.getState() : { supported: false, enabled: false, hidePreview: false, groupDigest: true, lastSyncedAt: 0, busy: false, status: '' }; },
     getApiState: function () { return apiState; },
     getChatSavesState: function () { return chatSaves ? chatSaves.getCachedState() : { ready: false, activeId: '', activeName: '主世界線', count: 1, saves: [] }; },
-    formatSaveTimestamp: function (ts) { return chatSaves ? chatSaves.formatTimestamp(ts) : ''; }
+    formatSaveTimestamp: function (ts) { return chatSaves ? chatSaves.formatTimestamp(ts) : ''; },
+    chatThemes: CHAT_THEMES
   });
   const {
     whoTagClass,
@@ -1719,6 +1778,7 @@
     const activeProactiveReq = getProactiveRequest();
     if (activeProactiveReq && ui.activeRoomId === activeProactiveReq.room.id) cancelProactiveDm();
     if (!isEmbedded) {
+      applyChatTheme();
       if (ui.lightTheme) {
         document.documentElement.setAttribute('data-appearance', 'light');
       } else {
@@ -1769,6 +1829,7 @@
     const replyActive = Boolean(ui.view === 'room' && (ui.replyTo || ui.editMsg));
     const inlineOpen = ui.view === 'profile-menu' ? {
       'wallpaper-settings': Boolean(ui.wallpaperSettingsOpen),
+      'theme-settings': Boolean(ui.themeSettingsOpen),
       'chat-api-picker': Boolean(ui.chatApiPickerOpen),
       'dm-settings': Boolean(ui.proactiveSettingsOpen),
       'group-settings': Boolean(ui.groupSettingsOpen)
@@ -2764,6 +2825,18 @@
       });
       return;
     }
+    if (e.target.dataset.memberUpload) {
+      const mid = e.target.dataset.memberUpload;
+      const file = e.target.files && e.target.files[0];
+      if (!file || !MEMBERS[mid]) return;
+      resizeImageFile(file, 320, function (dataUrl) {
+        const rel = getMemberRelation(mid);
+        rel.avatar = dataUrl;
+        savePlayerProfile(false);
+        render(false);
+      });
+      return;
+    }
     if (!e.target.dataset.profileUpload) return;
     const kind = e.target.dataset.profileUpload;
     const file = e.target.files && e.target.files[0];
@@ -3388,6 +3461,83 @@
     if (cues.length) msg.voiceCues = cues;
     delete msg.voiceCuePending;
     if (!saveRooms()) throw new Error(storageError);
+  }
+
+  let testVoiceBusy = false;
+  async function runTestVoiceCard() {
+    if (testVoiceBusy) return;
+    const memberEl = document.getElementById('voice-test-member');
+    const relEl = document.getElementById('voice-test-rel');
+    const hintEl = document.getElementById('voice-test-hint');
+    const statusEl = document.getElementById('voice-test-status');
+    const btnEl = document.querySelector('[data-act="test-voice-card"]');
+    const charId = (memberEl && memberEl.value && MEMBERS[memberEl.value]) ? memberEl.value : 'char_ashin';
+    const relStatus = (relEl && relEl.value) ? relEl.value : '交往中';
+    const promptHint = hintEl ? String(hintEl.value || '').trim() : '';
+    const testRoom = ROOMS.find(function (r) { return r && (r.isTest || r.id === 'room_test'); });
+    if (!testRoom) return;
+    if (!isProfileReady(apiState.active)) {
+      if (statusEl) statusEl.textContent = '請先到「API 設定」完成文字 AI 設定。';
+      return;
+    }
+    testVoiceBusy = true;
+    if (btnEl) btnEl.disabled = true;
+    if (statusEl) statusEl.textContent = '正在請 ' + MEMBERS[charId].name + '（' + relStatus + '）錄語音…';
+    const controller = new AbortController();
+    const timer = setTimeout(function () { controller.abort(); }, 45000);
+    try {
+      const messages = buildTestVoiceMessages(charId, relStatus, promptHint);
+      const result = await connection.callLLM(
+        messages, null, null, apiState.active, controller.signal,
+        { kind: 'voice', title: MEMBERS[charId].name + ' · 語音測試（' + relStatus + '）' }
+      );
+      const parsed = parseChatResponse(result && result.content, charId, false);
+      const list = (parsed && Array.isArray(parsed.bubbles)) ? parsed.bubbles : [];
+      const picked = list.find(function (m) { return m && m.mediaType === 'voice' && String(m.text || '').trim(); })
+        || list.find(function (m) { return m && String(m.text || '').trim(); });
+      let text = picked ? String(picked.text || '').trim() : '';
+      let cues = (picked && Array.isArray(picked.voiceCues) && picked.voiceCues.length) ? picked.voiceCues : null;
+      if (text && !cues && window.MaydayChatVoice && typeof window.MaydayChatVoice.splitCues === 'function') {
+        const split = window.MaydayChatVoice.splitCues(text);
+        if (split && split.text) {
+          text = split.text;
+          if (split.cues && split.cues.length) cues = split.cues;
+        }
+      }
+      if (!text) {
+        if (statusEl) statusEl.textContent = '沒有收到語音內容，請再試一次。';
+        return;
+      }
+      const nowTs = Date.now();
+      const voiceMsg = {
+        from: 'them',
+        senderId: charId,
+        mediaType: 'voice',
+        text: text,
+        time: formatTimeOf(new Date(nowTs)),
+        ts: nowTs,
+        testVoiceRel: relStatus
+      };
+      if (cues && cues.length) voiceMsg.voiceCues = cues;
+      if (picked && picked.duration) voiceMsg.duration = picked.duration;
+      if (!Array.isArray(testRoom.messages)) testRoom.messages = [];
+      testRoom.messages.push(voiceMsg);
+      testRoom.lastActivityAt = nowTs;
+      updateRoomPreview(testRoom);
+      saveRooms();
+      ui.menuOpen = false;
+      render(true);
+    } catch (err) {
+      if (statusEl) {
+        statusEl.textContent = controller.signal.aborted
+          ? '生成語音逾時，請再試一次。'
+          : ('生成失敗' + (err && err.httpStatus ? '（' + err.httpStatus + '）' : '') + '，請稍後再試。');
+      }
+    } finally {
+      clearTimeout(timer);
+      testVoiceBusy = false;
+      if (btnEl) btnEl.disabled = false;
+    }
   }
 
   function applySaveMsgEditor() {
@@ -4484,6 +4634,15 @@
     } else if (act === 'toggle-wallpaper-settings') {
       ui.wallpaperSettingsOpen = !ui.wallpaperSettingsOpen;
       render(false);
+    } else if (act === 'toggle-theme-settings') {
+      ui.themeSettingsOpen = !ui.themeSettingsOpen;
+      render(false);
+    } else if (act === 'set-chat-theme') {
+      const nextTheme = normalizeChatTheme(btn.dataset.theme);
+      ui.darkTheme = nextTheme;
+      saveChatTheme(nextTheme);
+      applyChatTheme();
+      render(false);
     } else if (act === 'toggle-proactive-settings') {
       ui.proactiveSettingsOpen = !ui.proactiveSettingsOpen;
       btn.setAttribute('aria-expanded', String(ui.proactiveSettingsOpen));
@@ -4645,6 +4804,8 @@
       playerProfile = defaultPlayerProfile();
       savePlayerProfile(true);
       render(false);
+    } else if (act === 'test-voice-card') {
+      runTestVoiceCard();
     } else if (act === 'simulate-initiative') {
       simulateDm();
     } else if (act === 'test-proactive-dm') {
@@ -5651,6 +5812,14 @@
         savePlayerProfile(false);
         render(false);
       }
+    } else if (act === 'reset-member-avatar') {
+      const mid = btn.dataset.id || ui.activeRoomId;
+      if (mid && MEMBERS[mid]) {
+        const rel = getMemberRelation(mid);
+        rel.avatar = '';
+        savePlayerProfile(false);
+        render(false);
+      }
     } else if (act === 'close-menu') {
       const hostEl = chatHost || document.getElementById('app');
       const drawerEl = hostEl && hostEl.querySelector('.line-drawer');
@@ -5840,6 +6009,7 @@
       if (window.MaydayMainHost?.isLightTheme) {
         ui.lightTheme = Boolean(window.MaydayMainHost.isLightTheme());
       }
+      applyChatTheme();
     }
     loadApiSettings(false);
     loadChatProfiles();
@@ -5899,6 +6069,7 @@
     chatVisible = false;
     chatHost.classList.add('is-hidden');
     document.documentElement.removeAttribute('data-chat-active');
+    if (window.MaydayMainHost?.applyTheme) window.MaydayMainHost.applyTheme();
     clearCalendarToast(true);
   }
 
@@ -5937,6 +6108,7 @@
       saves: savesBundle.saves,
       chatApiOverrideId: chatApiOverrideId,
       glass: readLocalJsonSafe(glassKey, null),
+      darkTheme: normalizeChatTheme(ui.darkTheme),
       voice: voice
     };
   }
@@ -5961,11 +6133,13 @@
     const keys = [
       CHAT_STORAGE_KEY, PROFILE_STORAGE_KEY, MEMORY_STORAGE_KEY, STATUS_STORAGE_KEY,
       CALENDAR_STORAGE_KEY, DRAFTS_STORAGE_KEY, PROACTIVE_DM_KEY, PROACTIVE_GROUP_KEY, ATTEMPTS_KEY,
-      'mayday_sim_chat_reconnect_v1', glassKey, 'mayday_sim_chat_bg_v1', 'mayday_sim_chat_real_world_v1'
+      'mayday_sim_chat_reconnect_v1', glassKey, CHAT_THEME_KEY, 'mayday_sim_chat_bg_v1', 'mayday_sim_chat_real_world_v1'
     ];
     keys.forEach(function (k) {
       try { localStorage.removeItem(k); } catch (e) {}
     });
+    ui.darkTheme = 'mayday';
+    applyChatTheme();
     if (chatSaves && typeof chatSaves.purgeAllSaves === 'function') {
       try { await chatSaves.purgeAllSaves(); } catch (e) {}
     }
@@ -6002,7 +6176,7 @@
       await chatSaves.replaceAllSaves(bundle.saves, bundle.activeId, append, function (activeData) {
         // 聊天中的資料也有一份存在瀏覽器，整批寫入失敗時必須一起復原。
         [CHAT_STORAGE_KEY, PROFILE_STORAGE_KEY, MEMORY_STORAGE_KEY, CALENDAR_STORAGE_KEY, STATUS_STORAGE_KEY,
-          PROACTIVE_DM_KEY, PROACTIVE_GROUP_KEY, 'mayday_sim_chat_reconnect_v1', CHAT_API_OVERRIDE_KEY, glassKey]
+          PROACTIVE_DM_KEY, PROACTIVE_GROUP_KEY, 'mayday_sim_chat_reconnect_v1', CHAT_API_OVERRIDE_KEY, glassKey, CHAT_THEME_KEY]
           .forEach(key => previous.set(key, localStorage.getItem(key)));
         storeLoadedSaveData(activeData, true);
         if (options?.includeApi && typeof bundle.chatApiOverrideId === 'string') {
@@ -6010,6 +6184,11 @@
           else localStorage.removeItem(CHAT_API_OVERRIDE_KEY);
         }
         if (bundle.glass && typeof bundle.glass === 'object') localStorage.setItem(glassKey, JSON.stringify(bundle.glass));
+        if (typeof bundle.darkTheme === 'string') {
+          const restoredTheme = normalizeChatTheme(bundle.darkTheme);
+          if (restoredTheme === 'mayday') localStorage.removeItem(CHAT_THEME_KEY);
+          else localStorage.setItem(CHAT_THEME_KEY, restoredTheme);
+        }
       });
     } catch (err) {
       const changed = Array.from(previous).filter(([key, value]) => localStorage.getItem(key) !== value);
@@ -6024,6 +6203,10 @@
       activateStoredChat();
       syncBgAfterEnterSave();
       if (bundle.glass && typeof bundle.glass === 'object') applyChatGlass(bundle.glass);
+      if (typeof bundle.darkTheme === 'string') {
+        ui.darkTheme = normalizeChatTheme(bundle.darkTheme);
+        applyChatTheme();
+      }
     }
     loadApiSettings(false);
     loadChatProfiles();
@@ -6071,6 +6254,7 @@
   function handleChatSystemBack() {
     if (!chatVisible) return false;
     if (callMod && callMod.isActive()) {
+      if (callMod.closeCallPanel?.()) return true;
       callMod.hangup();
       return true;
     }
@@ -6241,6 +6425,7 @@
       loadChatProfiles();
       loadSharedWorldbooks();
     },
+    getTheme: function () { return normalizeChatTheme(ui.darkTheme); },
     syncTheme: function (isLight) {
       ui.lightTheme = Boolean(isLight);
       if (chatVisible) render(false);
@@ -6263,8 +6448,10 @@
     }
   }, 30000);
 
-  loadApiSettings();
-  loadSharedWorldbooks();
+  if (!isEmbedded || window.MaydayMainHost) {
+    loadApiSettings();
+    loadSharedWorldbooks();
+  }
   if (window.MaydayChatRealWorld) {
     window.MaydayChatRealWorld.configure({
       isEnabled: function () { return playerProfile.realWorldSync !== false; },

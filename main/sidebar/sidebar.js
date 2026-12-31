@@ -194,6 +194,29 @@ function renderGlobalCharDetailView() {
 
   const memberObj = appContext.getMember(c.id);
   const enSub = memberObj && memberObj.id ? String(memberObj.id).replace(/^char_/, '').replace(/^(.)/, function (s) { return s.toUpperCase(); }) : 'Profile';
+  const hasPhoneCall = !!window.MaydayChatCall;
+  const dm = window.MaydayMemberProfile && typeof window.MaydayMemberProfile.getMemberDm === 'function'
+    ? window.MaydayMemberProfile.getMemberDm(c.id)
+    : null;
+  function renderReadonlyField(label, value, badgeText) {
+    const val = String(value || '').trim();
+    const badge = badgeText ? ' <span class="wb-global-tag" style="display:inline-block;white-space:nowrap">' + appContext.esc(badgeText) + '</span>' : '';
+    return '<div class="field">' +
+      '<div class="label">' + appContext.esc(label) + badge + '</div>' +
+      '<div class="style-readonly-box">' + (val ? appContext.esc(val) : '<span class="muted">（暫無內容）</span>') + '</div>' +
+    '</div>';
+  }
+  function renderOfficialSection(title, note, bodyHTML) {
+    return '<div class="official-profile-section">' +
+      '<div class="official-profile-section-head">' +
+        '<span class="official-profile-section-title">' + appContext.esc(title) + '</span>' +
+        (note ? '<span class="official-profile-section-note">' + appContext.esc(note) + '</span>' : '') +
+      '</div>' +
+      bodyHTML +
+    '</div>';
+  }
+  const sharedBaseFields = BASE_PROFILE_FIELDS.filter(function (f) { return !f.scope; });
+  const storyOnlyBaseFields = BASE_PROFILE_FIELDS.filter(function (f) { return f.scope === 'story'; });
   return '<main class="main settings settings-booklet settings-inner-page" id="main"><div class="settings-wrap">' +
     '<div class="page-head">' +
       appContext.backButton('角色列表', 'view-characters') +
@@ -218,7 +241,6 @@ function renderGlobalCharDetailView() {
         '<div class="char-fields">' +
           '<div class="char-name-row">' +
             '<div class="card-title" style="font-size:15px">' + appContext.esc(c.name) + '</div>' +
-            '<span class="mini-tag subtle">固定本體・不可改名</span>' +
           '</div>' +
           '<div class="hint">各劇本可另設身分、背景與關係。</div>' +
         '</div>' +
@@ -240,20 +262,60 @@ function renderGlobalCharDetailView() {
       '<details class="official-profile-collapse">' +
         '<summary class="official-profile-summary">' +
           '<span class="official-profile-summary-main">' +
-            '<span class="card-title">官方角色設定</span>' +
-            '<span class="wb-global-tag">唯讀 · 自動更新</span>' +
+            '<span class="card-title">角色本體</span>' +
+            '<span class="wb-global-tag">唯讀</span>' +
           '</span>' +
           '<span class="official-profile-summary-hint">點開檢視</span>' +
         '</summary>' +
         '<div class="official-profile-body">' +
-          '<div class="hint">由作者維護，每次更新會自動同步最新版本。主線僅在手機訊息中參考打字習慣，劇本另設的背景優先。</div>' +
-          BASE_PROFILE_FIELDS.map(function (f) {
-            const val = String((c.profile && c.profile[f.key]) || '').trim();
-            return '<div class="field">' +
-              '<div class="label">' + appContext.esc(f.label) + profileScopeBadge(f.scope) + '</div>' +
-              '<div class="style-readonly-box">' + (val ? appContext.esc(val) : '<span class="muted">（暫無內容）</span>') + '</div>' +
-            '</div>';
-          }).join('') +
+          '<div class="hint">由作者維護，每次更新會自動同步最新版本。各劇本另設的背景優先。</div>' +
+          renderOfficialSection(
+            '共用',
+            '主線、私訊、電話都會參考',
+            sharedBaseFields.map(function (f) {
+              return renderReadonlyField(f.label, c.profile && c.profile[f.key], '');
+            }).join('')
+          ) +
+          renderOfficialSection(
+            '僅主線',
+            '只在主線劇情帶入',
+            storyOnlyBaseFields.map(function (f) {
+              return renderReadonlyField(f.label, c.profile && c.profile[f.key], '');
+            }).join('')
+          ) +
+        '</div>' +
+      '</details>' +
+    '</div>' +
+
+    '<div class="card official-profile-card">' +
+      '<details class="official-profile-collapse">' +
+        '<summary class="official-profile-summary">' +
+          '<span class="official-profile-summary-main">' +
+            '<span class="card-title">' + (hasPhoneCall ? '聊天室與通話' : '聊天室設定') + '</span>' +
+            '<span class="wb-global-tag">唯讀</span>' +
+          '</span>' +
+          '<span class="official-profile-summary-hint">點開檢視</span>' +
+        '</summary>' +
+        '<div class="official-profile-body">' +
+          '<div class="hint">由作者維護，每次更新會自動同步最新版本。會依目前關係自動套用對應階段。</div>' +
+          renderOfficialSection(
+            '打字與群組',
+            '',
+            renderReadonlyField('打字習慣', dm && dm.typingStyle, '主線手機・聊天室共用') +
+            renderReadonlyField('團員群組互動', c.profile && c.profile.typing, '群組')
+          ) +
+          renderOfficialSection(
+            '一對一私訊',
+            '依關係自動套用',
+            renderReadonlyField('通用', dm && dm.common, '') +
+            renderReadonlyField('曖昧', dm && dm.flirting, '') +
+            renderReadonlyField('交往', dm && dm.dating, '')
+          ) +
+          (hasPhoneCall ? renderOfficialSection(
+            '日常通話',
+            '電話專用 · 方括號語氣標記僅用於播音',
+            renderReadonlyField('通用', c.profile && c.profile.dailyCall, '')
+          ) : '') +
         '</div>' +
       '</details>' +
     '</div>' +

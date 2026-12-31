@@ -390,11 +390,12 @@ window.MaydayChatCalendar = (function () {
     }
 
     // [Zone 3] 共用行事曆（昨天～未來 7 天內、該對象知情的行程與六人生日；支援多日區間與進行中天數）
-    function buildChatCalendarSlot(mode, charId, nowMs) {
+    function buildChatCalendarSlot(mode, charId, nowMs, background) {
       const events = getEvents();
       const todayStart = startOfLocalDay(nowMs || Date.now());
       const minDay = todayStart - 86400000;
-      const maxDay = todayStart + 7 * 86400000;
+      const horizon = background ? 2 : 7;
+      const maxDay = todayStart + horizon * 86400000;
       const relevant = events.filter(function (ev) {
         if (!isCalendarEventVisibleTo(ev, mode, charId)) return false;
         const r = getEventDateRange(ev);
@@ -403,18 +404,30 @@ window.MaydayChatCalendar = (function () {
       });
 
       const bdayLines = [];
-      for (let offset = -1; offset <= 7; offset++) {
+      if (background) {
+        background.plans = relevant.map(function (ev) {
+          const range = getEventDateRange(ev);
+          return { start: range.startStr, end: range.endStr, time: ev.time || '',
+            text: calendarOwnerPromptPrefix(ev.owner, charId) + ev.title };
+        });
+      }
+      for (let offset = -1; offset <= horizon; offset++) {
         const d = new Date(todayStart + offset * 86400000);
         const bdays = getBirthdaysForDate(d);
         if (!bdays.length) continue;
         const span = (d.getMonth() + 1) + '/' + d.getDate() + '(' + shortWeekdays[d.getDay()] + ')';
         const relTag = offset === -1 ? '昨天' : (offset === 0 ? '今天' : (offset === 1 ? '明天' : offset + ' 天後'));
         bdays.forEach(function (b) {
+          if (background) {
+            const date = formatISODate(d);
+            background.plans.push({ start: date, end: date, time: '', text: b.title });
+            return;
+          }
           bdayLines.push('- ' + span + '（' + relTag + '）' + b.title);
         });
       }
 
-      if (!relevant.length && !bdayLines.length) return '';
+      if (background || (!relevant.length && !bdayLines.length)) return '';
       const lines = bdayLines.concat(relevant.map(function (ev) {
         const r = getEventDateRange(ev);
         const span = formatEventDateSpan(ev);

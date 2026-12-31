@@ -1,9 +1,11 @@
-/* 秋日主題入口。首頁與主線先載入，隨後套用內頁和側邊欄的外觀。 */
+/* 秋日主題入口。首頁與主線先載入，隨後建立統一的淺色預設與各頁外觀。 */
 @import url("autumn-home.css");
 @import url("autumn-story.css");
 
-/* 內頁、側邊欄與彈窗沿用秋季主線的配色 */
-:root[data-appearance="light"] :is(.app:has(.main.settings), #sidebar-host, #modal-host, .recovery-shell, #toast-host) {
+/* ==================== 淺色模式全域預設（單一來源，取代舊藍月舞台） ==================== */
+:root[data-appearance="light"] {
+  color-scheme: dark;
+  accent-color: var(--ag-gold);
   --obsidian: var(--ag-smoke-deep);
   --obsidian-rgb: 16, 22, 19;
   --midnight: var(--ag-smoke);
@@ -18,7 +20,9 @@
   --bright-rgb: 242, 212, 162;
   --cobalt: var(--ag-gold);
   --cobalt-rgb: 230, 195, 148;
+  --deep: #4e3b28;
   --deep-rgb: 16, 22, 19;
+  --royal: rgba(230, 195, 148, 0.22);
   --royal-rgb: 230, 195, 148;
   --border: var(--ag-gold-line);
   --border-rgb: 226, 208, 182;
@@ -26,12 +30,99 @@
   --accent: var(--ag-gold);
   --accent-rgb: 230, 195, 148;
   --member: var(--ag-gold);
-  color: var(--text);
-  font-family: var(--ag-serif-tc);
+  /* 淺色秋日統一狀態與提醒色（清楚好讀、不刺眼也不發黑） */
+  --warn-bg: rgba(230, 195, 148, 0.16);
+  --warn-border: rgba(242, 212, 162, 0.44);
+  --warn-text: #f5dbb0;
+  --danger-bg: rgba(214, 96, 92, 0.18);
+  --danger-border: rgba(240, 134, 130, 0.46);
+  --danger-text: #f3a6a2;
+  --ag-notice-bg: color-mix(in srgb, #e5d9c5 20%, rgba(30, 26, 21, 0.42));
+  --ag-notice-border: color-mix(in srgb, #f0e3ce 38%, transparent);
 }
 
+/* 全站淺色模式：關閉行動端點擊藍塊、統一選字反白與焦點外框為暖金色 */
+:root[data-appearance="light"] * {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root[data-appearance="light"] ::selection {
+  background: rgba(var(--cobalt-rgb), 0.34);
+  color: var(--text);
+}
+
+/* 主容器與背景圖層骨架（供秋日主線、設定冊頁與獨立聊天室共用） */
+:root[data-appearance="light"] .app::before,
+:root[data-appearance="light"] .app::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  pointer-events: none;
+  z-index: 0;
+}
+
+:root[data-appearance="light"] .app {
+  z-index: 1;
+  background: transparent;
+}
+
+:root[data-appearance="light"] .main {
+  position: relative;
+  z-index: 1;
+}
+
+:root[data-appearance="light"] .drawer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(ellipse at top left, rgba(var(--cobalt-rgb), .16), transparent 65%);
+}
+
+:root[data-appearance="light"] :is(.drawer-head, .drawer-body, .drawer-foot) {
+  position: relative;
+  z-index: 1;
+}
+
+/* 共用提示、開關、下拉選單與警告橫幅的淺色預設（暖霧玻璃＋細金框） */
+:root[data-appearance="light"] .warn-banner {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+}
+
+:root[data-appearance="light"] .switch {
+  background: color-mix(in srgb, var(--ag-ink-main) 22%, transparent);
+  border: 1px solid var(--ag-gold-line);
+}
+
+:root[data-appearance="light"] .switch.on {
+  background: var(--ag-gold);
+  border-color: var(--ag-gold-bright);
+}
+
+:root[data-appearance="light"] .model-menu {
+  background: color-mix(in srgb, #e5d9c5 16%, rgba(24, 28, 25, 0.86));
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--ag-gold-line-strong);
+  box-shadow: 0 12px 30px rgba(16, 22, 19, 0.45);
+}
+
+:root[data-appearance="light"] .icon-del:hover {
+  color: var(--danger-text);
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+}
+
+/* 內頁、側邊欄與浮動提示字體 */
 :root[data-appearance="light"] :is(.app:has(.main.settings), #sidebar-host, #toast-host) {
-  --warn-text: var(--ag-gold-bright);
+  color: var(--text);
+  font-family: var(--ag-serif-tc);
 }
 
 :root[data-appearance="light"] .main.settings .page-head {
@@ -49,20 +140,20 @@
   letter-spacing: .08em;
 }
 
-:root[data-appearance="light"] :is(.main.settings:not(.settings-booklet), #sidebar-host, #modal-host)
+:root[data-appearance="light"] #sidebar-host
   :is(.card, .script-card, .save-slot-card, .char-card, .nav-card, .backup-group, .import-sim-banner, .now-list, .sidebar-group, .info-toggle-card, .acc-card) {
   background: var(--ag-smoke);
   border: 1px solid var(--ag-gold-line);
   box-shadow: none;
 }
 
-:root[data-appearance="light"] :is(.main.settings:not(.settings-booklet), #sidebar-host, #modal-host)
+:root[data-appearance="light"] #sidebar-host
   :is(.nav-card:hover, .import-sim-banner:hover, .script-card.playing, .char-card.me) {
   background: var(--ag-smoke-deep);
   border-color: var(--ag-gold-line-strong);
 }
 
-:root[data-appearance="light"] :is(.app:has(.main.settings:not(.settings-booklet)), #sidebar-host, #modal-host)
+:root[data-appearance="light"] #sidebar-host
   :is(.btn, .mini-btn, .opt-pill, .seg-btn, .input, .textarea, .search-input-wrap, .dropzone) {
   background: var(--ag-smoke);
   border-color: var(--ag-gold-line);
@@ -70,14 +161,14 @@
   box-shadow: none;
 }
 
-:root[data-appearance="light"] :is(.app:has(.main.settings:not(.settings-booklet)), #sidebar-host, #modal-host)
+:root[data-appearance="light"] #sidebar-host
   :is(.btn-primary, .opt-pill.on, .seg-btn.on) {
   background: rgba(var(--cobalt-rgb), .18);
   border-color: var(--ag-gold-line-strong);
   color: var(--ag-gold-bright);
 }
 
-:root[data-appearance="light"] :is(.app:has(.main.settings:not(.settings-booklet)), #sidebar-host, #modal-host)
+:root[data-appearance="light"] #sidebar-host
   :is(.btn, .mini-btn, .opt-pill, .seg-btn):hover {
   border-color: var(--ag-gold-bright);
   color: var(--ag-gold-bright);
@@ -94,14 +185,25 @@
   backdrop-filter: none;
 }
 
-:root[data-appearance="light"] :is(.drawer, #toast-host .toast) {
+:root[data-appearance="light"] .drawer {
   background: linear-gradient(150deg, rgba(var(--cobalt-rgb), .1), transparent 52%), var(--ag-smoke-deep);
   border-color: var(--ag-gold-line);
   box-shadow: 0 14px 38px rgba(var(--deep-rgb), .58);
 }
 
+:root[data-appearance="light"] #toast-host .toast {
+  background: color-mix(in srgb, #e5d9c5 24%, rgba(34, 28, 22, 0.72));
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  backdrop-filter: blur(18px) saturate(1.15);
+  border: 1px solid var(--ag-gold-line-strong);
+  box-shadow: 0 10px 28px rgba(16, 22, 19, 0.36);
+  color: var(--ag-ink-lit);
+}
+
 /* 淺色模式彈窗：暖白羊皮紙質感（此刻局勢／人物動態／搜尋／退出提醒） */
 :root[data-appearance="light"] :is(#modal-host, .recovery-shell, #app .modal-backdrop) {
+  color-scheme: light;
+  accent-color: #b38348;
   --obsidian: #efe4d1;
   --obsidian-rgb: 239, 228, 209;
   --midnight: #f6efe2;
@@ -121,7 +223,14 @@
   --border-light: rgba(130, 102, 68, 0.42);
   --accent: #b38348;
   --accent-rgb: 179, 131, 72;
+  --warn-bg: rgba(196, 146, 74, 0.15);
+  --warn-border: rgba(164, 118, 60, 0.34);
+  --warn-text: #4a3522;
+  --danger-bg: rgba(168, 68, 62, 0.11);
+  --danger-border: rgba(168, 68, 62, 0.36);
+  --danger-text: #8c332d;
   color: var(--text);
+  font-family: var(--ag-serif-tc);
 }
 
 :root[data-appearance="light"] :is(#modal-host, .recovery-shell, #app) .modal-box {
@@ -229,10 +338,6 @@
   border: 1px solid rgba(164, 118, 60, 0.36);
   color: #6e4d23;
   font-weight: 500;
-}
-
-:root[data-appearance="light"] .drawer::before {
-  background: radial-gradient(ellipse at top left, rgba(var(--cobalt-rgb), .16), transparent 65%);
 }
 
 :root[data-appearance="light"] :is(.drawer-head, .drawer-foot, .modal-head) {
@@ -472,7 +577,7 @@
   width: calc(min(100vw, 680px) + 32px);
   max-width: calc(680px + 32px);
   transform: translateX(-50%);
-  background: url("../../assets/bg/home/autumn-background.png") center top / cover no-repeat;
+  background: url("../../assets/bg/home/autumn-background.webp") center top / cover no-repeat;
   filter: blur(4px);
   clip-path: inset(16px);
 }
@@ -718,7 +823,7 @@
   stroke-width: 1.15;
 }
 :root[data-appearance="light"] .settings-booklet .page-head .settings-header-story .ic {
-  stroke-width: 2.7;
+  stroke-width: 3.1;
 }
 
 :root[data-appearance="light"] .settings-booklet .transit-orb {
@@ -1000,12 +1105,27 @@
   pointer-events: none;
 }
 
-:root[data-appearance="light"] .settings-booklet :is(.settings-display, .settings-entries) .switch {
+:root[data-appearance="light"] .settings-booklet .switch {
   flex: 0 0 auto;
 }
 
-:root[data-appearance="light"] .settings-booklet :is(.settings-display, .settings-entries) .switch.on {
+:root[data-appearance="light"] .settings-booklet .switch.on {
   background: var(--settings-champagne);
+}
+
+/* 設定中心內的「語音合成」共用面板：延續暖霧毛玻璃＋細金框，不再出現深色方塊 */
+:root[data-appearance="light"] .main.settings.settings-booklet .line-voice-settings output {
+  background: var(--ag-notice-bg);
+  border: 1px solid var(--ag-notice-border);
+  border-radius: var(--r-sm);
+  padding: 8px 12px;
+  color: var(--ag-ink-lit);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+:root[data-appearance="light"] .main.settings.settings-booklet .line-voice-guide a {
+  color: var(--ag-gold-bright);
 }
 
 :root[data-appearance="light"] .main.settings.settings-booklet :is(.settings-data-actions, .settings-display) .backup-row + .backup-row {
@@ -1164,13 +1284,8 @@
 
 :root[data-appearance="light"] #sidebar-host .preview-sidebar::before {
   inset: -3px;
-  background: url("../../assets/bg/sidebar/background.png") right center / cover no-repeat;
+  background: url("../../assets/bg/sidebar/background.webp") right center / cover no-repeat;
   filter: blur(1.5px) saturate(.70);
-}
-
-:root[data-appearance="light"] .preview-sidebar .drawer-title::after,
-:root[data-appearance="light"] .preview-sidebar .sidebar-section-label::after {
-  content: none;
 }
 
 :root[data-appearance="light"] .preview-sidebar .drawer-head {
@@ -1348,10 +1463,6 @@
   display: none;
 }
 
-:root[data-appearance="light"] .preview-sidebar .info-toggle-divider::after {
-  content: none;
-}
-
 :root[data-appearance="light"] .preview-sidebar .sidebar-section {
   gap: 0;
 }
@@ -1363,11 +1474,6 @@
   color: var(--ag-ink-lit);
   font-size: clamp(14px, 1.84dvh, 18.5px);
   font-weight: 400;
-}
-
-:root[data-appearance="light"] .preview-sidebar .sidebar-section-label::before {
-  font-size: .64em;
-  visibility: hidden; /* 保留原本的標題對齊位置。 */
 }
 
 :root[data-appearance="light"] .preview-sidebar .sidebar-section-label em {

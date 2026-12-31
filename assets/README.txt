@@ -9,7 +9,7 @@
 ・common/、chat/、social/x/、social/ig/、social/threads/　每處都有五位成員的 JPG。部分圖片相同，仍可分平台換圖。
 ・bg/home/　秋日首頁背景、紋理及便條紙。photos/ 內 home-polaroid 開頭的是照片，memory 開頭的是相框。windchime/ 放風鈴各部分與雨滴。
 ・bg/chat/background.jpg　獨立聊天室的淺色背景。parchment.jpg 是主線使用的紙張底圖。
-・bg/sidebar/background.png　淺色側欄背景。
+・bg/sidebar/background.webp　淺色側欄背景。
 
 ----------------------------------------
 一、主線頭像（含故事裡的聊天和社群）

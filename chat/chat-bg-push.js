@@ -531,17 +531,13 @@ window.MaydayChatBgPush = (function () {
         const pendingCb = getPendingCallbackForRoom ? getPendingCallbackForRoom(charId) : null;
         const tsInfo = getMemberTimestamps(room);
 
-        let fullMsgs = [];
+        const background = {};
+        let baseMessages = [];
         try {
-          fullMsgs = buildChatMessages(room, true, { manual: true }) || [];
+          baseMessages = buildChatMessages(room, true, { background }) || [];
         } catch (e) {
-          fullMsgs = [];
+          return;
         }
-        // Take system prompt + up to 14 most recent turns (omit trailing live user prompt; server adds fresh live context)
-        const baseWithoutLive = fullMsgs.length > 1 ? fullMsgs.slice(0, -1) : fullMsgs;
-        const sysMsg = baseWithoutLive[0] ? [baseWithoutLive[0]] : [];
-        const histMsgs = baseWithoutLive.slice(1).slice(-14);
-        const baseMessages = sysMsg.concat(histMsgs);
         if (!baseMessages.length) return;
 
         memberPacks.push({
@@ -558,7 +554,8 @@ window.MaydayChatBgPush = (function () {
           unansweredCount: tsInfo.unansweredCount,
           hasUnread: Number(room.unread || 0) > 0,
           calendarPoints: calBoost ? Number(calBoost.points) || 0 : 0,
-          calendarHint: calBoost ? String(calBoost.hint || '') : '',
+          plans: background.plans,
+          updates: background.updates,
           recentBusy: recentBusy ? { label: recentBusy.label, endedAt: recentBusy.endedAt } : null,
           pendingCallback: pendingCb ? {
             reason: pendingCb.reason,
@@ -628,12 +625,16 @@ window.MaydayChatBgPush = (function () {
 
       // Trim history gently if payload ever approaches 440KB
       let encodedLen = new TextEncoder().encode(JSON.stringify(payload)).length;
-      if (encodedLen > MAX_SYNC_BYTES) {
+      for (const keep of [20, 14, 10, 6]) {
+        if (encodedLen <= MAX_SYNC_BYTES) break;
         payload.members.forEach(function (m) {
-          if (m.baseMessages.length > 7) {
-            m.baseMessages = [m.baseMessages[0]].concat(m.baseMessages.slice(-6));
+          if (m.baseMessages.length > keep + 1) {
+            m.baseMessages = [m.baseMessages[0]].concat(m.baseMessages.slice(-keep));
           }
         });
+        encodedLen = new TextEncoder().encode(JSON.stringify(payload)).length;
+      }
+      if (encodedLen > MAX_SYNC_BYTES) {
         if (payload.group && payload.group.baseMessages && payload.group.baseMessages.length > 7) {
           payload.group.baseMessages = [payload.group.baseMessages[0]].concat(payload.group.baseMessages.slice(-6));
         }

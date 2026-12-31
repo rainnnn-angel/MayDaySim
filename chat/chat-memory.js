@@ -742,7 +742,7 @@ window.MaydayChatMemory = (function () {
       return changed;
     }
 
-    function formatMemoryForPrompt(charId) {
+    function formatMemoryForPrompt(charId, background) {
       pruneExpiredRecentLife(null, true);
       const nowMs = Date.now();
       const rm = getRoomMemory(charId);
@@ -759,6 +759,12 @@ window.MaydayChatMemory = (function () {
       };
       MEMORY_SECTIONS.forEach(function (sec) {
         let list = getItemsForRoomSection(sec.key, charId);
+        if (background && sec.key === 'recentLife') {
+          background.updates = list.map(function (item) {
+            return { text: item.text, updatedAt: getRecentLifeRefTs(item, nowMs) || nowMs };
+          });
+          return;
+        }
         if (sec.key === 'sharedMemories') {
           list = list.filter(function (item) {
             return getMemoryTier(item) === 'always' && !isMemoryInCooldown(item, nowMs);

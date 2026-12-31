@@ -226,7 +226,7 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
   return '<div class="' + shellClasses + '" id="main">' +
     '<main class="stage" aria-label="五月天戀愛模擬器主畫面">' +
       '<div id="layer-bg">' +
-        '<img src="assets/bg/home/autumn-background.png" alt="秋日楓葉暖陽背景" />' +
+        '<img src="assets/bg/home/autumn-background.webp" alt="秋日楓葉暖陽背景" />' +
         '<div aria-hidden="true">' +
           '<span class="sunlight-orb" style="--light-x: 1%; --light-y: 9%; --light-size: 19cqw; --light-duration: 18s; --light-delay: -5s; --light-drift: 21px; --light-peak: .23"></span>' +
           '<span class="sunlight-orb" style="--light-x: 18%; --light-y: 17%; --light-size: 15cqw; --light-color: var(--gold-amber); --light-duration: 16s; --light-delay: -9s; --light-drift: -16px; --light-peak: .19"></span>' +
@@ -286,7 +286,7 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
           '<div class="polaroid-photo"><img class="polaroid-photo-img" src="assets/bg/home/photos/home-polaroid-left.jpg" data-base="assets/bg/home/photos/home-polaroid-left" onerror="var e=[\'png\',\'PNG\',\'jpg\',\'JPG\',\'jpeg\',\'webp\'],i=+(this.dataset.ei||0);if(i<e.length){this.dataset.ei=i+1;this.src=this.dataset.base+\'.\'+e[i];}else{this.onerror=null;}" alt="" /></div>' +
         '</div>' +
         '<div class="polaroid polaroid--group">' +
-          '<div class="polaroid-photo"><img class="polaroid-photo-img" src="assets/bg/home/photos/home-polaroid-right.png" data-base="assets/bg/home/photos/home-polaroid-right" onerror="var e=[\'jpg\',\'png\',\'PNG\',\'JPG\',\'jpeg\',\'webp\'],i=+(this.dataset.ei||0);if(i<e.length){this.dataset.ei=i+1;this.src=this.dataset.base+\'.\'+e[i];}else{this.onerror=null;}" alt="" /></div>' +
+          '<div class="polaroid-photo"><img class="polaroid-photo-img" src="assets/bg/home/photos/home-polaroid-right.webp" data-base="assets/bg/home/photos/home-polaroid-right" onerror="var e=[\'jpg\',\'png\',\'PNG\',\'JPG\',\'jpeg\',\'webp\'],i=+(this.dataset.ei||0);if(i<e.length){this.dataset.ei=i+1;this.src=this.dataset.base+\'.\'+e[i];}else{this.onerror=null;}" alt="" /></div>' +
         '</div>' +
       '</section>' +
       '<header id="layer-header">' +
@@ -299,13 +299,13 @@ function renderAutumnHome(hasActive, activeScript, playerName, apiReady) {
         '<div class="memo-stack">' +
           '<div class="memo-sheet memo-sheet--story ' + (showChat ? 'is-back' : 'is-front') + '">' +
             renderAutumnPaperTab('story', '主線', !showChat) +
-            '<img class="memo-paper-img" src="assets/bg/home/memo1.PNG" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=\'assets/bg/home/memo1.png\';}else{this.onerror=null;}" alt="" />' +
+            '<img class="memo-paper-img" src="assets/bg/home/memo1.webp" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=\'assets/bg/home/memo1.png\';}else{this.onerror=null;}" alt="" />' +
             '<button class="memo-sheet-hit" type="button" data-act="home-mode" data-mode="story" aria-label="切換至主線紙張" tabindex="-1"></button>' +
             '<div class="memo-content memo-content--story">' + memoInnerHtml + '</div>' +
           '</div>' +
           '<div class="memo-sheet memo-sheet--chat ' + (showChat ? 'is-front' : 'is-back') + '">' +
             renderAutumnPaperTab('chat', '聊天室', showChat) +
-            '<img class="memo-paper-img" src="assets/bg/home/memo2.PNG" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=\'assets/bg/home/memo2.png\';}else{this.onerror=null;}" alt="" />' +
+            '<img class="memo-paper-img" src="assets/bg/home/memo2.webp" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=\'assets/bg/home/memo2.png\';}else{this.onerror=null;}" alt="" />' +
             '<button class="memo-sheet-hit" type="button" data-act="home-mode" data-mode="chat" aria-label="切換至聊天室紙張" tabindex="-1"></button>' +
             '<div class="memo-content memo-content--chat">' +
               '<div class="memo-chat-presence"' + chatSignatureAttr + '>' + chatPresenceHtml + '</div>' +

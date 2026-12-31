@@ -10,8 +10,13 @@
   const elapsed = r => dur((r.state==='running'?Date.now():r.updated)-r.start);
   const num = v => typeof v==='number' ? v.toLocaleString('en-US') : v;
   const abnormal = r => r.marked || ['warn','error','stalled'].includes(d.status(r));
-  const labels = {story:'主線',chat:'聊天',voice:'語音',phone:'通話',memory:'記憶',other:'其他 AI'};
+  const labels = {story:'主線',chat:'聊天室',voice:'語音生成',other:'其他 AI'};
   const icons = {story:'book',chat:'chatBubbles',voice:'mic',phone:'smartphone',memory:'layers',other:'wand'};
+  const filterKind = r => {
+    if (r.kind === 'phone') return 'chat';
+    if (r.kind === 'memory') return r.source?.type === 'story' ? 'story' : 'chat';
+    return labels[r.kind] ? r.kind : 'other';
+  };
   const button = (a,t) => '<button type="button" class="btn'+(a==='export'?' btn-primary':'')+'" data-diag="'+a+'">'+esc(t)+'</button>';
   const block = (title,html) => '<details><summary>'+esc(title)+'</summary>'+html+'</details>';
   const dot = r => '<i class="dg-dot dg-'+d.status(r)+'" aria-hidden="true"></i>';
@@ -93,24 +98,66 @@
     const ref=rows.find(r=>r.id===relation);
     return rows.filter(r=>inScope(r) && (!ref || (sourceKey(ref.source)===sourceKey(r.source) &&
       (r.id===ref.id || (ref.group && r.group===ref.group) || (r.parent || r.id)===(ref.parent || ref.id)))) &&
-      (!types.size || types.has(r.kind)) && (!issues || abnormal(r)));
+      (!types.size || types.has(filterKind(r))) && (!issues || abnormal(r)));
   }
   function title(r) {
     if (r.kind==='story' && r.info.操作) return r.info.操作==='接續'?'主線劇情':'主線'+r.info.操作;
     if (r.kind==='chat' && !r.title.includes(' · ')) return r.title==='群聊'?'群聊訊息':r.title;
     return r.title;
   }
+  function chatTarget(r) {
+    if (r.info?.聊天室) return String(r.info.聊天室).trim();
+    const t = String(r.title || '').trim();
+    if (t.includes(' · ')) return t.split(' · ')[0].trim() || sourceName(r);
+    if (t === '群聊') return '群聊';
+    return sourceName(r);
+  }
+  function isPhoneRecord(r) {
+    return r.kind === 'phone' || (r.kind === 'voice' && String(r.title || '').includes('通話語音'));
+  }
   function groups(hits) {
-    const groups=new Map();
+    const map=new Map();
+    const showWorld = scope === 'all';
     for(const r of hits) {
-      const origin=sourceKey(r.source), round=r.kind==='story' && r.info.回合!=null;
-      const part=round?'第 '+r.info.回合+' 回':date(r.start);
-      const key=JSON.stringify([origin,part,origin==='unknown' && round?r.group:'']);
-      const name=sourceName(r)+(origin==='unknown' && r.info.劇本?' · '+r.info.劇本:'')+' · '+part;
-      if(!groups.has(key)) groups.set(key,{key,name,items:[]});
-      groups.get(key).items.push(r);
+      const origin=sourceKey(r.source);
+      const isStory = r.source?.type === 'story' || r.kind === 'story' || r.info?.回合 != null;
+      let key, name, isCall=false, who='';
+      if (isStory) {
+        const round=r.kind==='story' && r.info.回合!=null;
+        const part=round?'第 '+r.info.回合+' 回':date(r.start);
+        key=JSON.stringify([origin,'story',part,origin==='unknown' && round?r.group:'']);
+        name=sourceName(r)+(origin==='unknown' && r.info.劇本?' · '+r.info.劇本:'')+' · '+part;
+      } else if (isPhoneRecord(r)) {
+        isCall=true;
+        who=chatTarget(r);
+        const callId=r.parent || r.id;
+        key=JSON.stringify([origin,'call',callId]);
+        name=(showWorld && origin!=='unknown' ? sourceName(r)+' · ' : '')+who+' · 通話';
+      } else if (r.kind==='voice' && String(r.title || '').includes('語音試聽')) {
+        const day=date(r.start);
+        key=JSON.stringify([origin,'voice-preview',day]);
+        name='語音試聽 · '+day;
+      } else if (r.source?.type === 'chat' || ['chat','voice','memory'].includes(r.kind)) {
+        who=chatTarget(r);
+        const day=date(r.start);
+        key=JSON.stringify([origin,'chat',who,day]);
+        name=(showWorld && origin!=='unknown' ? sourceName(r)+' · ' : '')+who+' · '+day;
+      } else {
+        const day=date(r.start);
+        key=JSON.stringify([origin,'other',day]);
+        name=sourceName(r)+' · '+day;
+      }
+      if(!map.has(key)) map.set(key,{key,name,isCall,items:[]});
+      map.get(key).items.push(r);
     }
-    return [...groups.values()];
+    const list=[...map.values()];
+    for(const g of list) {
+      if (g.isCall && g.items.length) {
+        const started=Math.min(...g.items.map(x=>x.start));
+        g.name+=' · '+date(started)+' '+time(started).slice(0,5);
+      }
+    }
+    return list;
   }
   function notice(r) {
     if(d.status(r)==='stalled') return '疑似中斷 · '+r.steps.at(-1).label;
@@ -188,7 +235,7 @@
   function groupCard(g,i) {
     const count=g.items.filter(abnormal).length;
     const open=folds.has(g.key)?folds.get(g.key):i===0;
-    const heading=esc(g.name).replace(/（存檔位 \d+）|第 \d+ 回|\d{4}-\d{2}-\d{2}/g,part=>'<span class="dg-keep">'+part+'</span>');
+    const heading=esc(g.name).replace(/（存檔位 \d+）|第 \d+ 回|\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?/g,part=>'<span class="dg-keep">'+part+'</span>');
     return '<section class="card dg-group"><button type="button" data-group="'+esc(g.key)+'" aria-expanded="'+open+'">'+
       '<b>'+heading+'</b><small>'+g.items.length+' 次'+(count?' · <span>'+count+' 次異常</span>':'')+'</small>'+ctx.icon('chevronDown','dg-chevron')+
       '</button><div class="dg-entries"'+(open?'':' hidden')+'>'+g.items.map(item).join('')+'</div></section>';
@@ -224,7 +271,7 @@
     el('prefs').hidden=comparing || selecting;
     el('notice').textContent=d.error();
     el('related').hidden=!relation || comparing;
-    el('issues').textContent='異常 '+rows.filter(r=>inScope(r) && (!types.size || types.has(r.kind)) && abnormal(r)).length;
+    el('issues').textContent='異常 '+rows.filter(r=>inScope(r) && (!types.size || types.has(filterKind(r))) && abnormal(r)).length;
     el('filters').querySelectorAll('button').forEach(b=>{
       const on=b.dataset.kind?types.has(b.dataset.kind):b.id==='diag-issues'?issues:!issues&&!types.size&&!relation;
       b.classList.toggle('on',on);

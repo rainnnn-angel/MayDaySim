@@ -153,18 +153,28 @@ function readLegacyLocal() {
 }
 
 // 獨立頁面只讀主線存檔快照，不搬移舊資料，也不寫回主線。
+let inflightSnapshot = null;
 async function readMainStateSnapshot() {
-  let connection, rec;
-  try {
-    connection = await idbOpen();
-    rec = await idbRead(DB_RECORD, connection);
-  } catch (e) {
-    console.warn('讀不到主線瀏覽器資料，改讀備援資料。', e);
-  } finally {
-    if (connection) connection.close();
+  if (window.MaydayMainHost && typeof window.MaydayMainHost.getSharedSnapshot === 'function') {
+    const shared = window.MaydayMainHost.getSharedSnapshot();
+    if (shared) return shared;
   }
-  const legacy = readLegacyLocal();
-  return !rec || (Number(legacy?._savedAt) || 0) > (Number(rec._savedAt) || 0) ? legacy : rec;
+  if (inflightSnapshot) return inflightSnapshot;
+  inflightSnapshot = (async function () {
+    let connection, rec;
+    try {
+      connection = await idbOpen();
+      rec = await idbRead(DB_RECORD, connection);
+    } catch (e) {
+      console.warn('讀不到主線瀏覽器資料，改讀備援資料。', e);
+    } finally {
+      if (connection) connection.close();
+    }
+    const legacy = readLegacyLocal();
+    return !rec || (Number(legacy?._savedAt) || 0) > (Number(rec._savedAt) || 0) ? legacy : rec;
+  })();
+  try { return await inflightSnapshot; }
+  finally { inflightSnapshot = null; }
 }
 
 // 獨立頁面只取角色卡，不搬移舊資料，也不寫回主線。

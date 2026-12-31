@@ -72,9 +72,11 @@ window.MaydayChatViewsRoom = (function () {
         return '<div class="' + esc(cls || 'line-avatar') + '"><span>T</span></div>';
       }
       const m = MEMBERS[charId] || { name: '?', avatar: '' };
+      const rel = (getPlayerProfile().relations && getPlayerProfile().relations[charId]) || null;
+      const src = (rel && rel.avatar) ? rel.avatar : m.avatar;
       const initial = m.name.charAt(0) || '?';
       return '<div class="' + esc(cls || 'line-avatar') + '">' +
-        (m.avatar ? '<img src="' + esc(m.avatar) + '" alt="' + esc(m.name) + '">' : '<span>' + esc(initial) + '</span>') +
+        (src ? '<img src="' + esc(src) + '" alt="' + esc(m.name) + '">' : '<span>' + esc(initial) + '</span>') +
       '</div>';
     }
 
@@ -215,7 +217,8 @@ window.MaydayChatViewsRoom = (function () {
         }
       }
       if (!el) return;
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
       if (flash) {
         el.classList.remove('is-jump-flash');
         void el.offsetWidth;
@@ -303,7 +306,7 @@ window.MaydayChatViewsRoom = (function () {
             '<h1 class="brand line-list-title">聊天</h1>' +
             '<div class="top-actions">' +
               '<button class="icon-btn" type="button" data-act="open-main-story" aria-label="切換至主線">' +
-                '<svg class="ic" viewBox="8 -4 56 56" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<svg class="ic" viewBox="4 -6 64 64" fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
                   '<path d="M36 12Q26 5 13 8Q11 8.5 11 11V35Q11 37 13 36.5Q26 34 36 41V12Q46 5 59 8Q61 8.5 61 11V35Q61 37 59 36.5Q46 34 36 41"/>' +
                 '</svg>' +
               '</button>' +
@@ -313,7 +316,7 @@ window.MaydayChatViewsRoom = (function () {
                     '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>') +
                 '</svg>' +
               '</button>' +
-              '<button class="icon-btn" type="button" data-act="open-profile" aria-label="選單"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></button>' +
+              '<button class="icon-btn" type="button" data-act="open-profile" aria-label="選單"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg></button>' +
             '</div>' +
           '</div>' +
         '</header>' +
@@ -482,12 +485,12 @@ window.MaydayChatViewsRoom = (function () {
         '<header class="line-topbar--list">' +
           '<div class="topbar">' +
             '<button class="icon-btn" type="button" data-act="close-status-sandbox" aria-label="返回 Test 測試室">' +
-              '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
+              '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
             '</button>' +
             '<h1 class="brand line-list-title">聊天<span class="line-sandbox-badge">模擬</span></h1>' +
             '<div class="top-actions" aria-hidden="true">' +
               '<span class="icon-btn is-sandbox-inert">' +
-                '<svg class="ic" viewBox="8 -4 56 56" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M36 12Q26 5 13 8Q11 8.5 11 11V35Q11 37 13 36.5Q26 34 36 41V12Q46 5 59 8Q61 8.5 61 11V35Q61 37 59 36.5Q46 34 36 41"/></svg>' +
+                '<svg class="ic" viewBox="4 -6 64 64" fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"><path d="M36 12Q26 5 13 8Q11 8.5 11 11V35Q11 37 13 36.5Q26 34 36 41V12Q46 5 59 8Q61 8.5 61 11V35Q61 37 59 36.5Q46 34 36 41"/></svg>' +
               '</span>' +
               '<span class="icon-btn is-sandbox-inert">' +
                 '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
@@ -495,7 +498,7 @@ window.MaydayChatViewsRoom = (function () {
                     '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>') +
                 '</svg>' +
               '</span>' +
-              '<span class="icon-btn is-sandbox-inert"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></span>' +
+              '<span class="icon-btn is-sandbox-inert"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg></span>' +
             '</div>' +
           '</div>' +
         '</header>' +
@@ -896,7 +899,10 @@ window.MaydayChatViewsRoom = (function () {
             '</div>';
         }
         const senderName = MEMBERS[senderId] ? memberDisplayName(senderId) : '';
-        const showSenderName = !!(room.isGroup && !isContinuation && senderName);
+        const senderLabel = (room.isTest && msg.testVoiceRel && senderName)
+          ? (senderName + ' · ' + msg.testVoiceRel)
+          : senderName;
+        const showSenderName = !!((room.isGroup || (room.isTest && msg.senderId && MEMBERS[msg.senderId])) && !isContinuation && senderLabel);
         const reactionsHTML = renderBubbleReactionsHTML(room, msg, idx);
         return dividerHTML +
           '<div class="line-msg line-msg--them' + (isContinuation ? ' is-cont' : '') + gapCls + (showSenderName ? ' has-sender' : '') + (isSelected ? ' is-selected' : '') + (isSearchFocus ? ' is-search-focus' : '') + (reactionsHTML ? ' has-reactions' : '') + '" data-msg-idx="' + idx + '">' +
@@ -904,7 +910,7 @@ window.MaydayChatViewsRoom = (function () {
               (isContinuation ? '' : avatarHTML(senderId, 'line-room-avatar')) +
             '</div>' +
             '<div class="line-msg-them-col">' +
-              (showSenderName ? '<div class="line-msg-sender">' + esc(senderName) + '</div>' : '') +
+              (showSenderName ? '<div class="line-msg-sender">' + esc(senderLabel) + '</div>' : '') +
               '<div class="line-msg-bubble-row">' +
                 (isSelected ? renderBubblePopoverHTML(room, idx) : '') +
                 '<div class="line-bubble line-bubble--them' + (isContinuation ? ' is-cont' : '') + (quoteHTML ? ' has-quote' : '') + mediaCls + '" data-bubble-idx="' + idx + '" tabindex="0" role="button" aria-haspopup="menu" aria-label="訊息操作">' +
@@ -1458,77 +1464,105 @@ window.MaydayChatViewsRoom = (function () {
               '<div class="line-drawer-name">Test 測試窗口</div>' +
               '<button class="line-icon-btn" type="button" data-act="close-menu" aria-label="關閉">✕</button>' +
             '</div>' +
-            '<div class="line-drawer-body">' +
+            '<div class="line-drawer-body line-test-drawer-body">' +
+              '<div class="line-pd-hint">獨立測試室，不寫入記憶與行事曆，也不影響五位團員。</div>' +
               '<div class="line-drawer-section">' +
-                '<div class="line-pd-hint">這裡是完全獨立的 AI 測試室：使用精簡提示詞、不寫入記憶庫或行事曆，也不影響五位團員的關係與主動訊息。</div>' +
-              '</div>' +
-              '<div class="line-drawer-section">' +
-                '<div class="line-pd-label">成員狀態｜隔離模擬列表</div>' +
-                '<div class="line-pd-hint">打開跟真實聊天列表一樣的隔離預覽頁，可自由調整時間、換新一天或重骰五人狀態。下方聊天列與旁邊圖示為示意不可點，絕不影響真實狀態。</div>' +
+                '<div class="line-pd-label">畫面預覽</div>' +
                 '<div class="line-rel-pills">' +
-                  '<button class="line-rel-pill is-on" type="button" data-act="open-status-sandbox">進入狀態模擬列表</button>' +
+                  '<button class="line-rel-pill is-on" type="button" data-act="open-status-sandbox">狀態模擬列表</button>' +
                 '</div>' +
+                '<div class="line-pd-hint">預覽五人狀態列表，不影響真實狀態。</div>' +
               '</div>' +
-              '<div class="line-drawer-section">' +
-                '<div class="line-pd-label">背景推播穩定性測試</div>' +
-                '<div class="line-pd-hint">每 15 秒送 1 則編號通知，共 5 則。使用固定文字，不呼叫 AI。看到「已排程」就能切出去，約 75 秒後回來看結果。</div>' +
-                '<div class="line-rel-pills">' +
-                  '<button class="line-rel-pill" type="button" data-act="start-stability">開始測試</button>' +
-                  '<button class="line-rel-pill" type="button" data-act="stop-stability" hidden>停止測試</button>' +
-                  '<button class="line-rel-pill" type="button" data-act="refresh-stability">更新結果</button>' +
+              '<details class="line-test-group" open>' +
+                '<summary class="line-test-group-head"><span>語音訊息測試</span><span class="line-test-group-tag">指定成員・關係</span></summary>' +
+                '<div class="line-test-group-body">' +
+                  '<div class="line-dm-test">' +
+                    '<select class="line-mem-filter-select" id="voice-test-member" aria-label="指定語音測試成員">' +
+                      MEMBER_IDS.map(function (id) { return '<option value="' + esc(id) + '">' + esc(MEMBERS[id].name) + '</option>'; }).join('') +
+                    '</select>' +
+                    '<select class="line-mem-filter-select" id="voice-test-rel" aria-label="指定語音測試關係">' +
+                      '<option value="好朋友">好朋友</option>' +
+                      '<option value="曖昧中">曖昧中</option>' +
+                      '<option value="交往中" selected>交往中</option>' +
+                    '</select>' +
+                    '<input class="input" id="voice-test-hint" type="text" maxlength="80" placeholder="選填一句你想說的話或情境（留空自動起頭）" aria-label="語音測試情境">' +
+                    '<button class="line-mem-edit-btn is-save" type="button" data-act="test-voice-card">讓他發一則語音</button>' +
+                    '<span>直接走該成員真實私訊設定生成，不改動真實關係或記憶。</span>' +
+                    '<span id="voice-test-status" role="status"></span>' +
+                  '</div>' +
                 '</div>' +
-                '<div id="stability-summary" role="status"></div>' +
-                '<div id="stability-results"></div>' +
-                '<div class="line-pd-hint">手機收到代表瀏覽器已接到推播。遲到的通知會補計，雲端只保留最近一輪結果 24 小時。</div>' +
-              '</div>' +
-              '<div class="line-drawer-section">' +
-                '<div class="line-pd-label">背景鎖屏自動測試（5 分鐘）</div>' +
-                '<div class="line-rel-pills">' +
-                  (burst.active
-                    ? '<button class="line-rel-pill is-on" type="button" data-act="stop-test-burst"' + burstBusy + '>停止 5 分鐘測試</button>'
-                    : '<button class="line-rel-pill" type="button" data-act="start-test-burst"' + burstBusy + '>開始 5 分鐘測試（每分鐘 1 次）</button>') +
+              '</details>' +
+              (phone?.testPanel?.() || '') +
+              '<details class="line-test-group">' +
+                '<summary class="line-test-group-head"><span>主動訊息測試</span><span class="line-test-group-tag">私訊・群聊</span></summary>' +
+                '<div class="line-test-group-body">' +
+                  '<div class="line-test-sub">' +
+                    '<div class="line-pd-label">主動私訊</div>' +
+                    (dmOnline ? '<div class="line-dm-test">' +
+                      '<select class="line-mem-filter-select" id="dm-test-member" aria-label="測試私訊成員"' + dmBusy + '>' +
+                        '<option value="">隨機成員</option>' +
+                        MEMBER_IDS.map(function (id) { return '<option value="' + esc(id) + '">' + esc(MEMBERS[id].name) + '</option>'; }).join('') +
+                      '</select>' +
+                      '<button class="line-mem-edit-btn is-save" type="button" data-act="test-proactive-dm"' + dmBusy + '>15 秒後背景推播</button>' +
+                      '<span>看到「已排程」即可鎖屏，不扣每日次數。</span>' +
+                      '<span id="dm-test-status" role="status">' + (dmBusy ? '正在準備私訊…' : '') + '</span>' +
+                    '</div>' : '<div class="line-pd-hint">需先於選單將主動私訊設為「他隨時能找你」才可推播。</div>') +
+                    '<div class="line-dm-test line-dm-simulation">' +
+                      '<button class="line-mem-edit-btn" type="button" data-act="simulate-initiative">免費模擬一次</button>' +
+                      '<span>點名字看分數，不傳訊、不耗 AI 額度。</span>' +
+                      '<div id="dm-simulation"></div>' +
+                    '</div>' +
+                  '</div>' +
+                  '<div class="line-test-sub">' +
+                    '<div class="line-pd-label">主動群聊</div>' +
+                    '<div class="line-dm-test">' +
+                      '<button class="line-mem-edit-btn" type="button" data-act="simulate-group">免費模擬一次</button>' +
+                      '<button class="line-mem-edit-btn" type="button" data-act="test-proactive-group" aria-label="立即測試主動群聊" aria-describedby="group-test-status">前景立即測試</button>' +
+                      '<button class="line-mem-edit-btn is-save" type="button" data-act="test-proactive-group-cloud" aria-label="15 秒後背景推播主動群聊" aria-describedby="group-test-status">15 秒後背景推播</button>' +
+                      '<span>前景立刻開聊；背景排程 15 秒後推播，皆不扣次數。</span>' +
+                      '<span id="group-test-status" role="status"></span>' +
+                      '<span id="group-simulation" role="status"></span>' +
+                    '</div>' +
+                  '</div>' +
                 '</div>' +
-                '<div class="line-pd-hint">開啟後把手機鎖屏或關掉網頁，雲端會每 1 分鐘叫一次 AI 傳訊息到 Test 並跳出手機鎖屏通知（共 5 次自動停止），不影響五位團員。</div>' +
-                (burst.status ? '<div class="line-pd-hint" role="status">' + esc(burst.status) + '</div>' : '') +
-              '</div>' +
-              '<div class="line-drawer-section">' +
-                '<div class="line-pd-label">主動私訊｜測試與模擬</div>' +
-                (dmOnline ? '<div class="line-dm-test">' +
-                  '<select class="line-mem-filter-select" id="dm-test-member" aria-label="測試私訊成員"' + dmBusy + '>' +
-                    '<option value="">隨機成員</option>' +
-                    MEMBER_IDS.map(function (id) { return '<option value="' + esc(id) + '">' + esc(MEMBERS[id].name) + '</option>'; }).join('') +
-                  '</select>' +
-                  '<button class="line-mem-edit-btn is-save" type="button" data-act="test-proactive-dm"' + dmBusy + '>15 秒後背景推播</button>' +
-                  '<span>看到「已排程」就能鎖屏。15 秒後 AI 開始寫私訊，寫好就發通知，不扣每日自動次數。</span>' +
-                  '<span id="dm-test-status" role="status">' + (dmBusy ? '正在準備私訊…' : '') + '</span>' +
-                '</div>' : '<div class="line-pd-hint">需先於選單將主動私訊設為「他隨時能找你」才可立即測試私訊。</div>') +
-                '<div class="line-dm-test line-dm-simulation">' +
-                  '<button class="line-mem-edit-btn" type="button" data-act="simulate-initiative">免費模擬一次</button>' +
-                  '<span>略過等待，點名字看分數。不傳訊、不耗 AI 額度。</span>' +
-                  '<div id="dm-simulation"></div>' +
+              '</details>' +
+              '<details class="line-test-group"' + (burst.active ? ' open' : '') + '>' +
+                '<summary class="line-test-group-head"><span>背景推播與鎖屏</span><span class="line-test-group-tag">' + (burst.active ? '執行中' : '穩定性・5 分鐘') + '</span></summary>' +
+                '<div class="line-test-group-body">' +
+                  '<div class="line-test-sub">' +
+                    '<div class="line-pd-label">推播穩定性（5 則固定文字）</div>' +
+                    '<div class="line-pd-hint">每 15 秒送 1 則，不呼叫 AI；看到「已排程」即可切出，約 75 秒後回來查看。</div>' +
+                    '<div class="line-rel-pills">' +
+                      '<button class="line-rel-pill" type="button" data-act="start-stability">開始測試</button>' +
+                      '<button class="line-rel-pill" type="button" data-act="stop-stability" hidden>停止測試</button>' +
+                      '<button class="line-rel-pill" type="button" data-act="refresh-stability">更新結果</button>' +
+                    '</div>' +
+                    '<div id="stability-summary" role="status"></div>' +
+                    '<div id="stability-results"></div>' +
+                  '</div>' +
+                  '<div class="line-test-sub">' +
+                    '<div class="line-pd-label">鎖屏自動測試（5 分鐘・呼叫 AI）</div>' +
+                    '<div class="line-rel-pills">' +
+                      (burst.active
+                        ? '<button class="line-rel-pill is-on" type="button" data-act="stop-test-burst"' + burstBusy + '>停止 5 分鐘測試</button>'
+                        : '<button class="line-rel-pill" type="button" data-act="start-test-burst"' + burstBusy + '>開始 5 分鐘測試（每分鐘 1 次）</button>') +
+                    '</div>' +
+                    '<div class="line-pd-hint">鎖屏或關閉網頁後每分鐘傳 1 則訊息到 Test，共 5 次自動停止。</div>' +
+                    (burst.status ? '<div class="line-pd-hint" role="status">' + esc(burst.status) + '</div>' : '') +
+                  '</div>' +
                 '</div>' +
-              '</div>' +
-              '<div class="line-drawer-section">' +
-                '<div class="line-pd-label">主動群聊｜測試與模擬</div>' +
-                '<div class="line-dm-test">' +
-                  '<button class="line-mem-edit-btn" type="button" data-act="simulate-group">免費模擬一次</button>' +
-                  '<button class="line-mem-edit-btn" type="button" data-act="test-proactive-group" aria-label="立即測試主動群聊" aria-describedby="group-test-status">前景立即測試</button>' +
-                  '<button class="line-mem-edit-btn is-save" type="button" data-act="test-proactive-group-cloud" aria-label="15 秒後背景推播主動群聊" aria-describedby="group-test-status">15 秒後背景推播</button>' +
-                  '<span>前景測試會立刻開聊。背景測試看到「已排程」就能鎖屏，15 秒後 AI 開始寫群聊，寫好就發通知。兩者都不扣自動次數。</span>' +
-                  '<span id="group-test-status" role="status"></span>' +
-                  '<span id="group-simulation" role="status"></span>' +
+              '</details>' +
+              '<details class="line-test-group">' +
+                '<summary class="line-test-group-head"><span>通知診斷紀錄</span><span class="line-test-group-tag">最近 40 筆</span></summary>' +
+                '<div class="line-test-group-body">' +
+                  '<div class="line-pd-hint">排程測試後記錄 10 分鐘推播狀態，不含訊息內容。</div>' +
+                  '<div class="line-pd-quick-actions">' +
+                    '<button type="button" class="line-pd-mini-btn" data-act="refresh-test-log">重新讀取</button>' +
+                    '<button type="button" class="line-pd-mini-btn" data-act="clear-test-log">清空診斷紀錄</button>' +
+                  '</div>' +
+                  '<div id="chat-test-log" role="region" aria-label="通知診斷紀錄" tabindex="0">讀取中…</div>' +
                 '</div>' +
-              '</div>' +
-              '<div class="line-drawer-section">' +
-                '<div class="line-pd-label">通知診斷紀錄</div>' +
-                '<div class="line-pd-hint">每次排程測試後記錄 10 分鐘的聊天室推播。本機只留最近 40 筆，最新在上，不含訊息內容。</div>' +
-                '<div class="line-pd-quick-actions">' +
-                  '<button type="button" class="line-pd-mini-btn" data-act="refresh-test-log">重新讀取</button>' +
-                  '<button type="button" class="line-pd-mini-btn" data-act="clear-test-log">清空診斷紀錄</button>' +
-                '</div>' +
-                '<div id="chat-test-log" role="region" aria-label="通知診斷紀錄" tabindex="0">讀取中…</div>' +
-                '<div class="line-pd-hint">「顯示要求已接受」表示瀏覽器已接受要求，手機是否彈出通知仍要看通知欄。回到遊戲時也會自動領回訊息。</div>' +
-              '</div>' +
+              '</details>' +
               '<div class="line-drawer-section">' +
                 '<button class="line-settings-reset-btn line-settings-reset-btn--danger" type="button" data-act="reset-room">重設測試室紀錄</button>' +
               '</div>' +
@@ -1546,7 +1580,7 @@ window.MaydayChatViewsRoom = (function () {
         '<header class="line-topbar line-topbar--room">' +
           '<div class="line-topbar-left">' +
             '<button class="line-room-back" type="button" data-act="back-list" aria-label="返回聊天列表">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
               (totalUnread > 0 ? '<span class="line-room-unread">' + esc(totalUnread) + '</span>' : '') +
             '</button>' +
             (room.isGroup
@@ -1558,11 +1592,11 @@ window.MaydayChatViewsRoom = (function () {
           '</div>' +
           '<div class="line-topbar-right">' +
             '<button class="line-icon-btn' + (ui.roomSearchOpen ? ' is-active' : '') + '" type="button" data-act="toggle-room-search" aria-label="搜尋訊息">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>' +
             '</button>' +
             (phone?.trigger(room) || '') +
             '<button class="line-icon-btn" type="button" data-act="toggle-menu" aria-label="聊天室選單">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>' +
             '</button>' +
           '</div>' +
         '</header>' +
@@ -1917,14 +1951,26 @@ window.MaydayChatViewsRoom = (function () {
         memSub = '待整理 ' + unsummarizedCount + ' 則訊息';
       }
 
+      const cameraBadgeSvg = '<span class="line-drawer-avatar-badge" aria-hidden="true">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+          '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>' +
+          '<circle cx="12" cy="13" r="4"/>' +
+        '</svg>' +
+      '</span>';
+
       return '<div class="line-drawer-backdrop" data-act="close-menu"></div>' +
         '<aside class="line-drawer" aria-label="聊天室選單">' +
           '<div class="line-drawer-head">' +
             '<div class="line-drawer-member">' +
-              avatarHTML(room.id, 'line-room-avatar') +
+              '<label class="line-drawer-avatar-edit" aria-label="更換' + esc(name) + '的頭像">' +
+                avatarHTML(room.id, 'line-room-avatar') +
+                cameraBadgeSvg +
+                '<input type="file" accept="image/*" data-member-upload="' + esc(room.id) + '" hidden>' +
+              '</label>' +
               '<div>' +
                 '<div class="line-drawer-name">' + esc(name) + '</div>' +
                 '<div class="line-drawer-sub">個性與打字習慣沿用主線角色卡</div>' +
+                (rel.avatar ? '<button class="line-drawer-avatar-reset" type="button" data-act="reset-member-avatar" data-id="' + esc(room.id) + '">恢復預設頭像</button>' : '') +
               '</div>' +
             '</div>' +
             closeBtn +

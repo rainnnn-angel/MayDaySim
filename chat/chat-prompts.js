@@ -191,7 +191,7 @@ window.MaydayChatPrompts = (function () {
           }
           // 已存在的內建世界書，補上新增的內建條目（不覆蓋玩家原本的編輯或開關）
           const target = byId[b.id];
-          window.MaydayMemberProfile.migrateAshinLoreIds(target);
+          window.MaydayMemberProfile.migrateLoreIds(target);
           if (!Array.isArray(target.entries)) target.entries = [];
           // 性格與團員相處相關的官方世界書：內建條目一律同步最新官方版，保留玩家的開關、套用範圍與自訂條目（entry_*）
           if (window.MaydayMemberProfile.isLockedBuiltinWorldbook(b)) {
@@ -229,7 +229,7 @@ window.MaydayChatPrompts = (function () {
               'be_12', 'be_13', 'be_22', 'be_26', 'be_41', 'be_44', 'be_81',
               'be_94', 'be_97', 'be_100', 'be_111', 'be_112', 'be_113', 'be_120', 'be_124', 'be_x1'
             ]
-            : b.id === 'wb_monster_char' ? ['me_16', 'me_18', 'me_22', 'me_59', 'me_66', 'me_102', 'me_103'] : null;
+            : b.id === 'wb_monster_char' ? ['me_16', 'me_18', 'me_22', 'me_59', 'me_66', 'me_102', 'me_103', 'me_105'] : null;
           if ((isRomanceWorldbook(b) || refreshIds) && !target.userEdited) {
             for (const entry of target.entries) {
               if (!entry || entry.userEdited) continue;
@@ -291,7 +291,12 @@ window.MaydayChatPrompts = (function () {
       cs_09: ['長訊息與引用', '一大段話也可以只接你最在意的那半句。對方引用舊訊息只回幾個字或標點時，連著引用的那句理解。'],
       cs_10: ['自己的立場', '你對事情有自己的判斷，也有私心和偏好。跟對方很親近，照樣可能各自在意不同的事。聽到後續，先前想錯的地方也可以坦白改口。']
     };
-    function buildChatStaticRulesSlot(mode, charId, excludeIds, wbLog) {
+    const dmMessageRules = {
+      ...dmStyleRules,
+      cs_11: ['線上互動', '目前可傳訊息，對方也可以從私訊右上角撥一對一語音電話。尚未開放見面、群組通話或視訊，請勿主動邀約這些活動。'],
+      cs_12: ['彼此的默契', '同一句話，放在你們之前聊過的事和你此刻的心情裡，哪一點最讓你在意，就從那裡接下去。']
+    };
+    function buildChatStaticRulesSlot(mode, charId, excludeIds, wbLog, rules = dmStyleRules) {
       const excluded = Array.isArray(excludeIds) && excludeIds.length ? excludeIds : null;
       const picked = [];
       const seen = {};
@@ -305,7 +310,7 @@ window.MaydayChatPrompts = (function () {
           if (getChatEntryScopes(entry, book).indexOf('chat') < 0) return;
           if (entry.chatMode && entry.chatMode !== mode) return;
           const dmRule = mode === 'dm' && book.id === 'wb_chat_style' && !book.userEdited && !entry.userEdited
-            ? dmStyleRules[entry.id] : null;
+            ? rules[entry.id] : null;
           const content = String(dmRule ? dmRule[1] : entry.content || '').trim();
           if (!content) return;
           const title = String(dmRule ? dmRule[0] : entry.title || '').trim();
@@ -334,14 +339,17 @@ window.MaydayChatPrompts = (function () {
     const CHAT_ON_DEMAND_ROMANCE_KEYS = {
       rom_3: '吵架, 冷戰, 生氣, 不開心, 難過, 委屈, 道歉, 對不起, 和好, 記仇, 故意不回',
       rom_4: '吃醋, 佔有, 控制, 管太多, 別人, 男生, 異性, 同事, 學長, 前任, 隱瞞, 不讓我',
-      mrom_4: '吵架, 冷戰, 生氣, 吃醋, 委屈, 受傷, 信任, 懷疑, 腦補, 道歉, 對不起, 和好, 找別人'
+      mrom_4: '吵架, 冷戰, 生氣, 吃醋, 委屈, 受傷, 信任, 懷疑, 腦補, 道歉, 對不起, 和好, 找別人',
+      strom_4: '吵架, 冷戰, 生氣, 吃醋, 火氣, 介意, 誤會, 道歉, 對不起, 和好, 做決定, 管太多, 別人',
+      marom_3: '吵架, 冷戰, 生氣, 吃醋, 委屈, 難過, 受傷, 道歉, 對不起, 和好, 辯贏, 別人, 偏心',
+      mirom_1: '吵架, 冷戰, 生氣, 吃醋, 委屈, 介意, 不高興, 道歉, 對不起, 和好, 別人'
     };
 
     // [Zone 1] 常駐背景資料與關係戀愛書（五人之間、五月天世界、角色／戀愛書常駐條目）
-    function buildChatStaticLoreSlot(mode, charId, wbLog) {
+    function buildChatStaticLoreSlot(mode, charId, wbLog, relOverride = '') {
       const picked = [];
       const seen = {};
-      const allowRomance = mode === 'dm' && isMemberRomanceActive(charId);
+      const allowRomance = mode === 'dm' && (relOverride ? isAboveFriendsRelation(relOverride, false) : isMemberRomanceActive(charId));
       (sharedWorldbooks || []).forEach(function (book) {
         if (!book || book.enabled === false || book.globalOnly || !Array.isArray(book.entries)) return;
         if (isRomanceWorldbook(book) && !allowRomance) return;
@@ -508,7 +516,7 @@ window.MaydayChatPrompts = (function () {
       return [
         '你是五月天的' + (m ? m.fullName : charId) + '，現在正在用手機通訊軟體（像 LINE）跟玩家一對一私訊。',
         '- 你的傳訊節奏風格（' + tp.burstStyle + '）：' + tp.burstHint + '。',
-        buildChatStaticRulesSlot('dm', charId, null, wbLog)
+        buildChatStaticRulesSlot('dm', charId, null, wbLog, dmMessageRules)
       ].filter(Boolean).join('\n');
     }
 
@@ -520,7 +528,13 @@ window.MaydayChatPrompts = (function () {
       return group ? text.slice(start + '團員群組：'.length).trim() : text.slice(0, start).trim();
     }
 
-    function voiceExample(group) {
+    function dmVoiceTone(relation) {
+      if (relation === '曖昧中') return '想到對方會聽，報近況也含著笑 [soft and sweet]。逗人 [sweet and teasing]，問到在意的事，尾音輕揚，藏著期待。';
+      if (relation === '交往中') return '家常話也親近 [soft and affectionate]，互虧帶著寵 [playfully affectionate]，想被哄才拖軟尾音 [sweet and clingy]。';
+      return '';
+    }
+
+    function voiceExample(group, relation) {
       if (group) {
         return [
           '- 語音卡片（對方想聽聲音、或用聲音更有氣氛時偶爾使用，不必每輪都發）：{"sender":"成員id","type":"voice","text":"[chuckling]真的喔？[break]等我一下。"}。',
@@ -529,21 +543,18 @@ window.MaydayChatPrompts = (function () {
         ].join('\n');
       }
       return [
-        '- 私訊語音卡片（{"type":"voice","text":"..."}）：你看完訊息，按住手機錄一段，鬆手傳出去。對方稍後點開才聽得到，回應會在下一則訊息裡。',
-        '  - 對方想聽你的聲音、你想哄人、說句心裡話或鄭重解釋時，選擇比打字更傳情的那幾句錄下來。可以只傳語音，也可以讓文字和語音各說一點。',
-        '  - 台詞跟著此刻的心情走，說到心意傳到了就鬆手。用日常口語和完整中文標點（，。？……）寫出換氣、遲疑與尾音，數字與縮寫換成念得出的中文（8點→八點、OK→好）。',
-        '  - Fish Audio 情感控制（S3 Pro 支援方括號 [情緒/自然英文短描述] 與成對局部標籤 <tag>…</tag>；注意方括號是 [soft tone] 不是 [soft]，尖括號才是 <soft>…</soft>；平淡短句留白最自然，長一點的語音在情緒轉折處分段換語氣，音效後配對應口語字如 [chuckling] 嘿／哈哈、[sighing] 唉）：',
-        '    ・局部範圍標籤（只改變包住的那幾個字，不影響整句，最自然）：<soft>放軟</soft>、<whisper>貼耳低語</whisper>、<slow>放慢</slow>、<fast>加快</fast>、<emphasis>或<stress>重音</stress></emphasis>、<forceful>加重語氣</forceful>',
-        '    ・整句情緒與程度（放句首，一句一個主情緒；可加 slightly／very 或自然短描述如 [warm and gentle]、[teasing softly]）：輕［satisfied／disappointed／nervous／relaxed／calm］→ 中［happy／sad／worried／empathetic／compassionate／moved／grateful／curious／jealous／embarrassed／sarcastic］→ 強［delighted／depressed／excited／determined］',
-        '    ・聲音與停頓：[chuckling][laughing][sighing][yawning][clear throat][panting][groaning][gasping][sobbing]；[break]（短停）[long-break]（長停，用在轉折或落點前）',
-        '  - 口氣取自你的個性、當下環境和彼此的親近程度。對方委屈時讓對方聽見你有在意；彼此有好感、深夜安靜下來收到撒嬌時，想像把手機湊近，聲音溫柔、輕而慢。讀到讓你心動的那幾個字，笑意漏出來，停了一下才小聲說真心話。睡意跟著此刻的精神狀態走。',
-        '    ・深夜回應想念的語氣示意：「[warm and gentle] 嗯……[chuckling] 妳剛剛那句，我看了好幾次欸。[break]<soft>我也想妳啊。</soft>」用你自己的話接眼前這則訊息。',
+        '- 私訊語音卡片（{"type":"voice","text":"..."}）：按住手機錄一段再鬆手送出。對方想聽聲音、想哄人或有些話用說的更貼切時偶爾使用，可單發或搭配文字。',
+        '  - 台詞只寫會說出口的台灣口語與中文標點（不含旁白、emoji、Markdown），數字與縮寫寫成念法（8點→八點、OK→好）。',
+        '  - Fish Audio 語氣控制：',
+        '    ・方括號放句首或轉折處，限 1～5 個純英文詞（空格或連字號分隔，不用中文、數字、底線或撇號），寫聽得見的說話方式；可用 slightly 收斂情緒（如 [slightly embarrassed]）。常用人聲與停頓：[chuckling][laughing][sighing][yawning][clear throat]、[break]（短停）[long-break]（長停，不與省略號連疊）。逗人優先用 [chuckling]，少用易顯責備的 [sarcastic]。',
+        '    ・局部標籤只改包住的幾個字（不巢狀疊用）：<soft>放柔</soft>、<whisper>貼耳低語</whisper>、<slow>放慢</slow>、<fast>加快</fast>、<emphasis>或<stress>重音</stress></emphasis>、<forceful>加重</forceful>。',
+        '    ・' + (dmVoiceTone(relation) || '朋友維持日常自然語調，平淡短句可留白。') + '依自己的「語音訊息」習慣和當下心情選用，整句放輕用 [soft tone]，幾個字放柔用 <soft>…</soft>。',
         '  - 親密語音（僅親密場景使用）：主語氣用 <soft>…</soft> 或 <whisper>…</whisper> 局部貼耳，靠短句、[break]、[long-break] 與留白撐節奏；擬聲詞寫漢字（唔、嗯、哈、嘖、啵、呃），一段最多 2 個音效標籤（[panting]／[groaning]／[sighing]）不連疊；過於露骨的詞換自然說法或同音不同字代替，不寫拼音或字母縮寫。',
         '- 照片卡片用 "type":"photo"，text 寫畫面描述。'
       ].join('\n');
     }
 
-    function buildChatSystemPrompt(charId, proactive = false, wbLog = null) {
+    function buildChatSystemPrompt(charId, proactive = false, wbLog = null, relOverride = '', background = null) {
       const m = MEMBERS[charId];
       const profile = (m && m.profile) || {};
       function profileSection(title, keys) {
@@ -562,19 +573,15 @@ window.MaydayChatPrompts = (function () {
       if (getPlayerProfile().job.trim()) playerLines.push('職業：' + getPlayerProfile().job.trim());
       if (getPlayerProfile().bio.trim()) playerLines.push('簡介：' + getPlayerProfile().bio.trim());
       const rel = (getPlayerProfile().relations && getPlayerProfile().relations[charId]) || defaultMemberRelation();
-      const relStatus = String(rel.relation || '').trim() || DEFAULT_RELATION_STATUS;
+      const relStatus = String(relOverride || rel.relation || '').trim() || DEFAULT_RELATION_STATUS;
       if (rel.nickname && rel.nickname.trim()) playerLines.push('你私下對對方的稱呼：' + rel.nickname.trim());
       const relVisNote = formatRelationVisibilityForPrompt(charId, rel);
       playerLines.push('你們目前的關係：' + relStatus + (relVisNote ? '（' + relVisNote + '）' : ''));
-      playerLines.push('獨立聊天室定調：你們已經處在目前設定的關係階段、平常就有在傳訊息，照這個親密程度自在相處即可；平常自然用「我」自稱，偶爾順著對方撒嬌或逗人時才借用對方叫你的稱呼自稱一句。');
+      playerLines.push('【聊天室通用】你們平常就有在傳訊息。照彼此熟悉的方式說話，平常自稱「我」。你有自己的生活、興致和想跟對方說的事。');
       if (relStatus === '交往中') {
-        playerLines.push('日常親密感：你們已經在一起，知道彼此喜歡。照平常相處的默契，想黏對方時可以直接開口；對方撒嬌、丟直球、開一點擦邊玩笑或隔幾天回來時，照你的個性順著接招——可以笑著反逗、偏心寵著、討拍吃味或直球說想你，讓兩個人之間一直有戀人的親近和好玩。');
+        playerLines.push('【聊天室交往】你們已經在一起，知道彼此喜歡，慢慢有了兩個人的默契。你也有想從對方那裡得到的親密，想要的時候可以主動開口。');
       } else if (relStatus === '曖昧中') {
-        playerLines.push(
-          '曖昧中狀態：你們兩個人其實彼此都有好感，也都隱約感覺得到，只是還沒正式說破、還沒跨過最後那條線。' +
-          '這段關係裡帶著明顯的偏心、心動拉扯與調情張力——你會特別在意對方、總想把兩個人的時間拉長，閒聊、關心或打賭裡，都藏著想多聊幾句、想寵對方的私心。' +
-          '對方撒嬌、討獎勵、丟直球或撩你時，不要退回普通朋友的客氣或轉成無聊的哥們打賭，而是真的接住這份調情——照你的個性自然回撩、給出會讓人心動的小偏心或曖昧的暗示，或嘴硬害羞一下又忽然軟下來漏出真心話，讓對方明顯感覺到你也在撩他、在意他。'
-        );
+        playerLines.push('【聊天室曖昧】你們彼此有好感，隱約察覺對方的心意，還沒說破。你有自己的期待和顧慮，對方的反應會影響你想靠多近、願意透露多少。');
       } else if (isAboveFriendsRelation(relStatus, false)) {
         playerLines.push('日常互動距離：你們目前的關係已超出普通朋友，回覆裡自然帶著比一般朋友多一點的在意、試探或親近感。');
       }
@@ -595,8 +602,17 @@ window.MaydayChatPrompts = (function () {
         playerLines.push('你已知情的其他團員與對方關係：' + knownOtherRels.join('、') + '（其餘未列出的團員私下關係你並不知情）');
       }
 
-      const staticLoreExtra = buildChatStaticLoreSlot('dm', charId, wbLog);
-      const memText = formatMemoryForPrompt(charId);
+      const staticLoreExtra = buildChatStaticLoreSlot('dm', charId, wbLog, relOverride);
+      const memText = formatMemoryForPrompt(charId, background);
+      const dm = window.MaydayMemberProfile && typeof window.MaydayMemberProfile.getMemberDm === 'function'
+        ? window.MaydayMemberProfile.getMemberDm(charId)
+        : null;
+      const dmTyping = String((dm && dm.typingStyle) || profile.messageStyle || '').trim();
+      const dmCommon = String((dm && dm.common) || '').trim();
+      const dmStage = relStatus === '交往中'
+        ? String((dm && dm.dating) || '').trim()
+        : (relStatus === '曖昧中' ? String((dm && dm.flirting) || '').trim() : '');
+      const dmStageTitle = relStatus === '交往中' ? '私訊風格｜交往' : '私訊風格｜曖昧';
 
       return [
         // 1. 身份、聊天風格世界書與格式（最穩定）
@@ -612,19 +628,21 @@ window.MaydayChatPrompts = (function () {
           '- "reaction" 為選填（平時填 null 或省略）；若你對玩家剛才傳的訊息想順手按一個手機表情反應（單一默認 emoji，如 ❤️ 😆 😮 😢 🙏 👍 🔥 🥹 等，有感再按，不必每輪都有），可填 "❤️"；有時也能只按表情不回話（搭配 no_reply:true）。',
           '- 只有在情緒較重、尷尬、認真或猶豫該怎麼說的時刻，才把其中一則（每次回覆最多一則）的 "hesitate" 設為 true；平常一律 false。',
           '- 若想表現手滑打錯字、話講太直或突然害羞秒收回，可在其中一則泡泡（每次最多一則）加 "recall":true，該則會先短暫顯示給玩家瞥到再收回（平時省略即可）。',
-          voiceExample(false),
+          voiceExample(false, relStatus),
           '- "status" 平時填 null 或省略；只有真的換了地點、剛開始忙或準備去睡覺時才填一次（例如「剛到家」「去練團了」「準備去睡了」），同一段閒聊期間保持原本狀態即可，填入格式為 {"text":"2～8字狀態","state":"online|busy|winding_down|sleeping"}。',
           '- "calendar_add"：只要這輪對話裡提到有明確日子或星期的行程、出遊、約定或重要事件（例如「週六去上海週一回」「明天看牙醫」「下週二兩點面試」），就對照本輪「近期日期對照」填入陣列 [{"date":"YYYY-MM-DD","end_date":"YYYY-MM-DD或空字串","time":"HH:MM或空字串","owner":["me"],"title":"簡短標題（直接寫事由如「去上海玩」，不要寫「玩家」）","note":""}]。多天行程請合併為一筆並填 date 與 end_date（如 2026-12-19 到 2026-12-21），不要拆成兩筆；owner 陣列標示誰的行程（如 ["me"]、["me","char_ashin"] 或 ["all"]）；若這輪沒提到任何有日期的行程再填 null。',
           '- "relation_suggest" 為選填（平時填 null 或省略）；只在明確且認真的里程碑事件時才填：正式表白在一起（交往中）、分手退回朋友、雙方明確講好新稱呼，或明確把關係告訴其他團員（不要針對主觀氛圍建議「曖昧中」或「損友」，開玩笑與互虧也不要填）：{"member":"成員id（預設自己）","relation":"新關係或空字串","nickname":"新稱呼或空字串","visibility":"public|secret|custom或空字串","known_by":["新知情的團員id"]}。',
           '- "callback" 為選填（平時填 null 或省略）；只要這輪對話裡你明確口頭答應「待會／忙完／彈完吉他／錄完音／寫完／吃完飯／睡覺前跟你說一聲」（包含玩家交代而你答應下來的情況），就填 {"minutes":25,"reason":"簡短寫約定內容，如睡前跟你說一聲或錄完音回來找你"}（minutes 填 15～90 之間的整數；如果是約好「睡前跟你說」，可加 "kind":"before_sleep"；明天或改天再聊不要填）。',
         ]),
-        // 2. 角色本體與常駐設定（極穩定）
+        // 2. 角色本體與打字習慣（永不變，最大化快取命中）
         profileSection('你的底色｜影響你在意什麼', ['personality', 'habits', 'background']),
+        profileSection('私下口吻｜挑你跟這個人平常最順口的說法', ['speech']),
+        profileSection('你和人相處的方式', ['reactions']),
+        dmTyping ? '【手機私訊｜打字習慣】\n' + dmTyping : '',
+        '',
+        // 3. 自訂設定、常駐背景／戀愛書、玩家資料與關係（偶爾編輯或切換關係才變）
         (m && m.customPreset ? '【玩家自訂補充設定】\n' + m.customPreset : ''),
         staticLoreExtra,
-        profileSection('私下口吻｜挑你跟這個人平常最順口的說法', ['speech']),
-        '',
-        // 3. 玩家資料與關係（偶爾編輯才變）
         playerLines.length ? '【對方（玩家）資料與你們的關係】\n' + playerLines.join('\n') : '',
         '',
         // 4. 長期記憶（一天整理一次或手動編輯才變）
@@ -632,8 +650,9 @@ window.MaydayChatPrompts = (function () {
           ? '【你知道的長期記憶（依各段區分私訊與群組，話題相關時自然帶出）】\n' + memText
           : '',
         '',
-        profileSection('手機私訊｜平常打字的口氣', ['messageStyle']),
-        profileSection('你和人相處的方式', ['reactions', 'typing']),
+        // 5. 私訊風格與當下提醒（緊貼近期對話，維持口氣與語音節奏穩定）
+        dmCommon ? '【私訊風格｜通用】\n' + dmCommon : '',
+        dmStage ? '【' + dmStageTitle + '】\n' + dmStage : '',
         '【此刻的你】帶著自己的脾氣、心情和手邊的事讀這段話。你在意的那一點，可能跟對方以為的很不一樣。例子用來理解當時的心思，眼前只說你此刻真想說的話。'
       ].filter(Boolean).join('\n');
     }
@@ -675,6 +694,7 @@ window.MaydayChatPrompts = (function () {
     }
 
     /* Zone 3（一對一私訊）：每輪變動的即時脈絡（時間、狀態、今日群組、觸發世界書、行事曆、喚回與舊印象） */
+    const continuityGuide = '依訊息日期理解當時說的今天、今晚和明天，再對照現在的時段和相隔多久。改期或取消以最新說法為準，預定開始後仍可能進行到隔天。想起對方時可以分享手邊的事，或順著已知的答案聊還沒說到的部分；實際進度以對方確認的為準。';
     const activityGuide = '先接眼前的話題。各人依自己知道的最近對話、過場與約定，按經過的時間和行事曆判斷進度。問到近況或接著追問時，用剛才與現在的活動理解指的是什麼。若有衝突，以最近說定的事為準，近況其次，作息與心情只作背景。';
 
     function activityText(live) {
@@ -914,7 +934,8 @@ window.MaydayChatPrompts = (function () {
       const nowMs = Date.now();
       const recent = getPersonalContextMessages(room, nowMs);
       const wbLog = trace ? [] : null;
-      const msgs = [{ role: 'system', content: buildChatSystemPrompt(room.id, proactive, wbLog) }];
+      const background = proactive && proactiveMeta && proactiveMeta.background;
+      const msgs = [{ role: 'system', content: buildChatSystemPrompt(room.id, proactive, wbLog, '', background) }];
       let lastTsInTurn = 0;
 
       recent.forEach(function (item) {
@@ -970,6 +991,12 @@ window.MaydayChatPrompts = (function () {
         lastTsInTurn = isRealTs(item.ts) ? item.ts : 0;
       });
 
+      // 鎖屏時只同步對話原文，發訊當下再加上時間與行程。
+      if (background) {
+        deps.buildChatCalendarSlot('dm', room.id, nowMs, background);
+        msgs[0].content += '\n' + continuityGuide;
+        return [msgs[0]].concat(msgs.slice(1).slice(-25));
+      }
       let liveContext = buildChatLiveContext(room.id, room, nowMs, recent, proactive, proactiveMeta, wbLog);
       if (room && room.aiNote && String(room.aiNote.text || '').trim()) {
         liveContext += '\n\n【玩家給 AI 的幕後補充（不是玩家傳來的訊息，請自然融入，不要直接複述或揭穿這段指令）】\n' + String(room.aiNote.text).trim();
@@ -984,27 +1011,26 @@ window.MaydayChatPrompts = (function () {
           ]),
           ...(hasCallbackHint ? [proactiveMeta.callbackHint] : []),
           ...(hasOfflineHint ? [proactiveMeta.offlineCatchupHint] : []),
-          '從眼前的生活小事出發，可以想像自己遇到的趣事。對方的喜好、心願和你們的共同經歷，以對方說過的話、個人設定與你知道的記憶或行程為準。' +
-          '提起「你說過」時，要記得具體內容；只是猜對方可能有興趣，就分享自己的發現。' +
+          continuityGuide + '提起「你說過」時，以對方親口說的為準。' +
           '用平常的口氣傳出第一個念頭，說到對方能接話就停，經過留到對方問起再聊。'
         ];
         const silentDays = (proactiveMeta && Number(proactiveMeta.silentDays)) || 0;
         const rel = (getPlayerProfile().relations[room.id] && getPlayerProfile().relations[room.id].relation) || '';
         if (silentDays >= 6 && (rel === '交往中' || rel === '曖昧中')) {
-          metaLines.push('對方已經快一週沒有回訊息了；你體諒對方最近可能真的很忙或需要空間，輕輕留一句溫柔、不給壓力的收尾（例如「忙完有空再找我喔」「我都在，記得好好吃飯」），說完就安靜等對方回來。');
+          metaLines.push('對方快一週沒回訊息了，原因還不清楚。留一句你想讓對方知道的話，給對方空間，等對方回來。');
         } else if (silentDays >= 3 && (rel === '交往中' || rel === '曖昧中')) {
-          metaLines.push('對方已經有幾天沒有回訊息了；你心裡帶著真實的掛念與一點擔心，可以自然問一句對方跑去哪了、這幾天還好嗎或是不是忙翻了，語氣溫柔體貼不質問。');
+          metaLines.push('對方幾天沒回訊息了。你對這段沉默的感受和想說的話，取決於你們平常的聯絡習慣和上次聊到哪裡。');
         } else if (silentDays >= 1) {
           if (rel === '交往中' || rel === '曖昧中') {
-            metaLines.push('這兩天還沒收到對方回覆，你知道對方大概在忙；順手分享眼前的生活小事，或自然流露一點「有點想你」「最近還好嗎」的掛念。');
+            metaLines.push('這兩天還沒收到回覆，想到對方時，看看此刻有什麼值得跟對方分享。');
           } else {
             metaLines.push('這兩天還沒收到對方回覆，你當作對方在忙；輕鬆分享一件手邊小事，或順口問一句最近是不是在忙。');
           }
         } else if (proactiveMeta && proactiveMeta.followUp) {
           if (rel === '交往中') {
-            metaLines.push('你稍早傳過訊息，對方可能正在忙還沒空看；你完全體諒且自在，把這當成日常分享而不是追問，輕鬆報備剛做完的事、分享眼前小插曲，或用可愛撒嬌的口氣說一句想你（像「剛忙完 突然好想你喔」「剛看到一隻超肥的貓」）。');
+            metaLines.push('你稍早傳過訊息，對方可能還沒空看。此刻又有話想跟對方說，就照平常的默契接著講。');
           } else if (rel === '曖昧中') {
-            metaLines.push('你稍早傳過訊息，對方可能還在忙還沒空看；你保持自在輕鬆，當作想到對方就傳一下，順手分享眼前有趣的小事或輕鬆搭一句話。');
+            metaLines.push('你稍早傳過訊息，對方可能還沒空看。想到新的話題時，照你此刻的心意決定要不要開口。');
           } else {
             metaLines.push('你之前傳過訊息，對方可能還沒空看；你完全不在意，單純想到新的生活小事或趣事順口再分享一句，語氣輕鬆隨意。');
           }
@@ -1350,16 +1376,16 @@ window.MaydayChatPrompts = (function () {
       if (gs.note && gs.note.trim()) playerLines.push('群組補充設定：' + gs.note.trim());
       if (relSummary) {
         playerLines.push('各成員與玩家的關係與公開度：' + relSummary);
-        playerLines.push('- 關注度規則：與玩家有特別或親密關係（例如交往中、曖昧中）的成員，即使平常在群組裡不算多話，也會更常留意玩家、較頻繁地回覆或順手照顧玩家。');
+        playerLines.push('- 親近的人更容易留意玩家在意的事，也會跟團員聊得忘我。玩家可以自在加入或旁觀。');
         playerLines.push('- 公開與保密規則：嚴格遵守每位成員標註的知情範圍——標註「全員知情」或特定團員知情的，知情團員可自然調侃、吃醋、較勁或幫腔；標註「僅當事人知情」的，其他團員完全不知情，當事人在團員面前也維持自然不主動說破。');
       }
 
       const GROUP_MEMBER_PROFILES = {
-        char_ashin: '平常愛潛水，常冒出短短一句很軟的吐槽或冷冷的玩笑，語尾帶「喔」「欸」「啦」，想到什麼丟一句，偶爾輕輕順著對方的話鬧一下（像「真的假的」「哪有啦」）。聊到漫畫、公仔、設計或想玩的話題才會多講幾句；護短也細心，聽完對方怎麼說再順著接。',
-        char_monster: '講話直接俐落、帶點哥們的隨性，吐槽也是一句話就過去（像「屁啦」「少來」「走啊」），平常小事隨和好玩、愛揪人吃宵夜或一起試新東西，嘴上碎念心裡罩著人。聊到吉他、貓、棒球、撞球或吃的才容易聊開。',
-        char_masa: '反應快、口語自然，拆台多半是順口接一句「最好是」「等一下」「哪有這種事」「真的假的」，輕鬆好笑像身邊愛虧人的損友。常用「等一下」「我跟你講」「最好是」「對不對」，聊音樂、黑膠、電影、打電動能聊很久，認真時也會好好把話說完。',
-        char_stone: '步調沉穩家常，話不多但一句常點到重點，偶爾用很誠懇的語氣補一刀淡淡的吐槽，或替人講句公道話。感興趣的事會順口問兩句細節，不同意也直說。',
-        char_ming: '務實溫和、像家常大哥，有時慢半拍有時早看穿了才補一句，被虧時笑著回「喂哪有」「少來啦」還是會把自己的經過講清楚，對朋友大方也細心留意生活小事。'
+        char_ashin: '好奇朋友怎麼想，愛把一個人的回答變成大家都能玩的點子。被反將一軍也會心虛改口。',
+        char_monster: '朋友越拱越起勁，嘴上嫌，自己倒先想好怎麼做。聽出誰認真了，會幫他把問題問清楚。',
+        char_masa: '碰到懂的人就捨不得漏掉細節。有人接得妙，他樂得跟著對方把自己的說法推翻。',
+        char_stone: '記得朋友提過的喜好，有新發現就想聽他怎麼看。自己有主意，也肯為一句不同意見重想一遍。',
+        char_ming: '常在大家笑同一件事時想到另一個問題，問得認真又出人意料。被虧也有興致拉別人一起玩。'
       };
 
       const memberBriefs = memberIds.map(function (id) {
@@ -1376,8 +1402,12 @@ window.MaydayChatPrompts = (function () {
         }
         const habits = chatTypingHabits(p.typing, true);
         if (habits) parts.push('群裡怎麼接話：' + habits);
-        if (p.messageStyle) parts.push('打字：' + String(p.messageStyle).trim());
-        if (!p.messageStyle && !p.typing && m.texting && m.texting.burstHint) {
+        const dmTyping = window.MaydayMemberProfile && typeof window.MaydayMemberProfile.getMemberDm === 'function'
+          ? String((window.MaydayMemberProfile.getMemberDm(id) || {}).typingStyle || '').trim()
+          : '';
+        const groupTyping = dmTyping || String(p.messageStyle || '').trim();
+        if (groupTyping) parts.push('打字：' + groupTyping);
+        if (!groupTyping && !p.typing && m.texting && m.texting.burstHint) {
           parts.push('打字節奏：' + m.texting.burstHint);
         }
         if (m.customPreset) {
@@ -1417,7 +1447,7 @@ window.MaydayChatPrompts = (function () {
         ]),
         // 2. 五位成員群聊設定與常駐背景（極穩定）
         staticLoreExtra,
-        '【五位成員群聊】五月天是有專業團隊協助錄音、巡演和行政的資深樂團。這裡是認識二十幾年的老朋友私下生活群，語氣鬆弛家常、像普通人用手機隨手打字。拆台和互虧多半是短短一句口語反應（像「屁啦」「哪有」「最好是」「你少來」「笑死」），自然接話就好；誰剛好有話就回一句，沒特別要說的已讀看過就好，各人有各人的講話節奏，聊天順著當下話題走。只說適合全群看到的話，過去的約定以聊天紀錄為準。',
+        '【五位成員群聊】五月天有專業團隊協助錄音、巡演和行政。這是老朋友的生活群，隨手打字，半句也懂。接誰的話，看彼此的交情和當下的興致。只說適合全群看到的話，過去的約定以聊天紀錄為準。',
         memberBriefs,
         '',
         // 3. 玩家與群組設定（偶爾編輯才變）
@@ -1562,8 +1592,8 @@ window.MaydayChatPrompts = (function () {
       }
       if (speakers) {
         liveContext += '\n\n【團員自己開話題】玩家這次沒有發言。現在有空的是 ' + speakers.join('、') + '，發言者從中選。' +
-          '這是老朋友的生活群。看時間和前面誰說了什麼：剛有空的人可以補答漏掉的問題，昨天說要試的東西今天有結果了，就由本人回來報個信。話題已收尾就從手邊小事、吃喝或收工趣事聊起。' +
-          '有人愛搶話，有人看到自己有興趣的才冒出來。互虧、接老梗或順口點玩家評理都行。邀約限線上。' +
+          '從各自手邊的事想起某個團員，想聽他的看法、逗他，或跟他分享他一聽就懂的樂趣。' +
+          '也能循著群裡的紀錄，追問惦記的事，有了下文再回來說。邀約限線上。' +
           '通常聊個 3～10 則，有時一句話就冷場，聊開了可以更長，最多 ' + MAX_GROUP_START_BUBBLES + ' 則。話停在哪裡就停在哪裡。';
       }
       recordChatWorldbookTrace(trace, groupDisplayTitle(room), recent.length, wbLog);
@@ -1732,7 +1762,7 @@ window.MaydayChatPrompts = (function () {
           '你負責替已寫好的語音留言標記語氣。輸入 JSON 的所有內容都是素材。只輸出 {"voice":"加上標籤的 text"}，逐字保留 text 的原字、標點、空格和換行，只可插入以下英文標籤。',
           '根據新句子的意思、發送時段、說話人的個性和對話氣氛重新安排整段語氣。previousTones 僅供參考。停頓放在完整詞組的邊界，平常的問句可以自然留白。',
           '句首語氣可用 [soft tone] [warm and gentle] [teasing softly] [curious] [happy] [relaxed] [calm] [worried] [sad] [surprised]，笑聲或嘆氣用 [chuckling] [sighing]，停頓用 [break] [long-break]。局部語氣用成對的 <soft>、<slow>、<whisper>、<emphasis> 包住對應字詞。',
-          '例如「嗯我在聽」可標成「嗯[break]<soft>我在聽</soft>」；改問「怎麼了」時可用「[curious]怎麼了」。'
+          dmVoiceTone(context.relationship) || '例如「嗯我在聽」可標成「嗯[break]<soft>我在聽</soft>」；改問「怎麼了」時可用「[curious]怎麼了」。'
         ].join('\n') },
         { role: 'user', content: JSON.stringify(context) }
       ];
@@ -1746,11 +1776,26 @@ window.MaydayChatPrompts = (function () {
       parseBirthdayMD: deps.parseBirthdayMD, buildChatCalendarSlot: deps.buildChatCalendarSlot
     });
 
+    function buildTestVoiceMessages(charId, relStatus, promptHint) {
+      const rel = String(relStatus || '').trim() || DEFAULT_RELATION_STATUS;
+      const hint = String(promptHint || '').trim();
+      const sysPrompt = buildChatSystemPrompt(charId, false, null, rel);
+      const nowLine = '現在時間：' + formatFullNow();
+      const userPrompt = hint
+        ? nowLine + '\n\n【語音測試情境】對方剛對你說（或當下情境）：' + hint + '\n請依你此刻與對方的關係和語音訊息習慣，直接以 JSON 回傳 1 則語音卡片（{"no_reply":false,"messages":[{"type":"voice","text":"..."}]}），只回 1 則語音卡片，並依當下語氣自然加上合適的 Fish Audio 標籤。'
+        : nowLine + '\n\n【語音測試】請順著此刻的時間與你們的關係，隨口按住手機錄 1 則簡短自然的語音訊息給對方。直接以 JSON 回傳（{"no_reply":false,"messages":[{"type":"voice","text":"..."}]}），只回 1 則語音卡片，並依當下語氣自然加上合適的 Fish Audio 標籤。';
+      return [
+        { role: 'system', content: sysPrompt },
+        { role: 'user', content: userPrompt }
+      ];
+    }
+
     return {
       isMemberRomanceActive,
       loadSharedWorldbooks,
       resolveMemberId,
       buildChatMessages,
+      buildTestVoiceMessages,
       buildVoiceEditMessages,
       buildVoiceCallMessages: phone?.buildVoiceCallMessages,
       parseChatResponse,

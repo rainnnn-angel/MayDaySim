@@ -1,8 +1,13 @@
 // 語音設定只留在本機，不跟著聊天室存檔匯出。
 window.MaydayChatVoice = (function () {
   const settingsKey = 'mayday_sim_chat_fish_v1';
-  const monsterVoiceId = '562ddb40b56b448193bc9082cd86016a';
-  const masaVoiceId = '588eab37cc0e46d69bfa4611c35823ef';
+  const defaultVoiceIds = {
+    char_ashin: '046fb434db7b473a96e75ea600f40bac',
+    char_monster: '562ddb40b56b448193bc9082cd86016a',
+    char_masa: 'ceb8bdb7bcbe4358b5e194e4c3213715'
+  };
+  const monsterVoiceId = defaultVoiceIds.char_monster;
+  const masaVoiceId = defaultVoiceIds.char_masa;
   const models = {
     's3-pro': 'S3 Pro（預設）',
     's3-pro-free': 'S3 Pro Free（限測試）',
@@ -24,7 +29,7 @@ window.MaydayChatVoice = (function () {
         return saved;
       }
     } catch (_) {}
-    return { enabled: false, key: '', ids: { char_ashin: '3af0014801504320b312b8d663afd753', char_monster: monsterVoiceId, char_masa: masaVoiceId } };
+    return { enabled: false, key: '', ids: { ...defaultVoiceIds } };
   }
 
   function cache(method, ...args) {
@@ -559,7 +564,10 @@ window.MaydayChatVoice = (function () {
         </div>
         <div class="hint">金鑰存於此瀏覽器，請勿在共用裝置使用。</div>
       </div>
-      <strong class="card-title">成員 Voice ID</strong>
+      <div class="row control-row">
+        <strong class="card-title grow">成員 Voice ID</strong>
+        <button type="button" class="btn" name="restore">還原預設</button>
+      </div>
       <div class="row line-voice-actions">
         <button type="button" class="btn" name="clear">清除音檔</button>
         <button type="button" class="btn" name="cancel">取消</button>
@@ -631,6 +639,14 @@ window.MaydayChatVoice = (function () {
       actions.before(row);
     }
     const clear = panel.querySelector('[name=clear]');
+    const restore = panel.querySelector('[name=restore]');
+    restore.onclick = function () {
+      stopPreview();
+      for (const member in defaultVoiceIds) {
+        if (fields[member]) fields[member].value = defaultVoiceIds[member];
+      }
+      status.textContent = '已填入內建預設 Voice ID（阿信、怪獸、瑪莎），請按「儲存」套用。';
+    };
     clear.onclick = async function () {
       if (clear.textContent === '清除音檔') {
         clear.textContent = '確定清除';

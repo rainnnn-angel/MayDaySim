@@ -61,6 +61,14 @@ window.MaydayChatViewsSubpages = (function () {
     const getApiState = deps.getApiState || function () { return { loaded: false, profiles: [], activeId: '', chatOverrideId: '', active: null }; };
     const getChatSavesState = deps.getChatSavesState || function () { return { ready: false, activeId: '', activeName: '主世界線', count: 1, saves: [] }; };
     const formatSaveTimestamp = deps.formatSaveTimestamp || function () { return ''; };
+    const CHAT_THEMES = Array.isArray(deps.chatThemes) ? deps.chatThemes : [
+      { id: 'mayday', label: '五月天藍' },
+      { id: 'char_ashin', label: '阿信粉' },
+      { id: 'char_monster', label: '怪獸紅' },
+      { id: 'char_stone', label: '石頭綠' },
+      { id: 'char_masa', label: '瑪莎金' },
+      { id: 'char_ming', label: '冠佑藍' }
+    ];
 
     function whoTagClass(id) {
       if (id === 'all' || id === GROUP_ROOM_ID) return 'is-all';
@@ -351,7 +359,7 @@ window.MaydayChatViewsSubpages = (function () {
         '<header class="line-topbar line-topbar--room">' +
           '<div class="line-topbar-left">' +
             '<button class="line-room-back" type="button" data-act="back-room" aria-label="返回聊天室">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
             '</button>' +
             '<h1 class="line-room-title">' + esc(name) + '的記憶</h1>' +
           '</div>' +
@@ -624,7 +632,7 @@ window.MaydayChatViewsSubpages = (function () {
         '<header class="line-topbar line-topbar--room">' +
           '<div class="line-topbar-left">' +
             '<button class="line-room-back" type="button" data-act="back-from-all-mem" aria-label="返回">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
             '</button>' +
             '<h1 class="line-room-title">總記憶庫</h1>' +
           '</div>' +
@@ -705,18 +713,24 @@ window.MaydayChatViewsSubpages = (function () {
       function renderBgPushBlock(isGroupSection) {
         const bgSt = getBgPushState();
         const busyAttr = bgSt.busy ? ' disabled' : '';
+        const isWebUnsupported = !bgSt.supported && (typeof location === 'undefined' || location.protocol !== 'file:');
         return '<div class="line-dm-overall-grid">' +
           '<div class="line-dm-config-group">' +
             '<div class="line-pd-hint">關掉網頁也能收到手機通知；會將 AI 設定加密暫存於雲端，關閉即刪除。（iPhone 需先加入主畫面）</div>' +
-            (bgSt.enabled
-              ? '<div class="line-rel-pills">' +
-                  '<button class="line-rel-pill' + (bgSt.hidePreview ? ' is-on' : '') + '" type="button" data-act="toggle-chat-bg-hide-preview"' + busyAttr + '>' + (bgSt.hidePreview ? '已隱藏鎖屏內容' : '鎖屏隱藏訊息內容') + '</button>' +
-                  (isGroupSection
-                    ? '<button class="line-rel-pill' + (bgSt.groupDigest !== false ? ' is-on' : '') + '" type="button" data-act="toggle-chat-bg-group-digest"' + busyAttr + '>' + (bgSt.groupDigest !== false ? '群聊合併 1 則通知' : '群聊逐條通知') + '</button>'
-                    : '') +
-                  '<button class="line-mem-edit-btn" type="button" data-act="test-chat-bg-push"' + busyAttr + '>測試通知</button>' +
+            (isWebUnsupported
+              ? '<div class="line-bg-push-web-note" role="note">' +
+                  '<div class="line-bg-push-web-note-title">目前為網頁版，無法接收鎖屏通知</div>' +
+                  '<div class="line-bg-push-web-note-desc">請點瀏覽器「分享 → 加入主畫面」，改從主畫面打開就能開啟與測試通知。（LINE／IG 等內建瀏覽器請先改用 Safari 或 Chrome 開啟）</div>' +
                 '</div>'
-              : '') +
+              : (bgSt.enabled
+                ? '<div class="line-rel-pills">' +
+                    '<button class="line-rel-pill' + (bgSt.hidePreview ? ' is-on' : '') + '" type="button" data-act="toggle-chat-bg-hide-preview"' + busyAttr + '>' + (bgSt.hidePreview ? '已隱藏鎖屏內容' : '鎖屏隱藏訊息內容') + '</button>' +
+                    (isGroupSection
+                      ? '<button class="line-rel-pill' + (bgSt.groupDigest !== false ? ' is-on' : '') + '" type="button" data-act="toggle-chat-bg-group-digest"' + busyAttr + '>' + (bgSt.groupDigest !== false ? '群聊合併 1 則通知' : '群聊逐條通知') + '</button>'
+                      : '') +
+                    '<button class="line-mem-edit-btn" type="button" data-act="test-chat-bg-push"' + busyAttr + '>測試通知</button>' +
+                  '</div>'
+                : '')) +
             (bgSt.status ? '<div class="line-pd-hint" role="status">' + esc(bgSt.status) + '</div>' : '') +
           '</div>' +
         '</div>';
@@ -726,7 +740,7 @@ window.MaydayChatViewsSubpages = (function () {
         '<header class="line-topbar line-topbar--room">' +
           '<div class="line-topbar-left">' +
             '<button class="line-room-back" type="button" data-act="back-list" aria-label="返回聊天列表">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
             '</button>' +
             '<h1 class="line-room-title">聊天室設定</h1>' +
           '</div>' +
@@ -969,7 +983,37 @@ window.MaydayChatViewsSubpages = (function () {
                   '</div>' +
                 '</div>' +
               '</div>' +
-            '</section>' : '') +
+            '</section>' : (function () {
+              const currentTheme = CHAT_THEMES.find(function (item) { return item.id === ui.darkTheme; }) || CHAT_THEMES[0];
+              return '<section class="line-settings-group">' +
+                '<div class="line-settings-group-head"><span>外觀</span></div>' +
+                '<div class="line-settings-card">' +
+                  '<div class="line-settings-item">' +
+                    '<div class="line-dm-heading">' +
+                      '<button class="line-settings-profile-row" type="button" data-act="toggle-theme-settings" aria-controls="theme-settings" aria-expanded="' + Boolean(ui.themeSettingsOpen) + '">' +
+                        '<span class="line-settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg></span>' +
+                        '<span class="line-settings-profile-body"><span class="line-settings-profile-title">主題色</span>' +
+                          '<span class="line-settings-profile-sub">' + esc(currentTheme.label) + '</span></span>' +
+                        chevronSvg +
+                      '</button>' +
+                    '</div>' +
+                    '<div class="line-dm-inline" id="theme-settings"' + (ui.themeSettingsOpen ? '' : ' hidden') + '>' +
+                      '<div class="line-dm-overall-grid">' +
+                        '<div class="line-theme-pills" role="group" aria-label="聊天室主題色">' +
+                          CHAT_THEMES.map(function (item) {
+                            const active = item.id === currentTheme.id;
+                            return '<button class="line-rel-pill line-theme-pill' + (active ? ' is-on' : '') + '" type="button" data-act="set-chat-theme" data-theme="' + esc(item.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+                              '<span class="line-theme-dot is-' + esc(item.id) + '" aria-hidden="true"></span>' +
+                              '<span>' + esc(item.label) + '</span>' +
+                            '</button>';
+                          }).join('') +
+                        '</div>' +
+                      '</div>' +
+                    '</div>' +
+                  '</div>' +
+                '</div>' +
+              '</section>';
+            })()) +
         '</div>' +
       '</main>';
     }
@@ -980,7 +1024,7 @@ window.MaydayChatViewsSubpages = (function () {
         '<header class="line-topbar line-topbar--room">' +
           '<div class="line-topbar-left">' +
             '<button class="line-room-back" type="button" data-act="back-proactive-dm" aria-label="返回設定">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
             '</button>' +
             '<h1 class="line-room-title">五人個別偏好</h1>' +
           '</div>' +
@@ -1015,7 +1059,7 @@ window.MaydayChatViewsSubpages = (function () {
         '<header class="line-topbar line-topbar--room">' +
           '<div class="line-topbar-left">' +
             '<button class="line-room-back" type="button" data-act="back-profile-menu" aria-label="返回選單">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
             '</button>' +
             '<h1 class="line-room-title">語音合成</h1>' +
           '</div>' +
@@ -1031,7 +1075,7 @@ window.MaydayChatViewsSubpages = (function () {
         '<header class="line-topbar line-topbar--room">' +
           '<div class="line-topbar-left">' +
             '<button class="line-room-back" type="button" data-act="back-profile-menu" aria-label="返回設定">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
             '</button>' +
             '<h1 class="line-room-title">個人檔案</h1>' +
           '</div>' +
@@ -1430,7 +1474,7 @@ window.MaydayChatViewsSubpages = (function () {
         '<header class="line-topbar line-topbar--room">' +
           '<div class="line-topbar-left">' +
             '<button class="line-room-back" type="button" data-act="back-from-calendar" aria-label="返回">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
             '</button>' +
             '<h1 class="line-room-title">行事曆</h1>' +
           '</div>' +
@@ -1629,7 +1673,7 @@ window.MaydayChatViewsSubpages = (function () {
         '<header class="line-topbar line-topbar--room">' +
           '<div class="line-topbar-left">' +
             '<button class="line-room-back" type="button" data-act="back-profile-menu" aria-label="返回選單">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
             '</button>' +
             '<h1 class="line-room-title">聊天存檔</h1>' +
           '</div>' +
@@ -1716,7 +1760,7 @@ window.MaydayChatViewsSubpages = (function () {
         '<header class="line-topbar line-topbar--room">' +
           '<div class="line-topbar-left">' +
             '<button class="line-room-back" type="button" data-act="back-from-carry" aria-label="返回">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>' +
             '</button>' +
             '<h1 class="line-room-title">從其他存檔帶入</h1>' +
           '</div>' +

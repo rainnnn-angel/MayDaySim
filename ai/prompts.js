@@ -356,6 +356,12 @@ function buildSystemPrompt(wbGroups) {
         const v = c.profile && c.profile[f.key] && String(c.profile[f.key]).trim();
         if (v) details.push('・' + (f.storyLabel || f.label) + '：' + v);
       });
+      if (c.isMayday) {
+        const dmTyping = window.MaydayMemberProfile && typeof window.MaydayMemberProfile.getMemberDm === 'function'
+          ? String((window.MaydayMemberProfile.getMemberDm(c.id) || {}).typingStyle || '').trim()
+          : '';
+        if (dmTyping) details.push('・打字習慣（僅限手機私訊與群聊）：' + dmTyping);
+      }
       if (c.isMayday && c.customPreset && String(c.customPreset).trim()) {
         details.push('・玩家自訂補充設定：' + String(c.customPreset).trim());
       }

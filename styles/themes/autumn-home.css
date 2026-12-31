@@ -125,7 +125,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: url('../../assets/bg/home/overlay.png') center top / cover no-repeat;
+  background: url('../../assets/bg/home/overlay.webp') center top / cover no-repeat;
   mix-blend-mode: overlay;
   opacity: 0.25;
   transform: scaleX(-1);
@@ -415,7 +415,7 @@
 /* 補償兩張相框圖外圍的透明留白，讓實際框邊貼齊照片。 */
 .autumn-home-shell .polaroid--sunset::before {
   inset: -5.2% -9.3% -5.6% -8.1%;
-  background-image: url('../../assets/bg/home/photos/memory-walk.png');
+  background-image: url('../../assets/bg/home/photos/memory-walk.webp');
 }
 
 .autumn-home-shell .polaroid--sunset .polaroid-photo {
@@ -432,7 +432,7 @@
 
 .autumn-home-shell .polaroid--group::before {
   inset: -6.5% -12.3% -7.2% -8.5%;
-  background-image: url('../../assets/bg/home/photos/memory-group.png');
+  background-image: url('../../assets/bg/home/photos/memory-group.webp');
 }
 
 .autumn-home-shell .polaroid--group .polaroid-photo {

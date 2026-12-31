@@ -481,7 +481,7 @@ function setPath(obj, path, value) {
 const ICONS = {
   crown: '<path d="M4.5 20.5 L4.5 6.5 L12 14 L19.5 6.5 L19.5 20.5 L13.5 20.5 L12 19 L10.5 20.5 Z"/><path d="M7 20.5 L12 1.5 L17 20.5"/><path d="M12 14 L12 19"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>',
-  menu: '<line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/>',
+  menu: '<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>',
   fileText: '<path d="M14 3H6v18h12V7Z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h4"/>',
   logOut: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   alertTriangle: '<path d="M10.3 3.9 2.6 17.5A1.8 1.8 0 0 0 4.2 20h15.6a1.8 1.8 0 0 0 1.6-2.5L13.7 3.9a1.8 1.8 0 0 0-3.4 0Z"/><path d="M12 9v4.5M12 17h.01"/>',
@@ -1497,7 +1497,7 @@ const CHAR_AVATAR_KEEP_FIELDS = [
   'avatar', 'avatarMain', 'socialX', 'socialIG', 'socialThreads', 'socialAvatar',
   'avatarCleared', 'avatarMainCleared', 'socialXCleared', 'socialIGCleared',
   'socialThreadsCleared', 'socialAvatarCleared',
-  'customPreset'
+  'customPreset', 'customDailyCall'
 ];
 
 function getBuiltinWorldbookSource(id) {
@@ -1663,7 +1663,7 @@ function syncBuiltinItems() {
     'wb_ming_romance'
   ];
   for (const book of state.worldbooks) {
-    if (window.MaydayMemberProfile.migrateAshinLoreIds(book)) changed = true;
+    if (window.MaydayMemberProfile.migrateLoreIds(book)) changed = true;
   }
   const cleanedWbs = state.worldbooks.filter(function (b) {
     if (!b) return false;
@@ -2523,52 +2523,16 @@ window.addEventListener('error', function (e) {
 }, true);
 
 /* ---------- theme & root render ---------- */
-const _lightBgCache = Object.create(null);
-let _lightBgTheme = '';
-
-function applyLightBackground(theme) {
-  _lightBgTheme = theme;
-  if (_lightBgCache[theme]) {
-    document.documentElement.style.setProperty('--light-bg-img', 'url("' + _lightBgCache[theme] + '")');
-    return;
-  }
-  const exts = ['png', 'jpg', 'jpeg', 'webp'];
-  const short = String(theme || 'mayday').replace(/^char_/, '');
-  const bases = short && short !== 'mayday'
-    ? ['assets/bg/' + short, 'assets/bg/' + theme, 'assets/bg/mayday']
-    : ['assets/bg/mayday'];
-  const candidates = [];
-  bases.forEach(function (b) {
-    exts.forEach(function (ext) { candidates.push(b + '.' + ext); });
-  });
-  candidates.push('IMG_5666.PNG');
-
-  let idx = 0;
-  function tryNext() {
-    if (_lightBgTheme !== theme || idx >= candidates.length) return;
-    const src = candidates[idx++];
-    const probe = new Image();
-    probe.onload = function () {
-      _lightBgCache[theme] = src;
-      if (_lightBgTheme === theme) {
-        document.documentElement.style.setProperty('--light-bg-img', 'url("' + src + '")');
-      }
-    };
-    probe.onerror = tryNext;
-    probe.src = src;
-  }
-  tryNext();
-}
-
 function applyTheme() {
   let theme = 'mayday';
-  if (state.view === 'game' && state.activeProtagonistIds.length === 1) {
+  if (window.MaydayChatApp?.isOpen() && typeof window.MaydayChatApp.getTheme === 'function') {
+    theme = window.MaydayChatApp.getTheme();
+  } else if (state.view === 'game' && state.activeProtagonistIds.length === 1) {
     theme = state.activeProtagonistIds[0];
   }
   document.documentElement.setAttribute('data-theme', theme);
   if (state.lightTheme) {
     document.documentElement.setAttribute('data-appearance', 'light');
-    applyLightBackground(theme);
   } else {
     document.documentElement.removeAttribute('data-appearance');
   }
@@ -2687,7 +2651,7 @@ const SIDEBAR_SESSION_FRAME =
 function renderBookletStoryButton() {
   const storyBtn = state.activeScriptId
     ? '<button type="button" class="btn settings-header-icon settings-header-story' + (state.unreadTurnRound ? ' is-turn-ready' : '') + '" data-act="view-game" aria-label="切換至主線">' +
-        '<svg class="ic" viewBox="8 -4 56 56" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M36 12Q26 5 13 8Q11 8.5 11 11V35Q11 37 13 36.5Q26 34 36 41V12Q46 5 59 8Q61 8.5 61 11V35Q61 37 59 36.5Q46 34 36 41"/></svg>' +
+        '<svg class="ic" viewBox="4 -6 64 64" fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M36 12Q26 5 13 8Q11 8.5 11 11V35Q11 37 13 36.5Q26 34 36 41V12Q46 5 59 8Q61 8.5 61 11V35Q61 37 59 36.5Q46 34 36 41"/></svg>' +
       '</button>'
     : '';
   const toChatMenu = state.view === 'settings';
@@ -4494,7 +4458,16 @@ window.MaydayMainHost = {
     }
     render(true);
   },
+  getSharedSnapshot: function () {
+    return {
+      apiProfiles: Array.isArray(state.apiProfiles) ? state.apiProfiles : [],
+      activeApiId: typeof state.activeApiId === 'string' ? state.activeApiId : '',
+      characters: Array.isArray(state.characters) ? state.characters : [],
+      worldbooks: Array.isArray(state.worldbooks) ? state.worldbooks : []
+    };
+  },
   isLightTheme: function () { return Boolean(state.lightTheme); },
+  applyTheme: applyTheme,
   toggleLightTheme: function () {
     state.lightTheme = !state.lightTheme;
     applyTheme();
@@ -4502,6 +4475,9 @@ window.MaydayMainHost = {
     return Boolean(state.lightTheme);
   }
 };
+if (window.MaydayChatApp && typeof window.MaydayChatApp.reloadApi === 'function') {
+  window.MaydayChatApp.reloadApi();
+}
 if (reloadPage?.view === 'chat' && window.MaydayChatApp && !window.MaydayChatApp.isOpen()) {
   window.MaydayChatApp.open('', reloadPage);
 }

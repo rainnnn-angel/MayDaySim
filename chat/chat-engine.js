@@ -358,7 +358,8 @@ window.MaydayChatEngine = (function () {
         if (!dragged && Math.abs(dy) < 6) return;
         dragged = true;
         banner.classList.add('is-dragging');
-        banner.style.transform = 'translateY(' + Math.min(0, dy) + 'px)';
+        const offset = dy <= 0 ? dy : (18 * dy) / (dy + 60);
+        banner.style.transform = 'translateY(' + offset.toFixed(2) + 'px)';
       });
       function finish(e) {
         if (!start || e.pointerId !== start.id) return;
@@ -753,7 +754,7 @@ window.MaydayChatEngine = (function () {
               consider({
                 points: 20,
                 label: '行程後：' + title,
-                hint: '對方今天 ' + ev.time + ' 的「' + title + '」已經過了時間、應該結束或告一段落了，可以自然關心進行得怎麼樣、有沒有累到。'
+                hint: '對方今天 ' + ev.time + ' 的「' + title + '」已過預定開始時間，可能還在進行，依最近對話了解進度。'
               });
             }
           } else {

@@ -1,28 +1,63 @@
 (function () {
   const storageKey = 'mayday_sim_display_language_v1';
-  // 用台灣正體與簡體雙向字典，保留「訊息」「影片」等台灣用語。
-  const toSimplified = window.OpenCC?.Converter({ from: 'tw', to: 'cn' });
-  const toTraditional = window.OpenCC?.Converter({ from: 'cn', to: 'tw' });
   const labels = ['aria-label', 'aria-description', 'alt', 'placeholder', 'label', 'data-tooltip'];
   const skip = 'script, style, noscript, template, [contenteditable]:not([contenteditable="false"])';
   const originals = new WeakMap();
   const root = document.documentElement;
-  let simplified = null;
+  const MAX_CACHE = 2000;
+  const cacheToSimp = new Map();
+  const cacheToTrad = new Map();
+
+  let toSimplified = null;
+  let toTraditional = null;
+  let simplified = false;
+  let loaded = Boolean(window.OpenCC?.Converter);
+  let loading = false;
+  let loadFailed = false;
+  let observing = false;
+
+  function getToSimplified() {
+    if (!toSimplified && window.OpenCC?.Converter) {
+      toSimplified = window.OpenCC.Converter({ from: 'tw', to: 'cn' });
+    }
+    return toSimplified;
+  }
+
+  function getToTraditional() {
+    if (!toTraditional && window.OpenCC?.Converter) {
+      toTraditional = window.OpenCC.Converter({ from: 'cn', to: 'tw' });
+    }
+    return toTraditional;
+  }
 
   function simplify(text) {
+    const fn = getToSimplified();
+    if (!fn) return text;
+    if (text.length <= 200 && cacheToSimp.has(text)) return cacheToSimp.get(text);
     // 瑪莎的本名和名字簡稱保留「昇」，例如「蔡昇晏」。
-    return toSimplified ? toSimplified(text).replaceAll('升晏', '昇晏') : text;
+    const out = fn(text).replaceAll('升晏', '昇晏');
+    if (text.length <= 200) {
+      if (cacheToSimp.size >= MAX_CACHE) cacheToSimp.clear();
+      cacheToSimp.set(text, out);
+    }
+    return out;
   }
 
   function traditionalize(text) {
+    const fn = getToTraditional();
+    if (!fn) return text;
+    if (text.length <= 200 && cacheToTrad.has(text)) return cacheToTrad.get(text);
     // 保留專輯名稱、瑪莎本名、音樂用語，以及修正繁體原文被簡轉繁字典誤改的詞。
-    return toTraditional
-      ? toTraditional(text)
-          .replaceAll('後青春期的詩', '后青春期的詩')
-          .replaceAll('和絃', '和弦')
-          .replaceAll('升晏', '昇晏')
-          .replaceAll('懷唸', '懷念')
-      : text;
+    const out = fn(text)
+      .replaceAll('後青春期的詩', '后青春期的詩')
+      .replaceAll('和絃', '和弦')
+      .replaceAll('升晏', '昇晏')
+      .replaceAll('懷唸', '懷念');
+    if (text.length <= 200) {
+      if (cacheToTrad.size >= MAX_CACHE) cacheToTrad.clear();
+      cacheToTrad.set(text, out);
+    }
+    return out;
   }
 
   function convertText(text) {
@@ -65,6 +100,7 @@
   const observer = new MutationObserver(function (mutations) {
     // 避免把我們自己改的字再次當成畫面更新。
     observer.disconnect();
+    observing = false;
     try {
       for (const mutation of mutations) {
         const target = mutation.target;
@@ -87,6 +123,8 @@
   });
 
   function observePage() {
+    if (observing) return;
+    observing = true;
     observer.observe(root, {
       subtree: true,
       childList: true,
@@ -95,16 +133,44 @@
     });
   }
 
-  const hasConverter = Boolean(toSimplified || toTraditional);
+  function applyNow() {
+    if (!loaded) return;
+    observer.disconnect();
+    observing = false;
+    root.lang = simplified ? 'zh-Hans' : 'zh-TW';
+    convertBranch(root);
+    if (simplified ? getToSimplified() : getToTraditional()) observePage();
+  }
+
+  function ensureOpenCCLoaded() {
+    if (loaded) {
+      applyNow();
+      return;
+    }
+    if (loading || loadFailed) return;
+    loading = true;
+    const script = document.createElement('script');
+    script.src = 'vendor/opencc-full.js';
+    script.async = true;
+    script.onload = function () {
+      loading = false;
+      loaded = Boolean(window.OpenCC?.Converter);
+      if (loaded) applyNow();
+      else loadFailed = true;
+    };
+    script.onerror = function () {
+      loading = false;
+      loadFailed = true;
+    };
+    (document.head || document.documentElement).appendChild(script);
+  }
 
   function setSimplified(value) {
     const next = Boolean(value);
-    if (!hasConverter || next === simplified) return;
-    observer.disconnect();
     simplified = next;
     root.lang = simplified ? 'zh-Hans' : 'zh-TW';
-    convertBranch(root);
-    if (simplified ? toSimplified : toTraditional) observePage();
+    if (loaded) applyNow();
+    else ensureOpenCCLoaded();
   }
 
   function toggle() {
@@ -118,10 +184,24 @@
   try { stored = localStorage.getItem(storageKey); } catch (e) { /* 預設繁體。 */ }
   // 單獨開啟的聊天頁由主頁傳帶設定，讓直接開檔時也能套用。
   const linkedLanguage = new URLSearchParams(location.search).get('display-language');
-  setSimplified((linkedLanguage || stored) === 'zh-Hans');
+  simplified = (linkedLanguage || stored) === 'zh-Hans';
+  root.lang = simplified ? 'zh-Hans' : 'zh-TW';
+
+  // 不在開機瞬間卡住首頁：簡體模式於頁面就緒後立刻背景載入，繁體模式等首頁畫完再背景載入。
+  function scheduleLoad() {
+    if (simplified) {
+      ensureOpenCCLoaded();
+    } else if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(ensureOpenCCLoaded, { timeout: 1500 });
+    } else {
+      setTimeout(ensureOpenCCLoaded, 400);
+    }
+  }
+  if (document.readyState === 'complete') scheduleLoad();
+  else window.addEventListener('load', scheduleLoad, { once: true });
 
   window.MaydayLanguage = {
-    available: Boolean(toSimplified),
+    get available() { return !loadFailed; },
     isSimplified: function () { return Boolean(simplified); },
     simplify,
     traditionalize,

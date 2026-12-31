@@ -9,18 +9,30 @@ window.MaydayMemberProfile = (function () {
     { key: 'background', label: '個人背景', placeholder: '職業、經歷、目前生活重心…' },
     { key: 'appearance', label: '外貌與氣質', scope: 'story', placeholder: '長相、身形、穿搭風格、第一印象…' },
     { key: 'gestures', label: '動作與神態', scope: 'story', placeholder: '表情、眼神、緊張時的小動作…' },
-    { key: 'messageStyle', label: '打字習慣', storyLabel: '打字習慣（僅限手機私訊與群聊）', placeholder: '訊息長度、分句、標點、表情符號、私訊與群聊的語氣…' },
-    // 沿用舊版獨立聊天的欄位，讓玩家原本的私訊設定繼續只在聊天室使用。
-    { key: 'typing', label: '聊天互動', scope: 'chat', placeholder: '主動找人、等回覆、親疏變化、結束話題、群聊時怎麼接話…' }
+    // 沿用舊版獨立聊天的欄位，現在只保留團員群組互動；一對一私訊與共用打字習慣改由各成員 dm.js 提供。
+    { key: 'typing', label: '聊天互動', scope: 'chat', placeholder: '群聊時怎麼接話…' },
+    { key: 'dailyCall', label: '日常通話（僅限電話）', scope: 'chat' }
   ];
   const story = fields.filter(f => f.scope !== 'chat');
   const chat = fields.filter(f => f.scope !== 'story');
+  const memberKeyById = {
+    char_ashin: 'ashin',
+    char_monster: 'monster',
+    char_stone: 'stone',
+    char_masa: 'masa',
+    char_ming: 'ming'
+  };
+  function getMemberDm(charId) {
+    const key = memberKeyById[charId];
+    const pack = key && window.MAYDAY_CHAR_INFO && window.MAYDAY_CHAR_INFO[key];
+    return (pack && pack.dm) || null;
+  }
 
   // 舊卡的自訂原文留在原欄，缺少的新欄先留白。刻意清空的欄位也要保留。
   function select(profile, defaults, list) {
     const result = {};
     for (const { key } of list) {
-      const value = profile?.[key] ?? ((key === 'background' || key === 'messageStyle' || key === 'typing') ? defaults?.[key] : '');
+      const value = profile?.[key] ?? ((key === 'background' || key === 'typing') ? defaults?.[key] : '');
       result[key] = typeof value === 'string' ? value : '';
     }
     return result;
@@ -47,9 +59,9 @@ window.MaydayMemberProfile = (function () {
     if (!isLockedBuiltinWorldbook(bookOrId) || !entry || !entry.id) return false;
     return !/^entry_/.test(String(entry.id));
   }
-  // 舊版阿信角色書各有兩條共用 102、103。先拆開，避免同步開關或聊天補條目時互相覆蓋。
-  function migrateAshinLoreIds(book) {
-    if (!book || book.id !== 'wb_ashin_char' || !Array.isArray(book.entries)) return false;
+  // 舊版阿信、怪獸性格書有重複編號。同步開關與適用範圍前先依原條目拆開。
+  function migrateLoreIds(book) {
+    if (!book || !['wb_ashin_char', 'wb_monster_char'].includes(book.id) || !Array.isArray(book.entries)) return false;
     const entries = book.entries;
     let changed = false;
     function move(oldId, newId, title, order, keepTitle, keepOrder) {
@@ -65,9 +77,13 @@ window.MaydayMemberProfile = (function () {
         changed = true;
       }
     }
+    if (book.id === 'wb_monster_char') {
+      move('me_103', 'me_105', '〈後來的我們〉在寫之前就哭好了', 1115, '演奏後的疲勞', 999);
+      return changed;
+    }
     move('be_102', 'be_127', '「我不發呆的，我要想事情」', 974, '活網與長文', 1110);
     move('be_103', 'be_128', '寫詞習慣｜報喜不報憂', 976, '對粉絲', 1120);
     return changed;
   }
-  return { fields, story, chat, select, isBookAvailable, isLockedBuiltinWorldbook, isLockedBuiltinEntry, migrateAshinLoreIds };
+  return { fields, story, chat, getMemberDm, select, isBookAvailable, isLockedBuiltinWorldbook, isLockedBuiltinEntry, migrateLoreIds, migrateAshinLoreIds: migrateLoreIds };
 })();
