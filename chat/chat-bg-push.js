@@ -704,6 +704,7 @@ window.MaydayChatBgPush = (function () {
 
         const payload = buildSyncPayload(readState(), subRes.subscription, profile);
         payload.saveId = getActiveChatSaveId();
+        payload.newYear2027 = deps.newYearChat?.syncData();
         if (!payload.members.length && !(payload.group && payload.group.enabled)) {
           throw new Error('目前主動私訊與主動群聊皆無可同步對象，請至少開啟一位成員或主動群聊');
         }
@@ -1331,6 +1332,12 @@ window.MaydayChatBgPush = (function () {
             const room = getRooms().find(r => r.id === item.roomId);
             if (!room || !item.id || !item.ts) continue;
             const key = receipt(kind, item);
+            // 新版由本機按秒放回每句，舊版才使用雲端整封。存好後才回報已收。
+            if (kind === 'pending' && deps.newYearChat && item.id === 'ny2027-' + room.id) {
+              deps.newYearChat.wake();
+              if (room.newYear2027 === 'done' || Date.now() >= window.MaydayNewYear.end) receipts.push(key);
+              continue;
+            }
             if (room.receivedIds?.includes(key)) receipts.push(key);
             else fresh[kind].push(item);
           }

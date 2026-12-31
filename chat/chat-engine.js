@@ -382,9 +382,9 @@ window.MaydayChatEngine = (function () {
       });
     }
 
-    function showDmNotification(senderId, previewText) {
+    function showDmNotification(senderId, previewText, holiday = false) {
       if (!senderId || !MEMBERS[senderId]) return;
-      if (!canShowDmNotification()) return;
+      if (!holiday && !canShowDmNotification()) return;
       dismissDmNotification(true);
       const notifyHost = document.body || document.getElementById('app');
       if (!notifyHost) return;
@@ -2798,6 +2798,7 @@ window.MaydayChatEngine = (function () {
       getGroupError: function () { return groupError; },
       setGroupError: function (val) { groupError = String(val || ''); },
       dismissDmNotification,
+      showDmNotification,
       refreshRoomBackUnreadBadge,
       getPendingCallbackForRoom,
       getBusyReleaseForMember,

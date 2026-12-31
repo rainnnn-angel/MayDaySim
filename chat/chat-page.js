@@ -374,6 +374,9 @@
       const value = JSON.stringify(data);
       localStorage.setItem(key, value);
       if (parts.includes(key)) seen.set(key, value);
+      if (key === PROFILE_STORAGE_KEY || key === CALENDAR_STORAGE_KEY) {
+        if (newYearChat && Date.now() < window.MaydayNewYear.start) bgPush?.scheduleSync();
+      }
       if (sync) scheduleChatSaveSync();
       return true;
     } catch (err) {
@@ -475,7 +478,7 @@
       if (undo) undo();
       if (err.outdated) pauseChat(true);
       throw err;
-    } finally { changingLine = false; }
+    } finally { changingLine = false; newYearChat?.wake(); }
   }
 
   async function restoreWorld(id, item, asNew) {
@@ -1044,6 +1047,7 @@
               if (!match) return def;
               const merged = Object.assign({}, def, {
                 receivedIds: Array.isArray(match.receivedIds) ? match.receivedIds.slice(-80) : [],
+                newYear2027: match.newYear2027,
                 time: typeof match.time === 'string' ? match.time : def.time,
                 lastActivityAt: typeof match.lastActivityAt === 'number' ? match.lastActivityAt : def.lastActivityAt,
                 unread: typeof match.unread === 'number' ? match.unread : def.unread,
@@ -2119,7 +2123,28 @@
     getHostContainer: function () { return document.body; }
   }) || null;
 
+  var newYearChat = window.MaydayNYChat?.create({
+    rooms: ROOMS, profile: () => playerProfile, events: () => calendarEvents,
+    visible: isCalendarEventVisibleTo, time: formatTimeOf, save: saveRooms,
+    state: () => chatSaves.getCachedState(), canWrite: canWriteChat,
+    ready: () => !chatPaused() && chatSaves?.getCachedState().ready,
+    viewing: id => !document.hidden && chatVisible && ui.view === 'room' && ui.activeRoomId === id,
+    refresh(changed) {
+      if (chatVisible && ui.view === 'room') {
+        if (changed.some(x => x.room.id === ui.activeRoomId)) updateRoomSurface(true);
+        refreshRoomBackUnreadBadge();
+      } else if (chatVisible && ui.view === 'list') {
+        const list = document.getElementById('chat-list-results');
+        if (list) list.innerHTML = renderListResultsHTML();
+      }
+      for (const {room,preview} of changed) {
+        if (preview && !document.hidden && !(chatVisible && ui.view === 'room' && ui.activeRoomId === room.id))
+          engineMod.showDmNotification(room.id, preview, true);
+      }
+    }
+  });
   var bgPush = window.MaydayChatBgPush ? window.MaydayChatBgPush.create({
+    newYearChat,
     memberIds: MEMBER_IDS,
     members: MEMBERS,
     initiative: initiative,
@@ -6132,6 +6157,7 @@
     try { stopAutoGroup(); } catch (e) {}
     const keys = [
       CHAT_STORAGE_KEY, PROFILE_STORAGE_KEY, MEMORY_STORAGE_KEY, STATUS_STORAGE_KEY,
+      'mayday_sim_chat_newyear_2027',
       CALENDAR_STORAGE_KEY, DRAFTS_STORAGE_KEY, PROACTIVE_DM_KEY, PROACTIVE_GROUP_KEY, ATTEMPTS_KEY,
       'mayday_sim_chat_reconnect_v1', glassKey, CHAT_THEME_KEY, 'mayday_sim_chat_bg_v1', 'mayday_sim_chat_real_world_v1'
     ];
@@ -6460,8 +6486,13 @@
     window.MaydayChatRealWorld.refresh(false);
   }
   chatReady = startChatStorage();
+  chatReady.then(() => {
+    newYearChat?.tick();
+    if (newYearChat && !chatPaused() && Date.now() < window.MaydayNewYear.start) bgPush?.scheduleSync();
+  });
   window.addEventListener('focus', function () {
     checkOtherChatPage();
+    newYearChat?.wake();
     loadSharedWorldbooks();
     if (window.MaydayChatRealWorld) window.MaydayChatRealWorld.refresh(false);
     if (bgPush) bgPush.pullNow();
@@ -6473,6 +6504,7 @@
       stopAutoGroup();
     }
     if (!document.hidden) {
+      newYearChat?.wake();
       if (callMod && callMod.isActive()) callMod.onVisibilityRestore();
       syncAppBadge();
       if (ui.menuOpen && ui.activeRoomId === 'room_test' && bgPush) bgPush.requestTestLog('read');
