@@ -183,5 +183,16 @@ setTimeout(function () {
   document.body.appendChild(d);
 }, 3000);
 </script>
+<script>
+/* 僅於線上正式站載入匿名造訪統計（Cloudflare Web Analytics，不使用 Cookie，不記錄對話與存檔） */
+(function () {
+  if (location.hostname !== 'rainnnn-angel.github.io') return;
+  var s = document.createElement('script');
+  s.defer = true;
+  s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+  s.setAttribute('data-cf-beacon', '{"token":"8d132766151145e7a1b85e1758bbdedf"}');
+  document.body.appendChild(s);
+})();
+</script>
 </body>
 </html>
