@@ -133,7 +133,7 @@ if (!window.AIRP_DATA || !window.AIRP_DATA.__ready) {
   // 主程式若暫時無法下載，讓其他檔案仍能登記，下一步統一檢查。
   window.MaydayChatCall = {};
   document.write('<link rel="stylesheet" href="chat/phone/call.css" id="chat-phone-style">');
-  for (const name of ['call', 'voice', 'prompts', 'room', 'integration']) {
+  for (const name of ['call', 'voice', 'prompts', 'room', 'incoming', 'integration']) {
     document.write('<script src="chat/phone/' + name + '.js"><\/script>');
   }
 })();
@@ -144,7 +144,7 @@ if (!window.AIRP_DATA || !window.AIRP_DATA.__ready) {
   const phone = window.MaydayChatCall;
   if (!phone) return;
   if (!document.getElementById('chat-phone-style')?.sheet ||
-      !['create', 'createVoice', 'createPrompts', 'createViews', 'attach'].every(key => typeof phone[key] === 'function')) {
+      !['create', 'createVoice', 'createPrompts', 'createViews', 'createIncoming', 'attach'].every(key => typeof phone[key] === 'function')) {
     delete window.MaydayChatCall;
   }
 })();
@@ -166,6 +166,7 @@ if (!window.AIRP_DATA || !window.AIRP_DATA.__ready) {
 <script src="chat/chat-bg-push.js"></script>
 <script src="chat/chat-saves.js"></script>
 <script src="chat/chat-voice.js"></script>
+<script src="chat/chat-recording.js"></script>
 <script src="chat/chat-page.js"></script>
 <script src="app.js"></script>
 <script>
@@ -183,6 +184,7 @@ setTimeout(function () {
   document.body.appendChild(d);
 }, 3000);
 </script>
+<script src="shared/analytics.js"></script>
 <script>
 /* 僅於線上正式站載入匿名造訪統計（Cloudflare Web Analytics，不使用 Cookie，不記錄對話與存檔） */
 (function () {

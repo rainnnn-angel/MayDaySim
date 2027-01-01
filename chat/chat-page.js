@@ -639,6 +639,7 @@
     proactivePrefTab: 'char_ashin', // 設定「五人個別偏好」目前選中的成員
     groupSettingsOpen: false,
     proactiveSettingsOpen: false,
+    incomingCallSettingsOpen: false,
     wallpaperSettingsOpen: false,
     themeSettingsOpen: false,
     proactiveToolsOpen: false, // 主動私訊頁「測試與模擬」折疊區是否展開
@@ -1122,6 +1123,7 @@
   }
 
   function pauseChat(outdated) {
+    window.MaydayRecording.stop();
     if (outdated) chatOutdated = true;
     else chatSaveFailed = true;
     clearTimeout(chatSaveSyncTimer);
@@ -1187,6 +1189,7 @@
     calendarEvents = loadCalendarEvents();
     reloadMemberStatusStore();
     ui.confirmAction = ui.selectedMsg = ui.msgEditor = ui.voiceInspect = ui.quickMem = ui.replyTo = ui.editMsg = null;
+    window.MaydayRecording.cancel(ui.mediaCompose);
     ui.directorModal = ui.mediaCompose = ui.reactDetail = null;
     ui.openMediaCards = {};
     ui.errorText = '';
@@ -1600,6 +1603,11 @@
     nextProactiveTime: function () { return engineMod.nextProactiveTime(); },
     getProactiveDmMode: function () { return engineMod ? engineMod.getProactiveDmMode() : 'off'; },
     getProactiveGroupMode: function () { return engineMod ? engineMod.getProactiveGroupMode() : 'off'; },
+    renderIncomingCallSettingsHTML: function (chevronSvg) {
+      return callMod && typeof callMod.renderIncomingSettingsHTML === 'function'
+        ? callMod.renderIncomingSettingsHTML(ui.incomingCallSettingsOpen, chevronSvg)
+        : '';
+    },
     defaultRelationStatus: DEFAULT_RELATION_STATUS,
     relationPresets: RELATION_PRESETS,
     isPresetRelation: isPresetRelation,
@@ -1683,6 +1691,11 @@
     nextProactiveTime: function () { return engineMod.nextProactiveTime(); },
     getProactiveDmMode: function () { return engineMod ? engineMod.getProactiveDmMode() : 'off'; },
     getProactiveGroupMode: function () { return engineMod ? engineMod.getProactiveGroupMode() : 'off'; },
+    renderIncomingCallSettingsHTML: function (chevronSvg) {
+      return callMod && typeof callMod.renderIncomingSettingsHTML === 'function'
+        ? callMod.renderIncomingSettingsHTML(ui.incomingCallSettingsOpen, chevronSvg)
+        : '';
+    },
     getTodayProactiveAttempts: function (now) { return engineMod.getTodayProactiveAttempts(now); },
     defaultRelationStatus: DEFAULT_RELATION_STATUS,
     defaultMemberRelation: defaultMemberRelation,
@@ -1767,11 +1780,18 @@
   const lastRoomMsgMaxIdx = {};
 
   function render(shouldScroll) {
+    if (ui.mediaCompose && (ui.view !== 'room' || ui.mediaCompose.roomId !== ui.activeRoomId)) {
+      window.MaydayRecording.cancel(ui.mediaCompose);
+      ui.mediaCompose = null;
+    }
     if (isEmbedded && !chatVisible) return;
     const playing = ui.playingVoice;
     if (playing && (ui.view !== 'room' || playing.roomId !== ui.activeRoomId ||
         playing.room.messages[playing.index] !== playing.message || playing.message.recalled ||
         playing.message.text !== playing.text)) stopVoicePlayback();
+    if (typeof resumePausedDebounces === 'function') {
+      resumePausedDebounces(ui.view === 'room' ? ui.activeRoomId : '');
+    }
     if (drawerCloseTimer) {
       clearTimeout(drawerCloseTimer);
       drawerCloseTimer = null;
@@ -1988,6 +2008,12 @@
     apiState: apiState,
     ui: ui,
     showCalendarToast: showCalendarToast,
+    onChatCallTrigger: function (roomId, trigger) {
+      callMod?.handleChatCallTrigger?.(roomId, trigger);
+    },
+    isCallBusy: function () {
+      return Boolean(callMod && (callMod.isActive() || callMod.hasIncoming?.()));
+    },
     cloneData: cloneData,
     saveRooms: saveRooms,
     canWriteChat,
@@ -2087,6 +2113,8 @@
     retryLastFailedSend,
     rerollFromMessage,
     scheduleDebouncedDispatch,
+    pauseDebouncedDispatch,
+    resumePausedDebounces,
     sendCurrentMessage,
     sendMediaMessage,
     handlePageHidden,
@@ -2110,6 +2138,10 @@
     getApiActive: function () { return apiState.active; },
     getConnection: function () { return connection; },
     buildVoiceCallMessages: buildVoiceCallMessages,
+    buildChatCalendarSlot: buildChatCalendarSlot,
+    formatMemoryForPrompt: formatMemoryForPrompt,
+    formatFullNow: formatFullNow,
+    isChatVisible: function () { return chatVisible; },
     stopVoiceCardPlayback: stopVoicePlayback,
     cancelRoomTextFlow: function (roomId) {
       const fl = flows[roomId];
@@ -2119,6 +2151,9 @@
       }
     },
     onShowToast: function (msg) { showCalendarToast(msg, 'dismiss-cal-toast'); },
+    onCallCompletedFollowup: function (roomId, meta) {
+      engineMod?.triggerPostCallMessage?.(roomId, meta);
+    },
     onSyncBackGuard: syncChatBackGuard,
     getHostContainer: function () { return document.body; }
   }) || null;
@@ -2768,10 +2803,14 @@
     if (sendBtn) {
       sendBtn.disabled = chatPaused() || !e.target.value.trim();
     }
-    // 玩家正在連打下一句時，延長送出 API 的等待時間
+    // 輸入框還有未送出的字時暫停倒數不搶話；刪光後恢復原本倒數
     const flow = getFlow(roomId);
-    if (flow.debouncing && e.target.value.trim()) {
-      scheduleDebouncedDispatch(roomId);
+    if (flow.debouncing) {
+      if (e.target.value.trim()) {
+        pauseDebouncedDispatch(roomId);
+      } else if (!flow.debounceTimer) {
+        scheduleDebouncedDispatch(roomId);
+      }
     }
   });
 
@@ -2828,6 +2867,10 @@
       e.target.value = String(clamped);
       savePlayerProfile(false);
       if (bgPush) bgPush.scheduleSync();
+      render(false);
+      return;
+    }
+    if (callMod?.handleIncomingSettingsInput?.(e.target)) {
       render(false);
       return;
     }
@@ -2911,13 +2954,14 @@
     if (e.target.id === 'chat-media-compose-input') {
       if (e.key === 'Escape') {
         e.preventDefault();
+        window.MaydayRecording.cancel(ui.mediaCompose);
         ui.mediaCompose = null;
         updateRoomOverlays();
       } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing && e.keyCode !== 229) {
         e.preventDefault();
         const mc = ui.mediaCompose;
         if (mc && String(mc.text || '').trim()) {
-          sendMediaMessage(mc.roomId, mc.kind, mc.text);
+          submitMedia(mc);
         }
       }
       return;
@@ -3182,6 +3226,39 @@
     } catch (err) { fail(err); }
   }
 
+  async function submitMedia(mc) {
+    if (!mc || mc.phase || ui.activeRoomId !== mc.roomId) return;
+    if (!mc.text.trim()) {
+      mc.notice = '請先填寫要讓對方讀到的文字。';
+      updateRoomOverlays();
+      document.getElementById('chat-media-compose-input')?.focus();
+      return;
+    }
+    if (!mc.blob) return sendMediaMessage(mc.roomId, mc.kind, mc.text);
+    mc.phase = 'saving';
+    mc.notice = '正在儲存原聲…';
+    updateRoomOverlays();
+    let id;
+    try { id = await window.MaydayRecording.save(mc.blob); }
+    catch {
+      mc.phase = '';
+      mc.notice = '原聲儲存失敗，尚未送出。請確認瀏覽器儲存空間後再試。';
+      if (ui.mediaCompose === mc) updateRoomOverlays();
+      return;
+    }
+    if (ui.mediaCompose === mc && ui.activeRoomId === mc.roomId && ui.view === 'room') {
+      sendMediaMessage(mc.roomId, mc.kind, mc.text, {id, duration:mc.duration});
+      if (!ui.mediaCompose) {
+        window.MaydayRecording.cancel(mc);
+        return;
+      }
+      mc.phase = '';
+      mc.notice = '目前無法送出，請稍後再試。';
+      updateRoomOverlays();
+    }
+    window.MaydayRecording.remove(id);
+  }
+
   async function toggleVoicePlayback(roomId, msgIdx, durSec, allowMissing = false) {
     const key = roomId + ':' + msgIdx;
     const sec = Math.min(59, Math.max(1, Math.round(Number(durSec) || 3)));
@@ -3195,6 +3272,14 @@
     stopVoicePlayback();
     ui.playingVoice = { key, room, roomId, message, text: message.text, index: msgIdx, durSec: sec, remainSec: sec };
     const state = ui.playingVoice;
+    if (message.from === 'me' && message.recordingId) {
+      const blob = await window.MaydayRecording.read(message.recordingId).catch(() => null);
+      if (ui.playingVoice !== state) return;
+      if (blob) return playFishVoice(state, {blob});
+      stopVoicePlayback();
+      showCalendarToast('這台裝置找不到原聲，仍可查看轉文字。', 'dismiss-cal-toast');
+      return;
+    }
     if (message.from === 'them' && message.text && window.MaydayChatVoice.enabled()) {
       const previous = ui.voiceJobs.get(message);
       const readOnly = previous?.readOnly && !(previous.missingClip && allowMissing);
@@ -4224,16 +4309,22 @@
         ui.mediaCompose = { roomId: ui.activeRoomId, kind: kind, text: '' };
         updateRoomOverlays();
         const mInput = document.getElementById('chat-media-compose-input');
-        if (mInput) mInput.focus();
+        if (mInput && (kind !== 'voice' || !window.MaydayRecording.supported())) mInput.focus();
+      }
+    } else if (act === 'record-player-voice') {
+      const mc = ui.mediaCompose;
+      if (mc?.kind !== 'voice') return;
+      if (mc.phase === 'recording') window.MaydayRecording.stop();
+      else if (!mc.phase) {
+        stopVoicePlayback();
+        window.MaydayRecording.record(mc, updateRoomOverlays);
       }
     } else if (act === 'cancel-media-compose') {
+      window.MaydayRecording.cancel(ui.mediaCompose);
       ui.mediaCompose = null;
       updateRoomOverlays();
     } else if (act === 'submit-media-compose') {
-      const mc = ui.mediaCompose;
-      if (mc && String(mc.text || '').trim()) {
-        sendMediaMessage(mc.roomId, mc.kind, mc.text);
-      }
+      submitMedia(ui.mediaCompose);
     } else if (act === 'cancel-confirm-action') {
       ui.confirmAction = null;
       updateRoomOverlays();
@@ -4251,7 +4342,7 @@
         const room = ROOMS.find(function (r) { return r.id === ca.roomId; });
         const mIdx = Number(ca.msgIdx);
         if (room && Array.isArray(room.messages) && isFinite(mIdx) && mIdx >= 0 && mIdx < room.messages.length) {
-          room.messages.splice(mIdx, 1);
+          const [removed] = room.messages.splice(mIdx, 1);
           room.messages.forEach(function (m) {
             if (!m || !m.replyTo || typeof m.replyTo.msgIdx !== 'number') return;
             if (m.replyTo.msgIdx === mIdx) m.replyTo.msgIdx = -1;
@@ -4275,7 +4366,7 @@
           }
           clearRoomOpenMediaCards(room.id);
           refreshRoomPreview(room);
-          saveRooms();
+          if (saveRooms() && removed?.recordingId) window.MaydayRecording.remove(removed.recordingId);
           updateRoomSurface(false);
           showCalendarToast('已刪除這則訊息', 'dismiss-cal-toast');
         }
@@ -4291,6 +4382,8 @@
             msg.recalledWhileRead = !!(msg.read || (msg.readCount && msg.readCount > 0));
             msg.text = '';
             msg.recalled = true;
+            const recordingId = msg.recordingId;
+            delete msg.recordingId;
             delete msg.reactions;
             delete msg.failed;
             if (mIdx === room.messages.length - 1) {
@@ -4299,7 +4392,7 @@
             if (ui.replyTo && ui.replyTo.roomId === room.id && ui.replyTo.msgIdx === mIdx) {
               ui.replyTo = null;
             }
-            saveRooms();
+            if (saveRooms() && recordingId) window.MaydayRecording.remove(recordingId);
             updateRoomSurface(false);
           }
         }
@@ -4672,6 +4765,13 @@
       ui.proactiveSettingsOpen = !ui.proactiveSettingsOpen;
       btn.setAttribute('aria-expanded', String(ui.proactiveSettingsOpen));
       document.getElementById('dm-settings').hidden = !ui.proactiveSettingsOpen;
+    } else if (act === 'toggle-incoming-call-settings') {
+      ui.incomingCallSettingsOpen = !ui.incomingCallSettingsOpen;
+      btn.setAttribute('aria-expanded', String(ui.incomingCallSettingsOpen));
+      const incEl = document.getElementById('incoming-call-settings');
+      if (incEl) incEl.hidden = !ui.incomingCallSettingsOpen;
+    } else if (callMod?.handleIncomingSettingsAction?.(act, btn)) {
+      render(false);
     } else if (act === 'toggle-proactive-tools') {
       ui.proactiveToolsOpen = !ui.proactiveToolsOpen;
       render(false);
@@ -6088,9 +6188,12 @@
 
   function closeChat() {
     if (!isEmbedded || !chatHost) return;
+    window.MaydayRecording.cancel(ui.mediaCompose);
+    ui.mediaCompose = null;
     if (callMod && callMod.isActive()) callMod.hangup();
     stopVoicePlayback();
     closeVoiceSettings();
+    resumePausedDebounces('');
     chatVisible = false;
     chatHost.classList.add('is-hidden');
     document.documentElement.removeAttribute('data-chat-active');
@@ -6289,7 +6392,7 @@
     if (ui.voiceInspect) { ui.voiceInspect = null; updateRoomOverlays(); return true; }
     if (ui.msgEditor) { ui.msgEditor = null; updateRoomOverlays(); return true; }
     if (ui.directorModal) { ui.directorModal = null; updateRoomOverlays(); return true; }
-    if (ui.mediaCompose) { ui.mediaCompose = null; updateRoomOverlays(); return true; }
+    if (ui.mediaCompose) { window.MaydayRecording.cancel(ui.mediaCompose); ui.mediaCompose = null; updateRoomOverlays(); return true; }
     if (ui.quickMem) { ui.quickMem = null; updateRoomOverlays(); return true; }
     if (ui.selectedMsg || ui.reactDetail) {
       ui.selectedMsg = null;

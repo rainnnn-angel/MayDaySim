@@ -633,6 +633,7 @@ window.MaydayChatPrompts = (function () {
           '- "calendar_add"：只要這輪對話裡提到有明確日子或星期的行程、出遊、約定或重要事件（例如「週六去上海週一回」「明天看牙醫」「下週二兩點面試」），就對照本輪「近期日期對照」填入陣列 [{"date":"YYYY-MM-DD","end_date":"YYYY-MM-DD或空字串","time":"HH:MM或空字串","owner":["me"],"title":"簡短標題（直接寫事由如「去上海玩」，不要寫「玩家」）","note":""}]。多天行程請合併為一筆並填 date 與 end_date（如 2026-12-19 到 2026-12-21），不要拆成兩筆；owner 陣列標示誰的行程（如 ["me"]、["me","char_ashin"] 或 ["all"]）；若這輪沒提到任何有日期的行程再填 null。',
           '- "relation_suggest" 為選填（平時填 null 或省略）；只在明確且認真的里程碑事件時才填：正式表白在一起（交往中）、分手退回朋友、雙方明確講好新稱呼，或明確把關係告訴其他團員（不要針對主觀氛圍建議「曖昧中」或「損友」，開玩笑與互虧也不要填）：{"member":"成員id（預設自己）","relation":"新關係或空字串","nickname":"新稱呼或空字串","visibility":"public|secret|custom或空字串","known_by":["新知情的團員id"]}。',
           '- "callback" 為選填（平時填 null 或省略）；只要這輪對話裡你明確口頭答應「待會／忙完／彈完吉他／錄完音／寫完／吃完飯／睡覺前跟你說一聲」（包含玩家交代而你答應下來的情況），就填 {"minutes":25,"reason":"簡短寫約定內容，如睡前跟你說一聲或錄完音回來找你"}（minutes 填 15～90 之間的整數；如果是約好「睡前跟你說」，可加 "kind":"before_sleep"；明天或改天再聊不要填）。',
+          '- "call_trigger" 為選填（平時填 null 或省略）；只在你明確提出「等一下直接打語音電話給你」（mode:"now"）或口頭答應「洗完澡／忙完／半小時後／幾點打給你」（mode:"later"，填 minutes 或 24 小時制 time:"HH:MM"）時才填：{"mode":"now|later","minutes":20,"time":"","reason":"簡短來電理由"}；純打字聊天不要填。',
         ]),
         // 2. 角色本體與打字習慣（永不變，最大化快取命中）
         profileSection('你的底色｜影響你在意什麼', ['personality', 'habits', 'background']),
@@ -1130,6 +1131,40 @@ window.MaydayChatPrompts = (function () {
       return head.concat([{ text: tailText, hesitate: tailHesitate }]);
     }
 
+    function extractCallTrigger(rawTrigger, bubbles) {
+      if (rawTrigger && typeof rawTrigger === 'object' && !Array.isArray(rawTrigger)) {
+        const mode = String(rawTrigger.mode || '').trim().toLowerCase();
+        if (mode === 'now' || mode === 'later') {
+          const reason = String(rawTrigger.reason || '').trim().slice(0, 40);
+          const time = String(rawTrigger.time || '').trim();
+          const mins = Math.round(Number(rawTrigger.minutes));
+          return {
+            mode: mode,
+            minutes: Number.isFinite(mins) ? Math.max(3, Math.min(240, mins)) : 20,
+            time: /^\d{1,2}:\d{2}$/.test(time) ? time : '',
+            reason: reason
+          };
+        }
+      }
+      const joined = (bubbles || []).map(function (b) { return (b && b.text) || ''; }).join(' ');
+      if (!joined || /明天|明早|改天|下次|下週|下周|有空再|不方便打|別打/.test(joined)) return null;
+      const nowMatch = joined.match(/((?:等一下|等我一下|馬上|現在|我直接|直接)[^，。！？\n]{0,8}(?:打給你|打電話給你|撥給你))/);
+      if (nowMatch) {
+        return { mode: 'now', minutes: 0, time: '', reason: nowMatch[1].trim().slice(0, 40) };
+      }
+      const laterMatch = joined.match(/((?:洗完澡|忙完|收工|錄完(?:音)?|練完(?:團)?|吃完(?:飯|宵夜)?|回到家|到家|半小時後|過一會兒|待會|等會兒?)[^，。！？\n]{0,10}(?:打給你|打電話給你|回撥給你))/);
+      if (laterMatch) {
+        const isHalfHour = /半小時/.test(laterMatch[1]);
+        return {
+          mode: 'later',
+          minutes: isHalfHour ? 30 : (18 + Math.floor(Math.random() * 10)),
+          time: '',
+          reason: laterMatch[1].trim().slice(0, 40)
+        };
+      }
+      return null;
+    }
+
     function extractCallbackPromise(rawCallback, bubbles) {
       if (rawCallback && typeof rawCallback === 'object' && !Array.isArray(rawCallback)) {
         const mins = Math.round(Number(rawCallback.minutes));
@@ -1275,7 +1310,8 @@ window.MaydayChatPrompts = (function () {
           if (bubbles.length) {
             const capped = capBubbles(bubbles);
             const callback = !proactive ? extractCallbackPromise(parsed.callback, capped) : null;
-            return { noReply: false, bubbles: capped, reactions: reactions, statusUpdate: statusUpdate, calendarAdd: calendarAdd, relationSuggest: relationSuggest, callback: callback };
+            const callTrigger = !proactive ? extractCallTrigger(parsed.call_trigger, capped) : null;
+            return { noReply: false, bubbles: capped, reactions: reactions, statusUpdate: statusUpdate, calendarAdd: calendarAdd, relationSuggest: relationSuggest, callback: callback, callTrigger: callTrigger };
           }
         }
       }

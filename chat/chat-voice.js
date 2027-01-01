@@ -63,7 +63,21 @@ window.MaydayChatVoice = (function () {
     return String(raw || '').replace(scopedTagRe, '');
   }
 
+  // 送往 Fish Audio 念出前，修正易念歪的繁體字（「著→着」口語多音字、「講→讲」避免誤讀成 gang）；畫面字幕與舊音檔快取維持原繁體不變。
+  const SPOKEN_ZHE_RE = /(?:不|睡|醒|看|聽|想|等|跟|忙|笑|留|撐|拿|抱|牽|靠|躺|坐|站|走|跑|開|關|放|掛|藏|帶|盯|寫|念|唱|彈|按|壓|抓|摸|捧|端|吹|淋|曬|泡|吃|喝|哭|鬧|哄|寵|護|守|陪|賴|晾|擺|裝|憋|忍|順|照|對|朝|沿|衝|趁|挨|貼|慢)著|著(?:急|涼|迷|火|魔|呢|啦|吧|嘛|喔|哦|啊|呀)/g;
+  function normalizeTtsText(text) {
+    return String(text || '')
+      .replace(/講/g, '讲')
+      .replace(SPOKEN_ZHE_RE, function (m) {
+        return m.replace('著', '着');
+      });
+  }
+
   async function fetchFishAudio(key, model, payload, fallbackPayload, signal) {
+    const prep = function (bodyObj) {
+      if (!bodyObj || typeof bodyObj.text !== 'string') return bodyObj;
+      return Object.assign({}, bodyObj, { text: normalizeTtsText(bodyObj.text) });
+    };
     const reqInit = function (bodyObj) {
       return {
         method: 'POST',
@@ -71,7 +85,7 @@ window.MaydayChatVoice = (function () {
         redirect: 'error',
         referrerPolicy: 'no-referrer',
         headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', model: model },
-        body: JSON.stringify(bodyObj)
+        body: JSON.stringify(prep(bodyObj))
       };
     };
     let response = await fetch('https://api.fish.audio/v1/tts', reqInit(payload));
@@ -217,7 +231,11 @@ window.MaydayChatVoice = (function () {
     yawn: 'yawning'
   };
   function normalizeCueName(rawName) {
-    const clean = String(rawName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const clean = String(rawName || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s*[,&/]\s*/g, ' and ')
+      .replace(/\s+/g, ' ');
     return cueAliases[clean] || clean;
   }
   const naturalCueRe = /^[a-z]+(?:[ -][a-z]+){0,4}$/;
@@ -236,7 +254,7 @@ window.MaydayChatVoice = (function () {
     const raw = String(line || '');
     const tokens = [];
     let pos = 0;
-    const tokenRe = /(?:[\[［]([a-z][a-z -]{0,38}[a-z]|[a-z])[\]］])|(?:<(\/?)(whisper|emphasis|soft|fast|slow|stress|forceful)>)/gi;
+    const tokenRe = /(?:[\[［]([a-z][a-z ,&/-]{0,38}[a-z]|[a-z])[\]］])|(?:<(\/?)(whisper|emphasis|soft|fast|slow|stress|forceful)>)/gi;
     for (const match of raw.matchAll(tokenRe)) {
       if (match[1] != null) {
         if (raw.charAt(match.index + match[0].length) === '(') continue;
@@ -710,7 +728,7 @@ window.MaydayChatVoice = (function () {
     forMessage,
     canSynthesize,
     ...window.MaydayChatCall?.createVoice?.({
-      settings, models, supportsScopedTags, stripScopedTags, fetchFishAudio, latencyForModel
+      settings, models, supportsScopedTags, stripScopedTags, fetchFishAudio, latencyForModel, normalizeTtsText
     }),
     regenerateForMessage,
     makeVoiceTakeId,

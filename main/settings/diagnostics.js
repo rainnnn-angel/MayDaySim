@@ -21,7 +21,7 @@
   const block = (title,html) => '<details><summary>'+esc(title)+'</summary>'+html+'</details>';
   const dot = r => '<i class="dg-dot dg-'+d.status(r)+'" aria-hidden="true"></i>';
   const status = r => dot(r)+' '+esc(d.states[d.status(r)]);
-  const selected = new Set(), types = new Set(), folds = new Map();
+  const selected = new Set(), types = new Set(), folds = new Map(), groupItems = new Map();
   let ctx, rows=[], active='', relation='', comparing=false, selecting=false, issues=false, generation=0;
   const sourceKey = s => s?.id && ['story','chat'].includes(s.type) ? s.type+':'+s.id : 'unknown';
   const sources=new Map(), current=new Set();
@@ -236,9 +236,10 @@
     const count=g.items.filter(abnormal).length;
     const open=folds.has(g.key)?folds.get(g.key):i===0;
     const heading=esc(g.name).replace(/（存檔位 \d+）|第 \d+ 回|\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?/g,part=>'<span class="dg-keep">'+part+'</span>');
-    return '<section class="card dg-group"><button type="button" data-group="'+esc(g.key)+'" aria-expanded="'+open+'">'+
+    const pick=selecting?'<label class="dg-group-pick"><input type="checkbox" data-pick-group="'+esc(g.key)+'" aria-label="選取整組 '+esc(g.name)+'"></label>':'';
+    return '<section class="card dg-group"><div class="dg-group-head">'+pick+'<button type="button" data-group="'+esc(g.key)+'" aria-expanded="'+open+'">'+
       '<b>'+heading+'</b><small>'+g.items.length+' 次'+(count?' · <span>'+count+' 次異常</span>':'')+'</small>'+ctx.icon('chevronDown','dg-chevron')+
-      '</button><div class="dg-entries"'+(open?'':' hidden')+'>'+g.items.map(item).join('')+'</div></section>';
+      '</button></div><div class="dg-entries"'+(open?'':' hidden')+'>'+g.items.map(item).join('')+'</div></section>';
   }
   function comparison() {
     const pair=rows.filter(r=>selected.has(r.id));
@@ -257,6 +258,12 @@
     el('list').querySelectorAll('[data-pick]').forEach(x=>{
       x.checked=selected.has(x.dataset.pick);
       x.nextElementSibling.setAttribute('aria-pressed',String(x.checked));
+    });
+    el('list').querySelectorAll('[data-pick-group]').forEach(x=>{
+      const ids=groupItems.get(x.dataset.pickGroup)||[];
+      const picked=ids.filter(id=>selected.has(id)).length;
+      x.checked=ids.length>0 && picked===ids.length;
+      x.indeterminate=picked>0 && picked<ids.length;
     });
   }
   function show() {
@@ -277,7 +284,10 @@
       b.classList.toggle('on',on);
       b.setAttribute('aria-pressed',String(on));
     });
-    el('list').innerHTML=comparing?comparison():groups(hits).map(groupCard).join('') ||
+    const grouped=comparing?[]:groups(hits);
+    groupItems.clear();
+    for(const g of grouped) groupItems.set(g.key,g.items.map(r=>r.id));
+    el('list').innerHTML=comparing?comparison():grouped.map(groupCard).join('') ||
       '<div class="card dg-empty">'+(rows.length?(scope==='current'?'目前進度沒有符合的紀錄。可切換到「全部存檔與世界線」或「未分類」。':'沒有符合條件的生成紀錄。'):'尚無紀錄。下次生成時會自動記下處理步驟。')+'</div>';
     if(selecting && !comparing) counts();
   }
@@ -316,6 +326,13 @@
     if(selected.has(id)) selected.delete(id); else selected.add(id);
     counts();
   }
+  function toggleGroup(key) {
+    const ids=groupItems.get(key)||[];
+    if(!ids.length) return;
+    const allPicked=ids.every(id=>selected.has(id));
+    ids.forEach(id=>{if(allPicked) selected.delete(id); else selected.add(id);});
+    counts();
+  }
   async function click(e) {
     const b=e.target.closest('button');
     if(!b) return;
@@ -324,7 +341,8 @@
       const open=b.getAttribute('aria-expanded')!=='true';
       folds.set(key,open);
       b.setAttribute('aria-expanded',String(open));
-      b.nextElementSibling.hidden=!open;
+      const entries=b.closest('.dg-group')?.querySelector('.dg-entries');
+      if(entries) entries.hidden=!open;
       return;
     }
     if(k) {
@@ -379,7 +397,10 @@
       '<div id="diag-list">讀取中…</div>';
     el('source').onchange=e=>{scope=e.target.value;active='';relation='';folds.clear();show();};
     root.addEventListener('click',click);
-    root.addEventListener('change',e=>{if(e.target.dataset.pick) toggle(e.target.dataset.pick);});
+    root.addEventListener('change',e=>{
+      if(e.target.dataset.pick) toggle(e.target.dataset.pick);
+      else if(e.target.dataset.pickGroup) toggleGroup(e.target.dataset.pickGroup);
+    });
     el('mode').onclick=()=>{
       if(comparing){comparing=false;show();return;}
       selecting=!selecting; active=''; selected.clear(); show();

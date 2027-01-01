@@ -36,6 +36,7 @@ window.MaydayChatViewsSubpages = (function () {
     const renderList = deps.renderList;
     const renderRelationEditorFieldsHTML = deps.renderRelationEditorFieldsHTML;
     const renderMemberProactivePrefsHTML = deps.renderMemberProactivePrefsHTML;
+    const renderIncomingCallSettingsHTML = deps.renderIncomingCallSettingsHTML || function () { return ''; };
     const groupUsage = deps.groupUsage;
     const groupConfig = deps.groupConfig;
     const getTaipeiParts = deps.getTaipeiParts;
@@ -896,6 +897,7 @@ window.MaydayChatViewsSubpages = (function () {
                   (grpMode === 'full' ? renderBgPushBlock(true) : '') +
                 '</div>' +
               '</div>' +
+              renderIncomingCallSettingsHTML(chevronSvg) +
             '</div>' +
           '</section>' +
           '<section class="line-settings-group">' +

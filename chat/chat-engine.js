@@ -467,6 +467,63 @@ window.MaydayChatEngine = (function () {
       }
     }
 
+    function triggerPostCallMessage(roomId, meta) {
+      if (!roomId || !MEMBERS[roomId] || roomsChangedElsewhere || !canWriteChat()) return;
+      const room = getRooms().find(function (r) { return r && !r.isGroup && !r.isTest && r.id === roomId; });
+      if (!room) return;
+      loadApiSettings();
+      if (!isProfileReady(apiState.active)) return;
+      const endedBy = (meta && meta.endedBy === 'them') ? 'them' : 'me';
+      const flow = getFlow(roomId);
+      const startSeq = flow.turnSeq;
+      setTimeout(async function () {
+        if (roomsChangedElsewhere || !canWriteChat()) return;
+        if (flow.turnSeq !== startSeq || flow.sending || flow.typing) return;
+        if (String((ui.drafts && ui.drafts[roomId]) || '').trim()) return;
+        if (typeof deps.isCallBusy === 'function' && deps.isCallBusy()) return;
+        const viewingRoom = isChatOpen() && ui.view === 'room' && ui.activeRoomId === roomId;
+        flow.typing = true;
+        if (viewingRoom) updateRoomSurface(false);
+        const trace = window.MaydayDiagnostics.begin('chat', memberDisplayName(roomId) + ' · 掛斷後私訊', {
+          info: { 模式: '掛斷後私訊', 聊天室: memberDisplayName(roomId), 掛斷方: endedBy === 'them' ? '成員' : '玩家' }
+        });
+        trace.hide(apiState.active?.apiKey);
+        trace.content('告訴 AI', room.aiNote?.text);
+        try {
+          const hint = endedBy === 'them'
+            ? '【剛掛斷電話的收尾私訊】剛才是你主動掛斷上一筆語音通話。請順著最後道別的餘韻，自然補傳 1 則簡短私訊（像一句「晚安」、叮嚀早點睡，或補一句剛忘記講的小事）。只傳 1 則短訊。'
+            : '【剛掛斷電話的收尾私訊】剛才是「玩家」主動按掛斷結束上一筆語音通話。請照最後幾句話的氣氛自然回 1 則簡短私訊：若兩人剛說好晚安或道別，就輕鬆回一句「晚安」或叮嚀；若你剛才在逗對方、講了曖昧或讓對方害羞的話，對方沒道別就直接掛掉，就順著那股情緒笑著接一句（像「喂怎麼直接掛了」「哎呀害羞了喔」）。只傳 1 則短訊。';
+          const promptMsgs = buildChatMessages(room, true, {
+            manual: true,
+            callbackHint: hint
+          }, trace);
+          const res = await getConnection().callLLM(promptMsgs, null, null, apiState.active, null, trace);
+          const parsed = parseChatResponse((res && res.content) || '', roomId, true);
+          trace.step('辨識訊息', { 氣泡數: parsed.bubbles.length, 不回覆: !!parsed.noReply });
+          const firstBubble = (!parsed.noReply && Array.isArray(parsed.bubbles))
+            ? parsed.bubbles.find(function (b) { return b && String(b.text || '').trim(); })
+            : null;
+          flow.typing = false;
+          if (flow.turnSeq !== startSeq || roomsChangedElsewhere || (typeof deps.isCallBusy === 'function' && deps.isCallBusy())) {
+            trace.finish('已取消或條件已變更', 'cancel');
+            if (isChatOpen() && ui.view === 'room' && ui.activeRoomId === roomId) updateRoomSurface(false);
+            return;
+          }
+          if (firstBubble) {
+            trace.finish('已收到掛斷後私訊');
+            pushIncomingDmBubble(roomId, String(firstBubble.text).trim(), true, false);
+          } else {
+            trace.finish('未發送訊息');
+            if (isChatOpen() && ui.view === 'room' && ui.activeRoomId === roomId) updateRoomSurface(false);
+          }
+        } catch (e) {
+          trace.fail(e);
+          flow.typing = false;
+          if (isChatOpen() && ui.view === 'room' && ui.activeRoomId === roomId) updateRoomSurface(false);
+        }
+      }, 2400);
+    }
+
     // 群聊轉私訊沿用主動私訊額度。只忽略本人剛在這段群聊說過話的間隔。
     function reserveGroupDm(senderId, seq) {
       const now = Date.now();
@@ -2022,6 +2079,9 @@ window.MaydayChatEngine = (function () {
           if (!room.isTest && !room.isGroup && parsed.callback) {
             schedulePendingCallback(room.id, parsed.callback);
           }
+          if (!room.isTest && !room.isGroup && parsed.callTrigger) {
+            deps.onChatCallTrigger?.(room.id, parsed.callTrigger);
+          }
           if (!room.isTest && parsed.calendarAdd) {
             const addedLabel = applyCalendarAddFromChat(parsed.calendarAdd, room.isGroup ? 'all' : room.id, { roomId: room.id, msgIdx: room.messages.length });
             if (addedLabel) {
@@ -2229,6 +2289,9 @@ window.MaydayChatEngine = (function () {
           if (parsed.callback) {
             schedulePendingCallback(room.id, parsed.callback);
           }
+          if (parsed.callTrigger) {
+            deps.onChatCallTrigger?.(room.id, parsed.callTrigger);
+          }
         }
         if (parsed.calendarAdd) {
           applyCalendarAddFromChat(parsed.calendarAdd, room.isGroup ? 'all' : room.id, { roomId: room.id, msgIdx: room.messages.length });
@@ -2365,6 +2428,25 @@ window.MaydayChatEngine = (function () {
         flow.debounceTimer = null;
         dispatchRoomReply(roomId, mySeq);
       }, DEBOUNCE_MS);
+    }
+
+    function pauseDebouncedDispatch(roomId) {
+      const flow = getFlow(roomId);
+      if (!flow.debouncing) return;
+      if (flow.debounceTimer) {
+        clearTimeout(flow.debounceTimer);
+        flow.debounceTimer = null;
+      }
+    }
+
+    function resumePausedDebounces(keepRoomId) {
+      getRooms().forEach(function (room) {
+        if (keepRoomId && room.id === keepRoomId) return;
+        const flow = getFlow(room.id);
+        if (flow.debouncing && !flow.debounceTimer) {
+          scheduleDebouncedDispatch(room.id);
+        }
+      });
     }
 
     function rerollFromMessage(roomId, msgIdx, confirmed) {
@@ -2517,7 +2599,7 @@ window.MaydayChatEngine = (function () {
       if (input) input.focus();
     }
 
-    function sendMediaMessage(roomId, kind, rawText) {
+    function sendMediaMessage(roomId, kind, rawText, recording) {
       if (!deps.canWriteChat() || getFlow(roomId).reroll?.edit) return;
       const room = getRooms().find(function (r) { return r.id === roomId; });
       if (!room) return;
@@ -2542,11 +2624,12 @@ window.MaydayChatEngine = (function () {
       const replyPayload = (ui.replyTo && ui.replyTo.roomId === roomId)
         ? { msgIdx: ui.replyTo.msgIdx, senderName: ui.replyTo.senderName, text: ui.replyTo.text }
         : null;
-      const dur = mediaType === 'voice' ? Math.max(2, Math.min(59, Math.round(text.length / 3.8) + 1)) : 0;
+      const dur = recording?.duration || (mediaType === 'voice' ? Math.max(2, Math.min(59, Math.round(text.length / 3.8) + 1)) : 0);
       const mObj = room.isGroup
         ? { from: 'me', text: text, mediaType: mediaType, time: nowText, ts: nowTs, readCount: 0, readText: '' }
         : { from: 'me', text: text, mediaType: mediaType, time: nowText, ts: nowTs, read: false };
       if (dur) mObj.duration = dur;
+      if (recording) mObj.recordingId = recording.id;
       if (replyPayload) mObj.replyTo = replyPayload;
       room.messages.push(mObj);
       ui.replyTo = null;
@@ -2840,10 +2923,13 @@ window.MaydayChatEngine = (function () {
       retryLastFailedSend,
       rerollFromMessage,
       scheduleDebouncedDispatch,
+      pauseDebouncedDispatch,
+      resumePausedDebounces,
       sendCurrentMessage,
       sendMediaMessage,
       handlePageHidden,
       applyCloudReplies,
+      triggerPostCallMessage,
       resetRoom
     };
   }

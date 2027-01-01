@@ -32,7 +32,11 @@
   background:transparent; color:inherit; border:0; min-width:0; text-align:left;
   font:inherit; cursor:pointer; width:100%;
 }
-.dg-group [data-group] { display:flex; align-items:center; gap:10px; padding:15px 16px; }
+.dg-group-head { display:flex; align-items:stretch; min-width:0; }
+.dg-group-pick { display:flex; align-items:center; flex:none; padding:15px 6px 15px 16px; cursor:pointer; }
+.dg-panel .dg-group-pick input[type=checkbox] { margin:0; }
+.dg-group [data-group] { display:flex; align-items:center; flex:1; gap:10px; padding:15px 16px; }
+.dg-group-head .dg-group-pick + [data-group] { padding-left:6px; }
 .dg-group [data-group] b { flex:1; min-width:0; overflow-wrap:anywhere; text-wrap:balance; font-size:15px; font-weight:600; }
 .dg-group [data-group] small { flex:none; }
 .dg-keep { white-space:nowrap; }
@@ -80,10 +84,13 @@
   display:grid; place-content:center; border:1px solid var(--settings-field-focus);
   background:var(--settings-field-bg); border-radius:var(--r-sm);
 }
-.dg-panel input:checked { background:var(--settings-option-selected); border-color:var(--settings-option-selected-line); }
+.dg-panel input:checked, .dg-panel input:indeterminate { background:var(--settings-option-selected); border-color:var(--settings-option-selected-line); }
 .dg-panel input:checked::after {
   content:""; width:5px; height:9px; border:solid var(--settings-option-selected-text);
   border-width:0 2px 2px 0; transform:translateY(-1px) rotate(45deg);
+}
+.dg-panel input:indeterminate::after {
+  content:""; width:9px; height:2px; background:var(--settings-option-selected-text); border-radius:1px;
 }
 .dg-detail { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding:2px 0 14px; font-size:13px; }
 .dg-detail p { margin:0; }
@@ -111,6 +118,8 @@
   .dg-item { margin:0 12px; }
   .dg-row { gap:9px; }
   .dg-group [data-group] { padding:13px 12px; gap:6px; }
+  .dg-group-pick { padding:13px 4px 13px 12px; }
+  .dg-group-head .dg-group-pick + [data-group] { padding-left:6px; }
   .dg-group [data-open] { column-gap:5px; }
   .dg-icon { width:29px; height:29px; }
   .dg-panel .dg-tokens { font-size:11.5px; }

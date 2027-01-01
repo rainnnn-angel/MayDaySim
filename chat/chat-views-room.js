@@ -762,7 +762,8 @@ window.MaydayChatViewsRoom = (function () {
           '</div>' +
           '<div class="line-voice-status">' + renderVoiceStatusHTML(msg, idx) + '</div>' +
           '<div class="line-media-reveal-wrap" aria-hidden="' + (isOpen ? 'false' : 'true') + '">' +
-            '<div class="line-media-reveal">' + bodyHTML + '</div>' +
+            '<div class="line-media-reveal">' + bodyHTML +
+              (msg.from === 'me' && msg.recordingId ? '<button type="button" class="line-mem-edit-btn" data-act="open-msg-editor" data-msg-idx="' + idx + '">修改文字</button>' : '') + '</div>' +
           '</div>' +
         '</div>';
       }
@@ -1200,7 +1201,7 @@ window.MaydayChatViewsRoom = (function () {
         const mediaLabel = isMedia && targetMsg.media.type === 'voice' ? '語音' : '照片';
         const subText = isVoiceEdit && targetMsg.from === 'them'
           ? '儲存只更新「轉文字」，不使用額度。點 ▶ 時，文字 AI 會先安排語氣，再自動合成語音。'
-          : isVoiceEdit ? '儲存後會更新這則語音的「轉文字」，後面的對話會保留。' : isInsert
+          : isVoiceEdit ? '儲存後只會更新「轉文字」，原聲和後面的對話都會保留。' : isInsert
           ? '在這一則後面插入一則新訊息（時間跟隨上一則），不會清除後面的對話。'
           : (isScene
             ? '修改這條場景過場的文字，不會清除後面的對話，也不會重跑 AI。'
@@ -1305,21 +1306,32 @@ window.MaydayChatViewsRoom = (function () {
       if (mc && room && mc.roomId === room.id) {
         const isVoice = mc.kind === 'voice';
         const title = isVoice ? '傳送語音訊息' : '傳送照片卡片';
+        const canRecord = isVoice && window.MaydayRecording.supported();
         const sub = isVoice
-          ? '輸入你想說的話，會以語音條卡片送出，對方聽得到你的語氣與內容。'
+          ? (canRecord ? '' : '此瀏覽器無法錄音，仍可打字送出語音卡片。')
           : '用文字形容你想傳的畫面，會以照片卡片送出，對方會點開來看。';
         const ph = isVoice ? '例：欸你還在練團嗎，累不累啊…' : '例：剛拍到的夕陽、桌上的一杯熱拿鐵、剛煮好的宵夜…';
+        const isRecording = mc.phase === 'recording';
+        const recLabel = isRecording ? '停止錄音' : mc.preview ? '重新錄音' : '開始錄音';
+        const recIcon = isRecording
+          ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/></svg>'
+          : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/></svg>';
         return '<div class="line-quick-mem-backdrop" data-act="cancel-media-compose"></div>' +
           '<div class="line-quick-mem-modal" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
             '<div class="line-quick-mem-head">' +
               '<div class="line-quick-mem-title">' + esc(title) + '</div>' +
               '<button class="line-quick-mem-close" type="button" data-act="cancel-media-compose" aria-label="關閉">✕</button>' +
             '</div>' +
-            '<div class="line-quick-mem-sub">' + esc(sub) + '</div>' +
-            '<textarea class="line-drawer-textarea" id="chat-media-compose-input" rows="3" data-media-compose-text="1" placeholder="' + esc(ph) + '">' + esc(mc.text || '') + '</textarea>' +
+            (sub ? '<div class="line-quick-mem-sub">' + esc(sub) + '</div>' : '') +
+            (canRecord ? '<div class="line-player-record">' +
+              '<button type="button" class="line-record-mic-btn' + (isRecording ? ' is-recording' : '') + '" data-act="record-player-voice" aria-label="' + esc(recLabel) + '"' + (mc.phase && !isRecording ? ' disabled' : '') + '>' +
+              recIcon + '</button>' +
+              '<span class="line-quick-mem-sub line-record-status" role="status" id="chat-record-status">' + esc(mc.notice || '') + '</span></div>' +
+              (mc.preview && !mc.phase ? '<audio controls playsinline aria-label="試聽我的錄音" src="' + esc(mc.preview) + '"></audio>' : '') : '') +
+            '<textarea class="line-drawer-textarea" id="chat-media-compose-input" rows="3" data-media-compose-text="1" aria-label="' + (isVoice ? '語音轉文字，可自行修改' : '照片描述') + '"' + (mc.phase ? ' readonly' : '') + ' placeholder="' + esc(ph) + '">' + esc(mc.text || '') + '</textarea>' +
             '<div class="line-quick-mem-actions">' +
               '<button class="line-mem-edit-btn" type="button" data-act="cancel-media-compose">取消</button>' +
-              '<button class="line-mem-edit-btn is-save" type="button" data-act="submit-media-compose">' + (isVoice ? '送出語音' : '送出照片') + '</button>' +
+              '<button class="line-mem-edit-btn is-save" type="button" data-act="submit-media-compose"' + (mc.phase ? ' disabled' : '') + '>' + (isVoice ? '送出語音' : '送出照片') + '</button>' +
             '</div>' +
           '</div>';
       }
